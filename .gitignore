@@ -23,3 +23,6 @@ fish_variables
 .config/superwhisper/settings/
 # Last synced modes, last build, and the push/pull lock.
 .config/superwhisper/.state/
+
+# Karabiner-Elements writes a snapshot here whenever it rewrites karabiner.json.
+.config/karabiner/automatic_backups/
