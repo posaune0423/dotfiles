@@ -463,7 +463,7 @@ Superwhisper はモードと設定を `~/Documents/superwhisper/` 配下の JSON
 | `npm:@softwaretechnik/dbml-renderer` | `1.0.31` |  |
 | `npm:dev3000` | `0.0.59` |  |
 | `npm:nodemon` | `3.1.14` |  |
-| `npm:openclaw` | `2026.6.8` |  |
+| `npm:openclaw` | `2026.12.2` |  |
 | `npm:tsx` | `4.22.4` |  |
 | `npm:turbo` | `2.9.18` |  |
 | `npm:vercel` | `48.12.1` |  |
