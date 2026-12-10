@@ -19,6 +19,10 @@ update:
 brew-lock *args="check":
     ./scripts/brew-lock.sh {{ args }}
 
+# Install Blender Lab MCP, update one Codex profile, or remove the old Blender 5.0 add-on
+blender-mcp action="setup":
+    uv run --script scripts/blender-mcp.py {{quote(action)}}
+
 # Check formatting (sh/zsh/fish/lua/toml/json)
 format:
     ./scripts/format.sh --check
