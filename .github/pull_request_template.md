@@ -43,4 +43,4 @@
 
 - [ ] 変更内容、理由、戻し方を書いた。
 - [ ] 変更前後の証跡を添付したか、対象外の理由を書いた。
-- [ ] 該当する検証（`just format` と `just lint`。シェルや設定の変更は対象環境も確認）を実施したか、CI で確認する項目を書いた。
+- [ ] `just format` と `just lint` を確認した。シェルや設定の変更は、`AGENTS.md` の Validation と Privacy and portability に沿って、該当する検証と対象環境を記録した。
