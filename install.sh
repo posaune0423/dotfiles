@@ -572,8 +572,16 @@ if [ "$SUPERWHISPER_RESTART" -eq 1 ]; then
   sh "$SUPERWHISPER_APP" launch || warn "Could not start Superwhisper again"
 fi
 
-# Editor settings (macOS)
+# Application settings (macOS)
 if [ "$(uname -s 2> /dev/null || echo unknown)" = "Darwin" ]; then
+  if command -v uv > /dev/null 2>&1 && command -v "${BLENDER_PATH:-blender}" > /dev/null 2>&1; then
+    if [ "$DRY_RUN" -eq 0 ] && pgrep -x Blender > /dev/null 2>&1; then
+      skip "Close Blender and run just blender-mcp to configure the extension"
+    else
+      run uv run --script "$DOTFILES_DIR/scripts/blender-mcp.py" ||
+        warn "Blender MCP setup incomplete: retry with just blender-mcp"
+    fi
+  fi
   VSCODE_USER_DIR="$HOME/Library/Application Support/Code/User"
   VSCODE_INSIDERS_USER_DIR="$HOME/Library/Application Support/Code - Insiders/User"
   CURSOR_USER_DIR="$HOME/Library/Application Support/Cursor/User"
