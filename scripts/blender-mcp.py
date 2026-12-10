@@ -13,6 +13,7 @@ import stat
 import subprocess
 import tempfile
 from copy import deepcopy
+from datetime import datetime
 from pathlib import Path
 
 import tomlkit
@@ -86,7 +87,16 @@ def legacy(entry):
     )
 
 
-def update_client(profile, binary, blender):
+def configure_entry(entry, binary, blender, claude_code):
+    entry["command"] = str(binary)
+    entry["args"] = []
+    if claude_code:
+        entry["type"] = "stdio"
+    env = entry.setdefault("env", {})
+    env.update(BLENDER_MCP_HOST=HOST, BLENDER_MCP_PORT=PORT, BLENDER_PATH=blender)
+
+
+def update_client(profile, binary, blender, backup_dir):
     path = profile.resolve()
     original = path.read_bytes()
     codex = profile.suffix == ".toml"
@@ -96,12 +106,13 @@ def update_client(profile, binary, blender):
     entry = servers.setdefault("blender", {})
     if entry and not (legacy(entry) or entry.get("command") == str(binary)):
         raise ValueError(f"Another server owns 'blender' in {path}")
-    entry["command"] = str(binary)
-    entry["args"] = []
-    if profile.name == ".claude.json":
-        entry["type"] = "stdio"
-    env = entry.setdefault("env", {})
-    env.update(BLENDER_MCP_HOST=HOST, BLENDER_MCP_PORT=PORT, BLENDER_PATH=blender)
+    claude_code = profile.name == ".claude.json"
+    configure_entry(entry, binary, blender, claude_code)
+    if claude_code:
+        for project in doc.get("projects", {}).values():
+            for local in project.get("mcpServers", {}).values():
+                if legacy(local):
+                    configure_entry(local, binary, blender, True)
     for name in list(servers):
         if name != "blender" and legacy(servers[name]):
             del servers[name]
@@ -115,6 +126,17 @@ def update_client(profile, binary, blender):
         tmp.chmod(stat.S_IMODE(path.stat().st_mode))
         if path.read_bytes() != original:
             raise RuntimeError(f"{path} changed during provisioning; retry with the client closed")
+        if backup_dir is not None:
+            home = HOME.resolve()
+            relative = (
+                path.relative_to(home) if path.is_relative_to(home) else Path("nonhome", *path.parts[1:])
+            )
+            backup = backup_dir / relative
+            backup.parent.mkdir(parents=True, exist_ok=True)
+            with os.fdopen(os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), "wb") as out:
+                out.write(original)
+        if path.read_bytes() != original:
+            raise RuntimeError(f"{path} changed during backup; retry with the client closed")
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)
@@ -140,7 +162,15 @@ def official_server(binary):
 def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("action", choices=("setup", "cleanup", "codex"), default="setup", nargs="?")
-    action = cli.parse_args().action
+    group = cli.add_mutually_exclusive_group()
+    group.add_argument(
+        "--backup-dir",
+        type=Path,
+        default=HOME / ".dotfiles-backup" / datetime.now().strftime("%Y%m%d-%H%M%S-%f"),
+    )
+    group.add_argument("--no-backup", action="store_true")
+    options = cli.parse_args()
+    action = options.action
     if action == "cleanup":
         cleanup()
         return
@@ -198,7 +228,7 @@ def main():
             raise SystemExit("The selected Codex profile does not have a config.toml.")
         paths = [path]
     for path in sorted({p for p in paths if p.is_file()}):
-        update_client(path, binary, blender)
+        update_client(path, binary, blender, None if options.no_backup else options.backup_dir)
     if action == "setup":
         cleanup()
 

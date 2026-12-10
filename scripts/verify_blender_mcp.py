@@ -28,8 +28,10 @@ with tempfile.TemporaryDirectory() as tmp:
         "-D",
         f"ROOT={root}",
         "-p",
-        ("(version 1)(allow default)(deny file-write*)"
-        '(allow file-write* (subpath (param "ROOT")) (literal "/dev/null"))'),
+        (
+            "(version 1)(allow default)(deny file-write*)"
+            '(allow file-write* (subpath (param "ROOT")) (literal "/dev/null"))'
+        ),
     ]
     denied = home / "outside"
     subprocess.run(
@@ -37,9 +39,11 @@ with tempfile.TemporaryDirectory() as tmp:
         + [
             sys.executable,
             "-c",
-            ("import errno, sys\ntry: open(sys.argv[1], 'w')\n"
-            "except PermissionError as e: assert e.errno == errno.EPERM\n"
-            "else: sys.exit('missing filesystem protection')"),
+            (
+                "import errno, sys\ntry: open(sys.argv[1], 'w')\n"
+                "except PermissionError as e: assert e.errno == errno.EPERM\n"
+                "else: sys.exit('missing filesystem protection')"
+            ),
             str(denied),
         ],
         check=True,
@@ -100,6 +104,12 @@ with tempfile.TemporaryDirectory() as tmp:
         write(
             path, json.dumps({"keep": True, "mcpServers": {"legacy": old, "other": {"command": "keep"}}})
         )
+    claude_data = json.loads(claude.read_bytes())
+    claude_data["projects"] = {
+        "with-old": {"mcpServers": {"blender": old}, "keep": True},
+        "with-custom": {"mcpServers": {"blender": {"command": "different"}}},
+    }
+    write(claude, json.dumps(claude_data))
     for path in [codex, routed]:
         write(
             path,
@@ -111,7 +121,13 @@ with tempfile.TemporaryDirectory() as tmp:
         '# Code created by Siddharth Ahuja: www.github.com/ahujasid © 2025\nbl_info = {"author":"BlenderMCP","name":"Blender MCP","version":(1,2)}\nclass BlenderMCPServer: pass\n',
     )
     write(addons / "blender_mcp.py", "# unrelated add-on\n")
+    originals = {p.relative_to(home): p.read_bytes() for p in (desktop, claude, codex, routed)}
     subprocess.run(fence + ["just", "blender-mcp"], env=env, check=True)
+    (backup_dir,) = (home / ".dotfiles-backup").iterdir()
+    assert all((backup_dir / p).read_bytes() == content for p, content in originals.items())
+    local = json.loads(claude.read_bytes())["projects"]
+    assert local["with-old"]["mcpServers"]["blender"]["command"] == str(home / "bin/blender-mcp")
+    assert local["with-old"]["keep"] and local["with-custom"] == claude_data["projects"]["with-custom"]
     for path in [desktop, claude, codex, routed]:
         data = (
             tomllib.loads(path.read_text()) if path.suffix == ".toml" else json.loads(path.read_text())
@@ -152,4 +168,5 @@ with tempfile.TemporaryDirectory() as tmp:
     before = [(p.read_bytes(), p.stat().st_mtime_ns) for p in files]
     subprocess.run(fence + ["just", "blender-mcp"], env=env, check=True)
     assert before == [(p.read_bytes(), p.stat().st_mtime_ns) for p in files]
+    assert list((home / ".dotfiles-backup").iterdir()) == [backup_dir]
     print("OK: client entries, migration, user preferences and repeat provision")

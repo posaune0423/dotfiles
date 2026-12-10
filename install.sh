@@ -578,7 +578,11 @@ if [ "$(uname -s 2> /dev/null || echo unknown)" = "Darwin" ]; then
     if [ "$DRY_RUN" -eq 0 ] && pgrep -x Blender > /dev/null 2>&1; then
       skip "Close Blender and run just blender-mcp to configure the extension"
     else
-      run uv run --script "$DOTFILES_DIR/scripts/blender-mcp.py" ||
+      set -- --backup-dir "$BACKUP_ROOT/$TS"
+      if [ "$NO_BACKUP" -eq 1 ]; then
+        set -- --no-backup
+      fi
+      run uv run --script "$DOTFILES_DIR/scripts/blender-mcp.py" "$@" ||
         warn "Blender MCP setup incomplete: retry with just blender-mcp"
     fi
   fi

@@ -41,6 +41,13 @@ if installed.get("version") != version:
         )
         if "FINISHED" not in result:
             raise RuntimeError("Failed to install the Blender Lab extension.")
+    installed = tomllib.loads(manifest.read_text())
+    if (installed.get("id"), installed.get("maintainer"), installed.get("version")) != (
+        "mcp",
+        "Blender Lab",
+        version,
+    ):
+        raise RuntimeError("Blender did not install the requested Blender Lab extension version.")
     changed = True
 if module not in prefs.addons:
     bpy.ops.preferences.addon_enable(module=module)
