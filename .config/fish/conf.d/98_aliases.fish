@@ -7,12 +7,14 @@
 #---------------------------
 # File Operations
 #---------------------------
-alias ls 'eza -g --icons'
-alias ll 'eza -g -l --icons'
-alias lla 'eza -g -la --icons'
-alias rm 'rm -i'
-alias cp 'cp -i'
-alias mv 'mv -i'
+if status is-interactive; and test "$CLAUDECODE" != 1; and test -z "$CODEX_THREAD_ID"
+    alias ls 'eza -g --icons'
+    alias ll 'eza -g -l --icons'
+    alias lla 'eza -g -la --icons'
+    alias rm 'rm -i'
+    alias cp 'cp -i'
+    alias mv 'mv -i'
+end
 
 #---------------------------
 # Editor

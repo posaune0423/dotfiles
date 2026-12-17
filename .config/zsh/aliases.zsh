@@ -3,11 +3,13 @@
 #---------------------------
 
 # File operations
-alias ls='eza -g --icons'
-alias ll='eza -g -l --icons'
-alias rm='rm -i'
-alias cp='cp -i'
-alias mv='mv -i'
+if [[ "${CLAUDECODE:-}" != 1 && -z "${CODEX_THREAD_ID:-}" ]]; then
+  alias ls='eza -g --icons'
+  alias ll='eza -g -l --icons'
+  alias rm='rm -i'
+  alias cp='cp -i'
+  alias mv='mv -i'
+fi
 
 # Editor
 alias vi='nvim'
