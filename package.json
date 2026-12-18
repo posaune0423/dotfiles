@@ -1,0 +1,7 @@
+{
+  "name": "dotfiles",
+  "private": true,
+  "dependencies": {
+    "@decimalturn/toml-patch": "3.3.6"
+  }
+}

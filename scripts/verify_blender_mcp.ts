@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
+  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -37,8 +38,17 @@ function verify(tmp: string) {
     "-p",
     '(version 1)(allow default)(deny file-write*)(allow file-write* (subpath (param "ROOT")) (literal "/dev/null"))',
   ];
+  // The frozen install performed by just must also stay in the fixture.
+  const checkout = join(home, "checkout");
+  mkdirSync(join(checkout, "scripts"), { recursive: true });
+  for (const name of ["justfile", "package.json", "bun.lock"]) {
+    copyFileSync(join(import.meta.dir, "..", name), join(checkout, name));
+  }
+  for (const name of new Bun.Glob("blender-mcp*.{ts,py}").scanSync({ cwd: import.meta.dir })) {
+    copyFileSync(join(import.meta.dir, name), join(checkout, "scripts", name));
+  }
   function run(args: string[], env: NodeJS.ProcessEnv) {
-    execFileSync("/usr/bin/sandbox-exec", [...fence, ...args], { env, stdio: "inherit" });
+    execFileSync("/usr/bin/sandbox-exec", [...fence, ...args], { env, cwd: checkout, stdio: "inherit" });
   }
   run(
     [
@@ -65,6 +75,7 @@ function verify(tmp: string) {
     TMPDIR: home,
     BLENDER_USER_RESOURCES: resources,
     UV_CACHE_DIR: join(home, "cache"),
+    BUN_INSTALL_CACHE_DIR: join(home, "bun-cache"),
     UV_TOOL_DIR: join(home, "tools"),
     UV_TOOL_BIN_DIR: join(home, "bin"),
   });

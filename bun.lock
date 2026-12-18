@@ -1,0 +1,15 @@
+{
+  "lockfileVersion": 2,
+  "configVersion": 1,
+  "workspaces": {
+    "": {
+      "name": "dotfiles",
+      "dependencies": {
+        "@decimalturn/toml-patch": "3.3.6",
+      },
+    },
+  },
+  "packages": {
+    "@decimalturn/toml-patch": ["@decimalturn/toml-patch@3.3.6", "", {}, "sha512-x73HVxlKdeiM7bXkMbnfx/DrT8+T2Yao8YDLBTv+k/YlhBJFad+FbbX5olzjwveqUTyA2doJiUZXy7yI3V+QPg=="],
+  }
+}

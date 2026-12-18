@@ -26,3 +26,5 @@ fish_variables
 
 # Karabiner-Elements writes a snapshot here whenever it rewrites karabiner.json.
 .config/karabiner/automatic_backups/
+
+node_modules/

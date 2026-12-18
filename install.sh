@@ -582,8 +582,12 @@ if [ "$(uname -s 2> /dev/null || echo unknown)" = "Darwin" ]; then
       if [ "$NO_BACKUP" -eq 1 ]; then
         set -- --no-backup
       fi
-      run uv run --script "$DOTFILES_DIR/scripts/blender-mcp.py" "$@" ||
-        warn "Blender MCP setup incomplete: retry with just blender-mcp"
+      if run bun install --cwd "$DOTFILES_DIR" --frozen-lockfile --ignore-scripts --silent; then
+        run env BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun --no-env-file --no-install "$DOTFILES_DIR/scripts/blender-mcp.ts" "$@" ||
+          warn "Blender MCP setup incomplete: retry with just blender-mcp"
+      else
+        warn "Blender MCP dependency install failed: retry with just blender-mcp"
+      fi
     fi
   fi
   VSCODE_USER_DIR="$HOME/Library/Application Support/Code/User"
