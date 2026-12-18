@@ -21,7 +21,8 @@ brew-lock *args="check":
 
 # Install Blender Lab MCP, update one Codex profile, or remove the old Blender 5.0 add-on
 blender-mcp action="setup":
-    uv run --script scripts/blender-mcp.py {{quote(action)}}
+    @bun install --frozen-lockfile --ignore-scripts --silent
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun --no-env-file --no-install scripts/blender-mcp.ts {{quote(action)}}
 
 # Check formatting (sh/zsh/fish/lua/toml/json)
 format:
