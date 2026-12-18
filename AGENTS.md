@@ -47,9 +47,10 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
 ## Privacy and portability
 
 - Treat tracked files, commits, PRs, and review comments as public. Inspect the full diff before
-  staging. Keep credentials, tokens, real SSIDs, private identifiers, repository or client names,
-  URLs, machine-specific paths, and repository-specific Git identities out of those artifacts and
-  all other public GitHub material. Explicitly public, non-sensitive tool metadata is allowed.
+  staging. Keep credentials, tokens, real SSIDs, non-public account or machine identifiers,
+  private repository or client names, private URLs, machine-specific workspace paths, and
+  conditional Git identities out of those artifacts and all other public GitHub material.
+  Explicitly public, non-sensitive tool metadata is allowed.
   Use `$HOME`, XDG variables, and command lookup for portable paths.
 - Use `posaune0423 <posaune0423@users.noreply.github.com>` as both author and committer.
   The GitHub web merge committer `GitHub <noreply@github.com>` is exempt. Use the tracked
