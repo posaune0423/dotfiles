@@ -29,7 +29,7 @@ sh ./install.sh --no-update
   (`DOTFILES_DIR` / `--dotfiles-dir` で上書き可)
 - **backup**: 既存ファイルを `~/.dotfiles-backup/<timestamp>/...` に退避
 - **symlink**: dotfiles をホーム配下へリンク
-- **Blender MCP**: macOS で Blender と uv があれば、公式サーバー・拡張と既存クライアントを設定（[手順](#blender-mcp)）。
+- **Blender MCP**: macOS で Blender・uv・Bun があれば、公式サーバー・拡張と既存クライアントを設定（[手順](#blender-mcp)）。
 - **VS Code / Cursor / VSCodium**: macOS で該当ディレクトリが存在する場合のみ `settings.json` / `keybindings.json` をリンク
 
 | source (repo) | destination |
@@ -104,6 +104,7 @@ APFS の copy-on-write により、2本目以降の worktree の実ディスク�
 
 Blender 5.1 以降の「Preferences → System → Allow Online Access」を有効にして設定を保存し、Blender と MCP クライアントを閉じます。インストーラー実行時に Blender が開いていた場合や、個別に設定する場合は `just blender-mcp` を実行します。
 
+- セットアップは Bun で実行します。既存の uv 環境にある Python と tomlkit を使い、旧アドオンの構文や Codex の TOML コメントを扱います。実機での統合チェックは macOS で `bun --no-env-file scripts/verify_blender_mcp.ts` を実行します。
 - uv の tool ディレクトリに [Blender Lab の公式サーバー v1.0.3](https://projects.blender.org/lab/blender_mcp/src/tag/v1.0.3/mcp) を入れ、同じリリースの拡張を SHA-256 で検証して有効にします。Blender の GUI を開くと拡張が `127.0.0.1:9876` で待ち受けます。[公式ガイド](https://www.blender.org/lab/mcp-server/)
 - Claude Desktop、Claude Code、Codex の既存設定に `blender` を登録します。Claude Code のプロジェクト別設定では旧版を指す項目だけを移行します。変更前のプロファイルは `~/.dotfiles-backup/` に退避します（インストーラーの `--no-backup` で省略）。Orca のアカウント、`agent-accounts/config` の登録先、`CLAUDE_CONFIG_DIR`・`CODEX_HOME` の指定先も対象です。Blender は `BLENDER_PATH` または PATH 上の `blender` から取得します。
 - 別の Codex 環境だけ移行する場合は `CODEX_HOME=/path/to/profile just blender-mcp codex` を使います。設定を再読込するには、そのプロファイルで新しいセッションを開いてください。

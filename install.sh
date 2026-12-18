@@ -574,7 +574,7 @@ fi
 
 # Application settings (macOS)
 if [ "$(uname -s 2> /dev/null || echo unknown)" = "Darwin" ]; then
-  if command -v uv > /dev/null 2>&1 && command -v "${BLENDER_PATH:-blender}" > /dev/null 2>&1; then
+  if command -v bun > /dev/null 2>&1 && command -v uv > /dev/null 2>&1 && command -v "${BLENDER_PATH:-blender}" > /dev/null 2>&1; then
     if [ "$DRY_RUN" -eq 0 ] && pgrep -x Blender > /dev/null 2>&1; then
       skip "Close Blender and run just blender-mcp to configure the extension"
     else
