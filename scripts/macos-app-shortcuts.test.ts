@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseProfile, preferenceFor, serviceFor } from "./macos-app-shortcut-workflow";
@@ -117,6 +117,11 @@ test.skipIf(!darwin)("generates valid no-input Automator and pbs plists, and re-
   expect(cli("status").stdout).toContain("Finder: workflow=drift");
   writeWorkflow(services, finder);
   expect(readFileSync(documentPath, "utf8")).toBe(original);
+  fixturePreferences(
+    `<key>${preference}</key>${preferenceFor(finder)}
+<key>(null) - Dotfiles Switch to Retired - runWorkflowAsService</key>
+<dict><key>presentation_modes</key><dict><key>ServicesMenu</key><true/></dict></dict>`,
+  );
   expect(cli("status").status).toBe(0);
 });
 
@@ -132,7 +137,9 @@ test.skipIf(!darwin)("status and dry-run use the temporary home and skip missing
   expect(dryRun.stdout).toContain("pbs -update");
   expect(dryRun.stdout).not.toContain("Missing App");
   expect(dryRun.stderr).toContain("Skipping Missing App");
-  expect(readdirSync(home)).toEqual(["profile.toml"]);
+  expect(existsSync(services)).toBe(false);
+  expect(existsSync(join(home, "Library/Preferences/pbs.plist"))).toBe(false);
+  expect(readFileSync(profile, "utf8")).toBe(entry(finder) + entry(missing));
 });
 
 test.skipIf(!darwin)("dry-run rejects an existing Services key conflict without changing preferences", () => {

@@ -154,8 +154,10 @@ function reconcile(apps: AppShortcut[], mode: "status" | "dry-run" | "apply"): n
   const stale = [
     ...(directory ? readdirSync(services) : []).filter((name) =>
       name.startsWith(servicePrefix) && name.endsWith(".workflow") && !declaredDirectories.has(name)),
-    ...Object.keys(current).filter((id) =>
-      id.startsWith(preferencesPrefix) && id.endsWith(serviceSuffix) && !declaredPreferences.has(id)),
+    ...Object.entries(current).filter(([id, value]) =>
+      id.startsWith(preferencesPrefix) && id.endsWith(serviceSuffix) && !declaredPreferences.has(id) &&
+      isRecord(value) && typeof value.key_equivalent === "string" && value.key_equivalent.length > 0
+    ).map(([id]) => id),
   ];
   for (const name of stale) console.warn(`Review leftover service: ${name}`);
 
