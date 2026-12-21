@@ -4,7 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, 
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseProfile, preferenceFor, serviceFor } from "./macos-app-shortcut-workflow";
-import { writeWorkflow } from "./macos-app-shortcuts";
+import { applyChanges, writeWorkflow } from "./macos-app-shortcuts";
 
 const finder = { name: "Finder", bundle_id: "com.apple.finder", key: "I" };
 const missing = { name: "Missing App", bundle_id: "example.identifier.uninstalled", key: "M" };
@@ -140,6 +140,35 @@ test.skipIf(!darwin)("status and dry-run use the temporary home and skip missing
   expect(existsSync(services)).toBe(false);
   expect(existsSync(join(home, "Library/Preferences/pbs.plist"))).toBe(false);
   expect(readFileSync(profile, "utf8")).toBe(entry(finder) + entry(missing));
+});
+
+test.skipIf(!darwin)("apply adds only its own preference and surfaces a failed Services refresh", () => {
+  const unrelated = "Other Service";
+  const file = fixturePreferences(`<key>${unrelated}</key><dict><key>key_equivalent</key><string>@x</string></dict>`);
+  let refreshed = false;
+  expect(() => applyChanges(services, [finder], [finder], (args) => {
+    if (args[0] === "/usr/bin/defaults") {
+      expect(args.slice(1, 5)).toEqual(["write", "pbs", "NSServicesStatus", "-dict-add"]);
+      expect(args).toHaveLength(7);
+      const [id, value] = args.slice(5);
+      const merge = spawnSync("/usr/bin/plutil", ["-insert", `NSServicesStatus.${id}`, "-xml", value, file]);
+      expect(merge.status).toBe(0);
+    } else {
+      expect(args).toEqual(["/System/Library/CoreServices/pbs", "-update"]);
+      expect(existsSync(join(services, directory, "Contents/document.wflow"))).toBe(true);
+      expect(lintAndRead(file).NSServicesStatus).toEqual({
+        [unrelated]: { key_equivalent: "@x" },
+        [preference]: {
+          key_equivalent: "^~$@i",
+          enabled_services_menu: true,
+          presentation_modes: { ServicesMenu: true },
+        },
+      });
+      refreshed = true;
+      throw new Error("pbs refresh failed");
+    }
+  })).toThrow("pbs refresh failed");
+  expect(refreshed).toBe(true);
 });
 
 test.skipIf(!darwin)("dry-run rejects an existing Services key conflict without changing preferences", () => {

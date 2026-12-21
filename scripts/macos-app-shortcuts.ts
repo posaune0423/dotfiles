@@ -128,6 +128,21 @@ export function writeWorkflow(services: string, app: AppShortcut) {
   }
 }
 
+export function applyChanges(
+  services: string,
+  workflows: AppShortcut[],
+  updates: AppShortcut[],
+  run: (args: string[]) => void,
+) {
+  mkdirSync(services, { recursive: true });
+  for (const app of workflows) writeWorkflow(services, app);
+  if (updates.length) {
+    run(["/usr/bin/defaults", "write", "pbs", "NSServicesStatus", "-dict-add",
+      ...updates.flatMap((app) => [serviceFor(app).preference, preferenceFor(app)])]);
+  }
+  run([pbs, "-update"]);
+}
+
 function reconcile(apps: AppShortcut[], mode: "status" | "dry-run" | "apply"): number {
   if (process.platform !== "darwin") throw new Error("This command requires macOS.");
   const home = homedir();
@@ -211,13 +226,7 @@ function reconcile(apps: AppShortcut[], mode: "status" | "dry-run" | "apply"): n
     return 0;
   }
 
-  mkdirSync(services, { recursive: true });
-  for (const { app } of workflows) writeWorkflow(services, app);
-  if (updates.length) {
-    command(["/usr/bin/defaults", "write", "pbs", "NSServicesStatus", "-dict-add",
-      ...updates.flatMap(({ app, service }) => [service.preference, preferenceFor(app)])]);
-  }
-  command([pbs, "-update"]);
+  applyChanges(services, workflows.map(({ app }) => app), updates.map(({ app }) => app), command);
   console.log("Applied. Reopen affected apps or log out and back in if the Services menu is stale.");
   return 0;
 }
