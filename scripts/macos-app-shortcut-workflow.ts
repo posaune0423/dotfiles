@@ -81,6 +81,14 @@ export function serviceFor(app: AppShortcut) {
   };
 }
 
+export function registeredBundlePaths(dump: string): Set<string> {
+  const field = /^[ \t]*NSBundlePath[ \t]*=[ \t]*"((?:[^"\\\r\n]|\\[^\r\n])*)";[ \t]*\r?$/gm;
+  return new Set(Array.from(dump.matchAll(field), ([, path]) =>
+    path.replace(/\\(?:U([\da-f]{4})|(["\\]))/gi, (_, hex, escaped) =>
+      hex ? String.fromCharCode(parseInt(hex, 16)) : escaped),
+  ));
+}
+
 // AppKit accepts modifier characters in different orders and implies Shift for uppercase.
 export function shortcutLetter(value: unknown): string | undefined {
   if (typeof value !== "string" || !/^[\^~$@]+[A-Za-z]$/.test(value)) return undefined;

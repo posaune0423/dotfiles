@@ -22,6 +22,7 @@ import {
   parseProfile,
   preferenceFor,
   preferencesPrefix,
+  registeredBundlePaths,
   serviceFor,
   servicePrefix,
   serviceSuffix,
@@ -37,7 +38,7 @@ const usage = `Usage: bun scripts/macos-app-shortcuts.ts [--dry-run] <command> [
 Commands:
   validate         Check the TOML profile
   table            Print the version and key-to-app list
-  status           Compare macOS Services and pbs preferences with the profile
+  status           Check workflows, pbs registration and preferences
   --dry-run apply  Show planned changes
   apply            Write managed workflows and refresh Services
 
@@ -137,21 +138,30 @@ function preferenceWriteArgs(updates: AppShortcut[]): string[] {
   return ["/usr/bin/defaults", "write", "pbs", "NSServicesStatus", "-dict-add", ...entries];
 }
 
+function refreshCommands(flush: boolean): string[][] {
+  return (flush ? ["-flush", "-update"] : ["-update"]).map((flag) => [pbs, flag]);
+}
+
 export function applyChanges(
   services: string,
   workflows: AppShortcut[],
   updates: AppShortcut[],
   run: (args: string[]) => void,
+  repairRegistration = false,
 ) {
   mkdirSync(services, { recursive: true });
   for (const app of workflows) writeWorkflow(services, app);
   if (updates.length) run(preferenceWriteArgs(updates));
-  run([pbs, "-update"]);
+  for (const args of refreshCommands(workflows.length > 0 || repairRegistration)) run(args);
 }
 
-function reconcile(apps: AppShortcut[], mode: "status" | "dry-run" | "apply"): number {
+export function reconcile(
+  apps: AppShortcut[],
+  mode: "status" | "dry-run" | "apply",
+  home = homedir(),
+  run = command,
+): number {
   if (process.platform !== "darwin") throw new Error("This command requires macOS.");
-  const home = homedir();
   if (mode === "apply" && (userInfo().uid === 0 ||
       realpathSync(home) !== realpathSync(userInfo().homedir))) {
     throw new Error("Run apply as the logged-in user with their usual HOME.");
@@ -205,14 +215,16 @@ function reconcile(apps: AppShortcut[], mode: "status" | "dry-run" | "apply"): n
     };
   });
   if (mode === "status") {
+    const registered = registeredBundlePaths(run([pbs, "-dump_pboard"]));
     for (const row of plan) {
-      const { app, service, workflow, actualKey, enabled, conflict } = row;
+      const { app, service, path, workflow, actualKey, enabled, conflict } = row;
       const note = [!row.installed && "app not installed", !enabled && "disabled",
         conflict && "key already assigned to another Service"].filter(Boolean).join(", ");
-      console.log(`${app.name}: workflow=${workflow}, pbs=${actualKey} (expected ${service.equivalent})${note ? ` [${note}]` : ""}`);
+      const registration = registered.has(path) ? "registered" : "unregistered";
+      console.log(`${app.name}: workflow=${workflow}, registration=${registration}, pbs=${actualKey} (expected ${service.equivalent})${note ? ` [${note}]` : ""}`);
     }
     return stale.length || plan.some((row) => row.installed &&
-      (row.workflow !== "ok" || row.updatePreference || row.conflict)) ? 1 : 0;
+      (row.workflow !== "ok" || !registered.has(row.path) || row.updatePreference || row.conflict)) ? 1 : 0;
   }
 
   const blocked = plan.filter((row) => row.conflict || row.workflow === "blocked");
@@ -226,14 +238,18 @@ function reconcile(apps: AppShortcut[], mode: "status" | "dry-run" | "apply"): n
   if (!plan.length) return 0;
   const updates = plan.filter((row) => row.updatePreference);
   const workflows = plan.filter((row) => row.workflow !== "ok");
+  const registered = workflows.length ? undefined : registeredBundlePaths(run([pbs, "-dump_pboard"]));
+  const repairRegistration = registered !== undefined && plan.some(({ path }) => !registered.has(path));
   if (mode === "dry-run") {
     for (const { app, path } of workflows) console.log(`Would write ${path} -> /usr/bin/open -b ${app.bundle_id}`);
     for (const { service } of updates) console.log(`Would set pbs NSServicesStatus[${service.preference}] = ${service.equivalent} (enabled)`);
-    console.log(`Would run ${pbs} -update`);
+    for (const args of refreshCommands(workflows.length > 0 || repairRegistration)) {
+      console.log(`Would run ${args.join(" ")}`);
+    }
     return 0;
   }
 
-  applyChanges(services, workflows.map(({ app }) => app), updates.map(({ app }) => app), command);
+  applyChanges(services, workflows.map(({ app }) => app), updates.map(({ app }) => app), run, repairRegistration);
   console.log("Applied. Reopen affected apps or log out and back in if the Services menu is stale.");
   return 0;
 }
