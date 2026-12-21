@@ -176,7 +176,12 @@ function reconcile(apps: AppShortcut[], mode: "status" | "dry-run" | "apply"): n
   ];
   for (const name of stale) console.warn(`Review leftover service: ${name}`);
 
-  const plan = apps.map((app) => {
+  const plannedApps = mode === "status" ? apps : apps.filter((app) => {
+    const present = installed.has(app.bundle_id);
+    if (!present) console.warn(`Skipping ${app.name}: app not installed (${app.bundle_id}).`);
+    return present;
+  });
+  const plan = plannedApps.map((app) => {
     const service = serviceFor(app);
     const path = join(services, service.directory);
     const workflow = workflowState(path, app);
@@ -204,11 +209,7 @@ function reconcile(apps: AppShortcut[], mode: "status" | "dry-run" | "apply"): n
       (row.workflow !== "ok" || row.updatePreference || row.conflict)) ? 1 : 0;
   }
 
-  for (const row of plan.filter((row) => !row.installed)) {
-    console.warn(`Skipping ${row.app.name}: app not installed (${row.app.bundle_id}).`);
-  }
-  const active = plan.filter((row) => row.installed);
-  const blocked = active.filter((row) => row.conflict || row.workflow === "blocked");
+  const blocked = plan.filter((row) => row.conflict || row.workflow === "blocked");
   if (blocked.length) {
     for (const { app, path, conflict, workflow } of blocked) {
       if (conflict) console.error(`${app.name}: ${modifiers}+${app.key} is already assigned to another Service.`);
@@ -216,9 +217,9 @@ function reconcile(apps: AppShortcut[], mode: "status" | "dry-run" | "apply"): n
     }
     return 1;
   }
-  if (!active.length) return 0;
-  const updates = active.filter((row) => row.updatePreference);
-  const workflows = active.filter((row) => row.workflow !== "ok");
+  if (!plan.length) return 0;
+  const updates = plan.filter((row) => row.updatePreference);
+  const workflows = plan.filter((row) => row.workflow !== "ok");
   if (mode === "dry-run") {
     for (const { app, path } of workflows) console.log(`Would write ${path} -> /usr/bin/open -b ${app.bundle_id}`);
     for (const { service } of updates) console.log(`Would set pbs NSServicesStatus[${service.preference}] = ${service.equivalent} (enabled)`);

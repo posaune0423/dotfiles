@@ -48,7 +48,7 @@ key = "K"
 
 [[apps]]
 name = "Figma"
-bundle_id = "com.figma.Desktop.dua"
+bundle_id = "com.figma.Desktop"
 key = "F"
 
 [[apps]]

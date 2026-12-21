@@ -171,6 +171,18 @@ test.skipIf(!darwin)("apply adds only its own preference and surfaces a failed S
   expect(refreshed).toBe(true);
 });
 
+test.skipIf(!darwin)("dry-run skips an uninstalled app with a malformed leftover workflow", () => {
+  const contents = join(services, serviceFor(missing).directory, "Contents");
+  mkdirSync(contents, { recursive: true });
+  const info = join(contents, "Info.plist");
+  writeFileSync(info, "<malformed");
+  const result = cli("--dry-run", "apply");
+  expect(result.status).toBe(0);
+  expect(result.stderr).toContain("Skipping Missing App");
+  expect(result.stdout).toContain(`Would write ${join(services, directory)}`);
+  expect(readFileSync(info, "utf8")).toBe("<malformed");
+});
+
 test.skipIf(!darwin)("dry-run rejects an existing Services key conflict without changing preferences", () => {
   const file = fixturePreferences('<key>(null) - Other Service - runWorkflowAsService</key><dict><key>key_equivalent</key><string>@^~I</string></dict>');
   const before = readFileSync(file, "utf8");
