@@ -76,6 +76,7 @@ Run the checks that cover the change.
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |
 | Raycast defaults on macOS | `sh scripts/verify_raycast_defaults.sh` |
 | macOS defaults | `sh scripts/verify_macos_defaults.sh` |
+| macOS app shortcuts | `just test-macos-app-shortcuts` |
 | Superwhisper settings | `sh scripts/verify_superwhisper_settings.sh` |
 
 Check changed behavior directly. Report local checks, CI, and live login-shell or app smoke

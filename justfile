@@ -24,6 +24,15 @@ blender-mcp action="setup":
     @bun install --frozen-lockfile --ignore-scripts --silent
     BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun --no-env-file --no-install scripts/blender-mcp.ts {{quote(action)}}
 
+# Validate, show, or apply app-switching shortcuts
+[positional-arguments]
+macos-app-shortcuts *args="status":
+    bun --no-env-file --no-install scripts/macos-app-shortcuts.ts "$@"
+
+# Verify app-shortcut plists and CLI behavior (macOS)
+test-macos-app-shortcuts: (macos-app-shortcuts "validate")
+    bun --no-env-file --no-install test scripts/macos-app-shortcuts.test.ts
+
 # Check formatting (sh/zsh/fish/lua/toml/json)
 format:
     ./scripts/format.sh --check
