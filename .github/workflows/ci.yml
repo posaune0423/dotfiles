@@ -88,3 +88,21 @@ jobs:
 
       - name: Verify Homebrew version lock
         run: sh scripts/verify_brew_lock.sh
+
+  macos-app-shortcuts:
+    name: macOS app shortcuts
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Validate the shortcuts profile
+        run: bun --no-env-file --no-install scripts/macos-app-shortcuts.ts validate
+
+      - name: Verify workflows and shortcut settings
+        run: bun --no-env-file --no-install test scripts/macos-app-shortcuts.test.ts

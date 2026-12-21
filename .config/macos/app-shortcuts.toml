@@ -1,0 +1,77 @@
+# Each key is combined with Control, Option, Shift, and Command.
+# Keep existing assignments when adding apps.
+
+[[apps]]
+name = "Dia"
+bundle_id = "company.thebrowser.dia"
+key = "D"
+
+[[apps]]
+name = "Ghostty"
+bundle_id = "com.mitchellh.ghostty"
+key = "G"
+
+[[apps]]
+name = "Spark Desktop"
+bundle_id = "com.readdle.SparkDesktop"
+key = "S"
+
+[[apps]]
+name = "ChatGPT"
+bundle_id = "com.openai.codex"
+key = "C"
+
+[[apps]]
+name = "Claude"
+bundle_id = "com.anthropic.claudefordesktop"
+key = "L"
+
+[[apps]]
+name = "Orca"
+bundle_id = "com.stablyai.orca"
+key = "O"
+
+[[apps]]
+name = "Calendar"
+bundle_id = "com.apple.iCal"
+key = "A"
+
+[[apps]]
+name = "Telegram"
+bundle_id = "ru.keepcoder.Telegram"
+key = "T"
+
+[[apps]]
+name = "Slack"
+bundle_id = "com.tinyspeck.slackmacgap"
+key = "K"
+
+[[apps]]
+name = "Figma"
+bundle_id = "com.figma.Desktop.dua"
+key = "F"
+
+[[apps]]
+name = "Notion"
+bundle_id = "notion.id"
+key = "N"
+
+[[apps]]
+name = "Obsidian"
+bundle_id = "md.obsidian"
+key = "B"
+
+[[apps]]
+name = "Finder"
+bundle_id = "com.apple.finder"
+key = "I"
+
+[[apps]]
+name = "Google Chrome"
+bundle_id = "com.google.Chrome"
+key = "E"
+
+[[apps]]
+name = "System Settings"
+bundle_id = "com.apple.systempreferences"
+key = "Y"

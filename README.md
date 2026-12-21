@@ -183,6 +183,7 @@ Homebrew には lockfile が無いので、固定したい formula は `.config/
 | Karabiner-Elements | `.config/karabiner/karabiner.json` |
 | macOS network profiles | `.config/macos/network/`, `scripts/macos-network.sh` |
 | macOS system defaults | `.config/macos/defaults.conf`, `scripts/macos-defaults.sh` |
+| macOS app shortcuts | `.config/macos/app-shortcuts.toml`, `scripts/macos-app-shortcuts.ts` |
 | Raycast | `.config/raycast/defaults.conf`, `.config/raycast/script-commands/`, `scripts/raycast-defaults.sh` |
 | Superwhisper | `.config/superwhisper/modes/`, `.config/superwhisper/settings.json`, `scripts/superwhisper-modes.sh`, `scripts/superwhisper-settings.sh` |
 | VS Code / Cursor / VSCodium | `.vscode/settings.json`, `.vscode/keybindings.json` |
@@ -221,6 +222,29 @@ Notes:
 > キーリピートの 2 キーは macOS のメジャーアップデート時と、System Settings → キーボード を
 > 開いてスライダーが書き戻されたときに GUI の範囲へ丸められます。戻ったら `apply` を再実行してください。
 > 書き込み中は System Settings を閉じておくこと（開いていると `cfprefsd` に上書きされます）。
+
+### macOS アプリ切り替えショートカット
+
+`⌃⌥⇧⌘` と英字 1 文字で対象アプリを前面に出します。終了している場合は起動します。
+`.config/macos/app-shortcuts.toml` にアプリ名、bundle ID、キーを記録します。
+アプリを足すときは名前の先頭から未使用の英字を選び、既存アプリのキーを維持します。
+数字、記号、F キー、Space、Tab、矢印は別の用途に残します。
+`⌃⌥⇧⌘+.` は sysdiagnose の予約キーです。[Apple のキーボードショートカット](https://support.apple.com/HT201236)、[WWDC の sysdiagnose 資料](https://devstreaming-cdn.apple.com/videos/wwdc/2016/721wh2etddp4ghxhpcg/721/721_unified_logging_and_activity_tracing.pdf#page=168)
+
+1. `just test-macos-app-shortcuts` で宣言と生成物を検査します。
+2. `just macos-app-shortcuts status` と `just macos-app-shortcuts --dry-run apply` で差分を確認します。`status` は対象アプリの差分や宣言から外れたサービスがある場合に終了コード 1 を返します。
+3. 適用してよければ、システム設定を閉じ、ログイン中の一般ユーザーで `just macos-app-shortcuts apply` を実行します。未インストールのアプリは警告して飛ばします。作成先は `~/Library/Services/Dotfiles Switch to *.workflow` です。キーは `pbs` の `NSServicesStatus` に追加し、サービス一覧を更新します。ほかのサービスとキーが重複する場合や、作成先に管理対象外のファイルがある場合は適用を中断します。
+4. `status` を再実行します。システム設定の **キーボード → キーボードショートカット → サービス** と、Finder などのアプリメニューを確認します。反映が遅い場合は前面アプリを開き直します。必要ならログアウトして再ログインします。[Apple のサービスガイド](https://support.apple.com/guide/mac-help/mchlp1012/mac)
+5. Finder などで物理キーを押し、終了中のアプリの起動と、起動済みのアプリへの切り替えを確認します。同じキーを Electron アプリの前面時と、前面ウィンドウがないときにも試します。`just macos-app-shortcuts table` の版番号と一覧を Skydive のタスクノートに貼り、Skydive からも同じ組み合わせを送ります。
+
+サービスのキーは前面アプリのサービスメニューに依存します。上の確認で反応しない場合は、
+Dock に `⌃F3` でフォーカスして頭文字と Return で選ぶ方法、アプリを置いたデスクトップへ
+`⌃数字` で移動する方法、Shortcuts.app のアプリ起動ショートカット、既存の Raycast を試せます。
+ほかのアプリやランチャーが独自に捕まえるキーは、手順 5 で確認します。
+
+宣言からアプリを外す場合や元に戻す場合は、システム設定で該当する `Dotfiles Switch to …` の
+キーを解除し、同名の生成済みワークフローを Finder で取り除きます。宣言を変更して再適用すると
+残りの登録を更新できます。
 
 ### Raycast
 
