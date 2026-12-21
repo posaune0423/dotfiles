@@ -128,6 +128,15 @@ export function writeWorkflow(services: string, app: AppShortcut) {
   }
 }
 
+function preferenceWriteArgs(updates: AppShortcut[]): string[] {
+  // defaults parses a bare key beginning with "(" as an OpenStep plist array.
+  const entries = updates.flatMap((app) => [
+    JSON.stringify(serviceFor(app).preference),
+    preferenceFor(app),
+  ]);
+  return ["/usr/bin/defaults", "write", "pbs", "NSServicesStatus", "-dict-add", ...entries];
+}
+
 export function applyChanges(
   services: string,
   workflows: AppShortcut[],
@@ -136,10 +145,7 @@ export function applyChanges(
 ) {
   mkdirSync(services, { recursive: true });
   for (const app of workflows) writeWorkflow(services, app);
-  if (updates.length) {
-    run(["/usr/bin/defaults", "write", "pbs", "NSServicesStatus", "-dict-add",
-      ...updates.flatMap((app) => [serviceFor(app).preference, preferenceFor(app)])]);
-  }
+  if (updates.length) run(preferenceWriteArgs(updates));
   run([pbs, "-update"]);
 }
 

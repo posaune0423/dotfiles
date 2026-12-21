@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseProfile, preferenceFor, serviceFor } from "./macos-app-shortcut-workflow";
 import { applyChanges, writeWorkflow } from "./macos-app-shortcuts";
 
@@ -61,10 +61,8 @@ function lintAndRead(path: string) {
 }
 
 const { directory, preference } = serviceFor(finder);
-function fixturePreferences(entries: string) {
-  const folder = join(home, "Library/Preferences");
-  mkdirSync(folder, { recursive: true });
-  const path = join(folder, "pbs.plist");
+function fixturePreferences(entries: string, path = join(home, "Library/Preferences/pbs.plist")) {
+  mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict><key>NSServicesStatus</key><dict>${entries}</dict></dict></plist>`);
   return path;
@@ -144,15 +142,20 @@ test.skipIf(!darwin)("status and dry-run use the temporary home and skip missing
 
 test.skipIf(!darwin)("apply adds only its own preference and surfaces a failed Services refresh", () => {
   const unrelated = "Other Service";
-  const file = fixturePreferences(`<key>${unrelated}</key><dict><key>key_equivalent</key><string>@x</string></dict>`);
+  const file = fixturePreferences(
+    `<key>${unrelated}</key><dict><key>key_equivalent</key><string>@x</string></dict>`,
+    join(home, "services-fixture.plist"),
+  );
   let refreshed = false;
   expect(() => applyChanges(services, [finder], [finder], (args) => {
     if (args[0] === "/usr/bin/defaults") {
-      expect(args.slice(1, 5)).toEqual(["write", "pbs", "NSServicesStatus", "-dict-add"]);
-      expect(args).toHaveLength(7);
-      const [id, value] = args.slice(5);
-      const merge = spawnSync("/usr/bin/plutil", ["-insert", `NSServicesStatus.${id}`, "-xml", value, file]);
-      expect(merge.status).toBe(0);
+      expect(args.slice(1, 3)).toEqual(["write", "pbs"]);
+      const write = spawnSync("/usr/bin/defaults", ["write", file, ...args.slice(3)], {
+        encoding: "utf8",
+        env: { ...process.env, HOME: home },
+      });
+      if (write.error) throw write.error;
+      if (write.status !== 0) throw new Error(write.stderr.trim());
     } else {
       expect(args).toEqual(["/System/Library/CoreServices/pbs", "-update"]);
       expect(existsSync(join(services, directory, "Contents/document.wflow"))).toBe(true);
