@@ -246,6 +246,12 @@ Dock に `⌃F3` でフォーカスして頭文字と Return で選ぶ方法、�
 キーを解除し、同名の生成済みワークフローを Finder で取り除きます。宣言を変更して再適用すると
 残りの登録を更新できます。
 
+### Orca でブラウザーを右分割に開く
+
+Orca のワークスペースで分割元のペインを選び、既定の `⌥⌘B`（Option + Command + B）を押すと、
+その右側に新しいブラウザータブが開きます。Skydive からも同じキーを送ります。
+Orca の設定で `New browser tab in right split` を検索すると、現在の割り当てを確認できます。
+
 ### Raycast
 
 Raycast の設定本体（alias / hotkey / snippets / quicklinks / 拡張の preference）は
