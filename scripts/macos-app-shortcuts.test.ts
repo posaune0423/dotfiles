@@ -1,13 +1,39 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { parseProfile, preferenceFor, serviceFor } from "./macos-app-shortcut-workflow";
-import { applyChanges, writeWorkflow } from "./macos-app-shortcuts";
+import { parseProfile, preferenceFor, registeredBundlePaths, serviceFor } from "./macos-app-shortcut-workflow";
+import { applyChanges, reconcile, writeWorkflow } from "./macos-app-shortcuts";
 
 const finder = { name: "Finder", bundle_id: "com.apple.finder", key: "I" };
 const missing = { name: "Missing App", bundle_id: "example.identifier.uninstalled", key: "M" };
+// Finder record captured from pbs -dump_pboard, with the home path anonymized.
+const capturedFinderPath = "/Users/example/Library/Services/Dotfiles Switch to Finder.workflow";
+const capturedPbsDump = `(
+        {
+        NSBackgroundColorName = background;
+        NSBundlePath = "${capturedFinderPath}";
+        NSIconName = NSActionTemplate;
+        NSKeyEquivalent =         {
+        };
+        NSMenuItem =         {
+            default = "Dotfiles Switch to Finder";
+        };
+        NSMessage = runWorkflowAsService;
+        NSRequiredContext =         {
+        };
+    }
+)`;
+
+test("reads registered bundle paths from the pbs dump", () => {
+  expect([...registeredBundlePaths(capturedPbsDump)]).toEqual([capturedFinderPath]);
+  const withoutBundle = capturedPbsDump.replace(`NSBundlePath = "${capturedFinderPath}";`, "");
+  expect(registeredBundlePaths(withoutBundle).size).toBe(0);
+  const escaped = capturedPbsDump.replace("/Users/example", String.raw`/Users/ex\U00e4mple`);
+  expect([...registeredBundlePaths(escaped)]).toEqual([capturedFinderPath.replace("example", "exämple")]);
+});
+
 const entry = (app: typeof finder) => `[[apps]]
 name = "${app.name}"
 bundle_id = "${app.bundle_id}"
@@ -120,24 +146,56 @@ test.skipIf(!darwin)("generates valid no-input Automator and pbs plists, and re-
 <key>(null) - Dotfiles Switch to Retired - runWorkflowAsService</key>
 <dict><key>presentation_modes</key><dict><key>ServicesMenu</key><true/></dict></dict>`,
   );
-  expect(cli("status").status).toBe(0);
+  const unregistered = cli("status");
+  expect(unregistered.stdout).toContain("Finder: workflow=ok, registration=unregistered");
+  expect(unregistered.status).toBe(1);
 });
 
 test.skipIf(!darwin)("status and dry-run use the temporary home and skip missing apps", () => {
   const status = cli("status");
   expect(status.status).toBe(1);
-  expect(status.stdout).toContain("Finder: workflow=missing, pbs=<unset>");
+  expect(status.stdout).toContain("Finder: workflow=missing, registration=unregistered, pbs=<unset>");
   expect(status.stdout).toContain("app not installed");
   const dryRun = cli("--dry-run", "apply");
   expect(dryRun.status).toBe(0);
   expect(dryRun.stdout).toContain(`Would write ${join(services, directory)}`);
   expect(dryRun.stdout).toContain(`NSServicesStatus[${preference}] = ^~$@i`);
-  expect(dryRun.stdout).toContain("pbs -update");
+  expect(dryRun.stdout).toMatch(/pbs -flush\n.*pbs -update/);
   expect(dryRun.stdout).not.toContain("Missing App");
   expect(dryRun.stderr).toContain("Skipping Missing App");
   expect(existsSync(services)).toBe(false);
   expect(existsSync(join(home, "Library/Preferences/pbs.plist"))).toBe(false);
   expect(readFileSync(profile, "utf8")).toBe(entry(finder) + entry(missing));
+});
+
+test.skipIf(!darwin)("status and apply planning require registration at the managed workflow path", () => {
+  mkdirSync(services, { recursive: true });
+  writeWorkflow(services, finder);
+  fixturePreferences(`<key>${preference}</key>${preferenceFor(finder)}`);
+  const registered = (args: string[]) => {
+    expect(args).toEqual(["/System/Library/CoreServices/pbs", "-dump_pboard"]);
+    return capturedPbsDump.replace(capturedFinderPath, join(services, directory));
+  };
+  const otherHome = () => capturedPbsDump;
+  const log = spyOn(console, "log").mockImplementation(() => {});
+  try {
+    expect(reconcile([finder], "status", home, otherHome)).toBe(1);
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("registration=unregistered"));
+    expect(reconcile([finder], "status", home, registered)).toBe(0);
+    expect(log).toHaveBeenLastCalledWith(expect.stringContaining("registration=registered"));
+
+    log.mockClear();
+    expect(reconcile([finder], "dry-run", home, otherHome)).toBe(0);
+    expect(log.mock.calls.map(([line]) => line)).toEqual([
+      "Would run /System/Library/CoreServices/pbs -flush",
+      "Would run /System/Library/CoreServices/pbs -update",
+    ]);
+    log.mockClear();
+    expect(reconcile([finder], "dry-run", home, registered)).toBe(0);
+    expect(log.mock.calls.map(([line]) => line)).toEqual(["Would run /System/Library/CoreServices/pbs -update"]);
+  } finally {
+    log.mockRestore();
+  }
 });
 
 test.skipIf(!darwin)("apply adds only its own preference and surfaces a failed Services refresh", () => {
@@ -146,7 +204,7 @@ test.skipIf(!darwin)("apply adds only its own preference and surfaces a failed S
     `<key>${unrelated}</key><dict><key>key_equivalent</key><string>@x</string></dict>`,
     join(home, "services-fixture.plist"),
   );
-  let refreshed = false;
+  const refreshArgs: string[] = [];
   expect(() => applyChanges(services, [finder], [finder], (args) => {
     if (args[0] === "/usr/bin/defaults") {
       expect(args.slice(1, 3)).toEqual(["write", "pbs"]);
@@ -156,6 +214,10 @@ test.skipIf(!darwin)("apply adds only its own preference and surfaces a failed S
       });
       if (write.error) throw write.error;
       if (write.status !== 0) throw new Error(write.stderr.trim());
+    } else if (args[1] === "-flush") {
+      expect(args).toEqual(["/System/Library/CoreServices/pbs", "-flush"]);
+      expect(existsSync(join(services, directory, "Contents/document.wflow"))).toBe(true);
+      refreshArgs.push(args[1]);
     } else {
       expect(args).toEqual(["/System/Library/CoreServices/pbs", "-update"]);
       expect(existsSync(join(services, directory, "Contents/document.wflow"))).toBe(true);
@@ -167,11 +229,11 @@ test.skipIf(!darwin)("apply adds only its own preference and surfaces a failed S
           presentation_modes: { ServicesMenu: true },
         },
       });
-      refreshed = true;
+      refreshArgs.push(args[1]);
       throw new Error("pbs refresh failed");
     }
   })).toThrow("pbs refresh failed");
-  expect(refreshed).toBe(true);
+  expect(refreshArgs).toEqual(["-flush", "-update"]);
 });
 
 test.skipIf(!darwin)("dry-run skips an uninstalled app with a malformed leftover workflow", () => {

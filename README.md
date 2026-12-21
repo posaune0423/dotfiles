@@ -232,9 +232,9 @@ Notes:
 `⌃⌥⇧⌘+.` は sysdiagnose の予約キーです。[Apple のキーボードショートカット](https://support.apple.com/HT201236)、[WWDC の sysdiagnose 資料](https://devstreaming-cdn.apple.com/videos/wwdc/2016/721wh2etddp4ghxhpcg/721/721_unified_logging_and_activity_tracing.pdf#page=168)
 
 1. `just test-macos-app-shortcuts` で宣言と生成物を検査します。
-2. `just macos-app-shortcuts status` と `just macos-app-shortcuts --dry-run apply` で差分を確認します。`status` は対象アプリの差分や宣言から外れたサービスがある場合に終了コード 1 を返します。
-3. 適用してよければ、システム設定を閉じ、ログイン中の一般ユーザーで `just macos-app-shortcuts apply` を実行します。未インストールのアプリは警告して飛ばします。作成先は `~/Library/Services/Dotfiles Switch to *.workflow` です。キーは `pbs` の `NSServicesStatus` に追加し、サービス一覧を更新します。ほかのサービスとキーが重複する場合や、作成先に管理対象外のファイルがある場合は適用を中断します。
-4. `status` を再実行します。システム設定の **キーボード → キーボードショートカット → サービス** と、Finder などのアプリメニューを確認します。反映が遅い場合は前面アプリを開き直します。必要ならログアウトして再ログインします。[Apple のサービスガイド](https://support.apple.com/guide/mac-help/mchlp1012/mac)
+2. `just macos-app-shortcuts status` と `just macos-app-shortcuts --dry-run apply` で差分を確認します。`status` はインストール済みアプリの差分、サービスの未登録、宣言から外れたサービスがある場合に終了コード 1 を返します。
+3. 適用してよければ、システム設定を閉じ、ログイン中の一般ユーザーで `just macos-app-shortcuts apply` を実行します。未インストールのアプリは警告して飛ばします。作成先は `~/Library/Services/Dotfiles Switch to *.workflow` です。キーは `pbs` の `NSServicesStatus` に追加します。ワークフローを書き込んだ場合やサービスが未登録の場合は、キャッシュを消去してからサービス一覧を更新します。ほかのサービスとキーが重複する場合や、作成先に管理対象外のファイルがある場合は適用を中断します。
+4. `status` を再実行し、インストール済みアプリで `registration=registered` を確認します。システム設定の **キーボード → キーボードショートカット → サービス** と、Finder などのアプリメニューを確認します。反映が遅い場合は前面アプリを開き直します。必要ならログアウトして再ログインします。[Apple のサービスガイド](https://support.apple.com/guide/mac-help/mchlp1012/mac)
 5. Finder などで物理キーを押し、終了中のアプリの起動と、起動済みのアプリへの切り替えを確認します。同じキーを Electron アプリの前面時と、前面ウィンドウがないときにも試します。`just macos-app-shortcuts table` の版番号と一覧を Skydive のタスクノートに貼り、Skydive からも同じ組み合わせを送ります。
 
 サービスのキーは前面アプリのサービスメニューに依存します。上の確認で反応しない場合は、
