@@ -248,6 +248,22 @@
                                 "type": "basic"
                             }
                         ]
+                    },
+                    {
+                        "description": "Hold Cmd+Space as F18 (Freefall push to talk)",
+                        "manipulators": [
+                            {
+                                "from": {
+                                    "key_code": "spacebar",
+                                    "modifiers": {
+                                        "mandatory": ["command"],
+                                        "optional": ["caps_lock"]
+                                    }
+                                },
+                                "to": [{ "key_code": "f18" }],
+                                "type": "basic"
+                            }
+                        ]
                     }
                 ]
             },
