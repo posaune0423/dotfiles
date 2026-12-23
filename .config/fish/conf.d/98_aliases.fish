@@ -8,9 +8,9 @@
 # File Operations
 #---------------------------
 if status is-interactive; and test "$CLAUDECODE" != 1; and test -z "$CODEX_THREAD_ID"
-    alias ls 'eza -g --icons'
-    alias ll 'eza -g -l --icons'
-    alias lla 'eza -g -la --icons'
+    alias ls 'eza -g --icons=auto'
+    alias ll 'eza -g -l --icons=auto'
+    alias lla 'eza -g -la --icons=auto'
     alias rm 'rm -i'
     alias cp 'cp -i'
     alias mv 'mv -i'

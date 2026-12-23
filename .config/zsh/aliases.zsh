@@ -4,8 +4,8 @@
 
 # File operations
 if [[ "${CLAUDECODE:-}" != 1 && -z "${CODEX_THREAD_ID:-}" ]]; then
-  alias ls='eza -g --icons'
-  alias ll='eza -g -l --icons'
+  alias ls='eza -g --icons=auto'
+  alias ll='eza -g -l --icons=auto'
   alias rm='rm -i'
   alias cp='cp -i'
   alias mv='mv -i'
