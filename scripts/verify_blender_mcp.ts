@@ -16,13 +16,6 @@ import {
 import { tmpdir } from "node:os";
 import { basename, delimiter, dirname, join, relative } from "node:path";
 
-type InstalledEntry = {
-  command: string;
-  args: string[];
-  env: Record<string, string>;
-  startup_timeout_sec?: number;
-};
-
 function write(path: string, content: string) {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
@@ -115,7 +108,8 @@ function verify(tmp: string) {
   const routed = join(home, "account with spaces/config.toml");
   write(join(home, ".config/agent-accounts/config"), `dir example codex ${dirname(routed)}\n`);
   const old = { command: "uvx", args: ["blender-mcp"] };
-  const client = { keep: true, mcpServers: { legacy: old, other: { command: "keep" } } };
+  const nano = { command: "mcp-nanobanana-go", env: { GOOGLE_CLOUD_PROJECT: "fixture" } };
+  const client = { keep: true, mcpServers: { legacy: old, nanobanana: nano, other: { command: "keep" } } };
   const custom = { mcpServers: { blender: { command: "different" } } };
   write(desktop, JSON.stringify(client));
   write(
@@ -141,7 +135,9 @@ function verify(tmp: string) {
       'bl_info = {"author":"BlenderMCP","name":"Blender MCP","version":(1,2)}\nclass BlenderMCPServer: pass\n',
   );
   write(join(addons, "blender_mcp.py"), "# unrelated add-on\n");
-  const paths = [desktop, claude, codex, routed];
+  const paths = [claude, codex, routed];
+  const desktopBefore = readFileSync(desktop);
+  assert.throws(() => run(["just", "blender-mcp", "verify"], env));
   const originals = paths.map((path) => readFileSync(path));
   run(["just", "blender-mcp"], env);
   const backups = join(home, ".dotfiles-backup");
@@ -151,29 +147,33 @@ function verify(tmp: string) {
     assert.deepEqual(readFileSync(join(backups, dirs[0], relative(home, path))), originals[i]);
   }
   const binary = join(home, "bin/blender-mcp");
+  run(["just", "blender-mcp", "verify"], env);
   const local = JSON.parse(readFileSync(claude, "utf8")).projects;
-  assert.equal(local["with-old"].mcpServers.blender.command, binary);
-  assert(local["with-old"].keep);
+  assert.deepEqual(local["with-old"], { mcpServers: { blender: old }, keep: true });
   assert.deepEqual(local["with-custom"], custom);
-  for (const path of paths) {
-    const source = readFileSync(path, "utf8");
-    let entry: InstalledEntry;
-    if (path.endsWith(".toml")) {
-      const data = Bun.TOML.parse(source) as { mcp_servers: { blender: InstalledEntry } };
-      entry = data.mcp_servers.blender;
-      assert.equal(entry.startup_timeout_sec, 120);
-      assert(source.includes("# keep this comment"));
-    } else {
-      const data = JSON.parse(source);
-      assert(data.keep);
-      assert.deepEqual(data.mcpServers.other, { command: "keep" });
-      assert(!Object.hasOwn(data.mcpServers, "legacy"));
-      entry = data.mcpServers.blender;
-    }
-    assert.equal(entry.command, binary);
-    assert.deepEqual(entry.args, []);
-    assert.equal(entry.env.BLENDER_MCP_HOST, "127.0.0.1");
-    assert.equal(entry.env.BLENDER_MCP_PORT, "9876");
+  const source = JSON.parse(readFileSync(claude, "utf8"));
+  assert(source.keep);
+  assert.deepEqual(source.mcpServers, { other: { command: "keep" } });
+  // Desktop has no per-session opt-in, so its registrations stay as they are.
+  assert.deepEqual(readFileSync(desktop), desktopBefore);
+  assert(!existsSync(join(dirname(desktop), ".dotfiles-mcp")));
+  const claudeOptIn = join(home, ".claude/.dotfiles-mcp/blender.json");
+  const nanoOptIn = join(home, ".claude/.dotfiles-mcp/nanobanana.json");
+  assert.deepEqual(JSON.parse(readFileSync(nanoOptIn, "utf8")).mcpServers, {
+    nanobanana: { type: "stdio", ...nano },
+  });
+  const codexOptIns = [codex, routed].map((path) => join(dirname(path), "dotfiles-blender.config.toml"));
+  const expected = {
+    command: binary,
+    args: [],
+    env: { BLENDER_MCP_HOST: "127.0.0.1", BLENDER_MCP_PORT: "9876", BLENDER_PATH: Bun.which("blender") },
+  };
+  assert.deepEqual(JSON.parse(readFileSync(claudeOptIn, "utf8")).mcpServers, {
+    blender: { type: "stdio", ...expected },
+  });
+  for (const [i, path] of [codex, routed].entries()) {
+    assert(readFileSync(path, "utf8").includes("# keep this comment"));
+    assert.deepEqual(Bun.TOML.parse(readFileSync(codexOptIns[i], "utf8")), { mcp_servers: { blender: { ...expected, startup_timeout_sec: 120 } } });
   }
   assert(!existsSync(join(addons, "addon.py")));
   assert.equal(readFileSync(join(addons, "blender_mcp.py"), "utf8"), "# unrelated add-on\n");
@@ -193,13 +193,13 @@ function verify(tmp: string) {
     ],
     env,
   );
-  const files = [...paths, prefs, binary];
+  const files = [desktop, ...paths, claudeOptIn, nanoOptIn, ...codexOptIns, prefs, binary];
   const snapshot = () => files.map((path) => [readFileSync(path), statSync(path, { bigint: true }).mtimeNs]);
   const before = snapshot();
   run(["just", "blender-mcp"], env);
   assert.deepEqual(snapshot(), before);
   assert.deepEqual(readdirSync(backups), dirs);
-  console.log("OK: client entries, migration, user preferences and repeat provision");
+  console.log("OK: global MCP check, opt-in files, user preferences and repeat provision");
 }
 
 if (process.platform !== "darwin") {

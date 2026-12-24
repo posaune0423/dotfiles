@@ -19,10 +19,11 @@ update:
 brew-lock *args="check":
     ./scripts/brew-lock.sh {{ args }}
 
-# Install Blender Lab MCP, update one Codex profile, or remove the old Blender 5.0 add-on
-blender-mcp action="setup":
+# Provision Blender Lab MCP or migrate and verify user-level MCP registrations
+[positional-arguments]
+blender-mcp *args="setup":
     @bun install --frozen-lockfile --ignore-scripts --silent
-    BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun --no-env-file --no-install scripts/blender-mcp.ts {{quote(action)}}
+    @BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun --no-env-file --no-install scripts/blender-mcp.ts "$@"
 
 # Validate, show, or apply app-switching shortcuts
 [positional-arguments]

@@ -29,7 +29,7 @@ sh ./install.sh --no-update
   (`DOTFILES_DIR` / `--dotfiles-dir` で上書き可)
 - **backup**: 既存ファイルを `~/.dotfiles-backup/<timestamp>/...` に退避
 - **symlink**: dotfiles をホーム配下へリンク
-- **Blender MCP**: macOS で Blender・uv・Bun があれば、公式サーバー・拡張と既存クライアントを設定（[手順](#blender-mcp)）。
+- **MCP**: macOSでBunがあれば、BlenderとNano Bananaを必要なセッションだけで使う設定に移行 ([手順](#blender-mcp))。
 - **VS Code / Cursor / VSCodium**: macOS で該当ディレクトリが存在する場合のみ `settings.json` / `keybindings.json` をリンク
 
 | source (repo) | destination |
@@ -102,13 +102,39 @@ APFS の copy-on-write により、2本目以降の worktree の実ディスク�
 
 ### Blender MCP
 
-Blender 5.1 以降の「Preferences → System → Allow Online Access」を有効にして設定を保存し、Blender と MCP クライアントを閉じます。インストーラー実行時に Blender が開いていた場合や、個別に設定する場合は `just blender-mcp` を実行します。
+通常のClaude CodeとCodexはBlenderとNano Bananaを起動しません。使うサーバーを選び、専用セッションを開きます。
 
-- セットアップと検証は Bun で実行します。インストーラーと `just blender-mcp` は先に `bun install --frozen-lockfile` で TOML 編集用の依存を揃えます。実機での統合チェックは macOS で `bun --no-env-file scripts/verify_blender_mcp.ts` を実行します。
-- uv の tool ディレクトリに [Blender Lab の公式サーバー v1.0.3](https://projects.blender.org/lab/blender_mcp/src/tag/v1.0.3/mcp) を入れ、同じリリースの拡張を SHA-256 で検証して有効にします。Blender の GUI を開くと拡張が `127.0.0.1:9876` で待ち受けます。[公式ガイド](https://www.blender.org/lab/mcp-server/)
-- Claude Desktop、Claude Code、Codex の既存設定に `blender` を登録します。Claude Code のプロジェクト別設定では旧版を指す項目だけを移行します。変更前のプロファイルは `~/.dotfiles-backup/` に退避します（インストーラーの `--no-backup` で省略）。Orca のアカウント、`agent-accounts/config` の登録先、`CLAUDE_CONFIG_DIR`・`CODEX_HOME` の指定先も対象です。Blender は `BLENDER_PATH` または PATH 上の `blender` から取得します。
-- 別の Codex 環境だけ移行する場合は `CODEX_HOME=/path/to/profile just blender-mcp codex` を使います。設定を再読込するには、そのプロファイルで新しいセッションを開いてください。
-- Blender 5.0 の旧アドオンだけを取り除くには `just blender-mcp cleanup` を使います。`scripts/addons/{addon.py,blender_mcp.py}` の作者・アドオン名・サーバークラスを照合し、一致した候補だけを `python3 -I -B -m ast` で構文検査し、正常なファイルを削除します。候補のコードは実行しません。
+| サーバー | Claude Code | Codex |
+| --- | --- | --- |
+| Blender | `claude --mcp-config "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.dotfiles-mcp/blender.json"` | `codex --profile dotfiles-blender` |
+| Nano Banana | `claude --mcp-config "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.dotfiles-mcp/nanobanana.json"` | `codex --profile dotfiles-nanobanana` |
+
+Orcaのアカウントで使う場合は、そのアカウントの`CLAUDE_CONFIG_DIR`または`CODEX_HOME`を指定したターミナルで実行します。Claude Codeは`--mcp-config`で指定されたJSONをその起動に追加します。Codexは`--profile`で`$CODEX_HOME/<名前>.config.toml`を重ねます。[Claude CodeのMCPスコープ](https://code.claude.com/docs/en/mcp#mcp-installation-scopes) [Claude Codeの起動オプション](https://code.claude.com/docs/en/cli-reference) [Codexの設定優先順位とプロファイル](https://learn.chatgpt.com/docs/config-file/config-basic)
+
+#### 既存環境を移行する
+
+Claude Code、CodexとOrcaの該当セッションを終了して、次を実行します。ドライランは移行対象の登録名だけを表示し、設定の競合があれば適用前に報告します。適用時は対象の起動用設定から登録を除き、Claude CodeとCodexの専用設定を権限`0600`で作成します。既存の起動コマンドと環境変数などの設定は専用設定に引き継がれます。旧版の`uvx blender-mcp`もそのまま起動でき、次に`just blender-mcp`を実行すると公式サーバーに切り替わります。1つの設定にBlenderの登録が複数ある場合や、作成済みの専用設定と内容が異なる場合は、何も書き換えずに停止します。
+
+```sh
+just blender-mcp migrate --dry-run
+just blender-mcp migrate
+just blender-mcp verify
+```
+
+`verify`は対象のグローバル登録が残っていれば終了コード1を返します。`~/.dotfiles-backup/`の日時フォルダに変更前の設定が保存されます。復元するときはクライアントを閉じ、対応するバックアップで元の設定を戻します。既定ホーム、Orcaのアカウント、`agent-accounts/config`の登録先、`CLAUDE_CONFIG_DIR`と`CODEX_HOME`の指定先を確認します。
+
+Claude Desktopにはセッション単位で登録を選ぶ方法がないため、`claude_desktop_config.json`の登録は変更せず、`verify`の対象にも含めません。登録済みのサーバーはClaude Desktopの起動時にこれまでどおり起動します。
+
+Claude Codeには`/mcp disable <server>`、Codexには`mcp_servers.<id>.enabled`もあります。この移行では専用ファイルを選んだ起動だけに登録を読み込みます。[Claude CodeのMCPコマンド](https://code.claude.com/docs/en/commands) [CodexのMCP設定リファレンス](https://learn.chatgpt.com/docs/config-file/config-reference)
+
+#### Blender Labをセットアップする
+
+Blender 5.1以降で`Preferences → System → Allow Online Access`を有効にして設定を保存し、BlenderとMCPクライアントを閉じます。`just blender-mcp`で[Blender Labの公式サーバーv1.0.3](https://projects.blender.org/lab/blender_mcp/src/tag/v1.0.3/mcp)と同じリリースの拡張をセットアップします。拡張はSHA-256で検証します。BlenderのGUIを開くと拡張が`127.0.0.1:9876`で待ち受けます。[Blender公式ガイド](https://www.blender.org/lab/mcp-server/)
+
+- 実機での統合チェックはmacOSで`bun --no-env-file scripts/verify_blender_mcp.ts`を使います。セットアップは`BLENDER_PATH`またはPATH上の`blender`を使います。
+- Blenderや公式サーバーの場所が変わったら`just blender-mcp`を再実行します。専用設定をバックアップして実行パスを更新し、同じ内容なら書き換えません。独自の`blender`登録はそのまま残します。
+- 既存のCodex環境を1件だけセットアップするには`CODEX_HOME=/path/to/profile just blender-mcp codex`を実行します。
+- Blender 5.0の旧アドオンを整理するには`just blender-mcp cleanup`を使います。作者、アドオン名とサーバークラスが一致し、Pythonの構文検査を通った候補を削除します。
 
 ## Inventory (plugins / tools)
 
