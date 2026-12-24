@@ -8,6 +8,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -74,40 +75,60 @@ test("a frozen TOML config keeps comments, order and inline spelling across roun
   expect(document.toTomlString).toBe(source.replace('"uvx"', '"blender-mcp"'));
 });
 
-test("setup skips non-directory profiles, reads CR routes, and resolves symlink/.. physically", () => {
-  const tool = join(home, "uv-tools/blender-mcp");
-  write(
-    join(bin, "uv"),
-    '#!/bin/sh\ncase "$*" in "tool dir") echo "$HOME/uv-tools";; "tool dir --bin") echo "$HOME/bin";; *) exit 1;; esac\n',
-    0o700,
-  );
-  write(join(bin, "blender"), "#!/bin/sh\nexit 0\n", 0o700);
-  write(join(tool, "bin/blender-mcp"), "fixture");
-  symlinkSync(join(tool, "bin/blender-mcp"), join(bin, "blender-mcp"));
-  write(
-    join(tool, "lib/python3.14/site-packages/blender_mcp-1.0.3.dist-info/direct_url.json"),
-    JSON.stringify({
-      url: "https://projects.blender.org/lab/blender_mcp.git",
-      subdirectory: "mcp",
-      vcs_info: { commit_id: "2cea8d566dde07fbac28a61d698909d69724e853" },
-    }),
-  );
-  const source = '# comment\n[mcp_servers.blender]\ncommand = "uvx"\nargs = ["blender-mcp"]\n';
-  for (const folder of ["parent", "selected", "second route"])
-    write(join(home, folder, "config.toml"), source);
+test("migrate removes only global registrations, backs them up, and keeps per-server opt-ins", () => {
+  const account = "Library/Application Support/orca";
+  const codex = [
+    ".codex/config.toml",
+    `${account}/codex-accounts/example/home/config.toml`,
+    "selected/config.toml",
+    "second route/config.toml",
+  ];
+  const claude = [".claude.json", `${account}/claude-profiles/example/home/.claude.json`, "third/.claude.json"];
+  const toml = '# keep me\n[mcp_servers.other]\ncommand = "other"\n';
+  const originalToml = `${toml}\n[mcp_servers.blender]\ncommand = "uvx"\nargs = ["blender-mcp"]\n\n[mcp_servers.nanobanana]\ncommand = "mcp-nanobanana-go"\n[mcp_servers.nanobanana.env]\nGOOGLE_CLOUD_PROJECT = "fixture-value"\n`;
+  const json = '{"keep":9007199254740993,"projects":{"/example":{"mcpServers":{"blender":{}}}}';
+  const originalJson = `${json},"mcpServers":{"blender":{"command":"uvx","args":["blender-mcp"]},"nanobanana":{"command":"mcp-nanobanana-go","env":{"GOOGLE_CLOUD_PROJECT":"fixture-value"}},"other":{"command":"other"}}}`;
+  for (const path of codex) write(join(home, path), originalToml);
+  for (const path of claude) write(join(home, path), originalJson);
+  write(join(home, "parent/config.toml"), originalToml);
   mkdirSync(join(home, "selected/sub"));
   symlinkSync(join(home, "selected/sub"), join(home, "parent/link"));
-  write(join(home, "Library/Application Support/orca/codex-accounts/account/home"), "regular file");
+  write(join(home, `${account}/codex-accounts/invalid/home`), "regular file");
   write(join(home, ".config/agent-accounts/config"), "dir a codex ~/second route\rdir b claude ~/third\r");
-  write(join(home, "third/.claude.json"), '{"keep":9007199254740993}');
-  const result = cli(["setup", "--no-backup"], { CODEX_HOME: `${join(home, "parent/link")}/..` });
-  expect(result.stderr).toBe("");
-  expect(result.status).toBe(0);
-  expect(readFileSync(join(home, "parent/config.toml"), "utf8")).toBe(source);
-  for (const folder of ["selected", "second route"]) {
-    expect(readFileSync(join(home, folder, "config.toml"), "utf8")).toContain(join(bin, "blender-mcp"));
+  const env = { CODEX_HOME: `${join(home, "parent/link")}/..` };
+  const dry = cli(["migrate", "--dry-run"], env);
+  expect([dry.status, dry.stderr]).toEqual([0, ""]);
+  expect(dry.stdout.trim().split("\n").sort()).toEqual(
+    [...Array(7).fill("blender"), ...Array(7).fill("nanobanana")],
+  );
+  expect(readFileSync(join(home, codex[0]), "utf8")).toBe(originalToml);
+  expect(existsSync(join(home, ".dotfiles-backup"))).toBe(false);
+  expect(existsSync(join(home, ".codex/dotfiles-nanobanana.config.toml"))).toBe(false);
+  expect(cli(["verify"], env).status).toBe(1);
+  const backups = join(home, "backups");
+  const result = cli(["migrate", "--backup-dir", backups], env);
+  expect([result.status, result.stderr]).toEqual([0, ""]);
+  expect(result.stdout).not.toContain("fixture-value");
+  for (const path of codex) {
+    const source = readFileSync(join(home, path), "utf8");
+    expect(source).toContain(toml);
+    expect(Bun.TOML.parse(source)).toEqual({ mcp_servers: { other: { command: "other" } } });
+    expect(readFileSync(join(backups, path), "utf8")).toBe(originalToml);
+    const optIn = join(home, dirname(path), "dotfiles-nanobanana.config.toml");
+    expect(statSync(optIn).mode & 0o777).toBe(0o600);
+    expect(Bun.TOML.parse(readFileSync(optIn, "utf8"))).toEqual({
+      mcp_servers: { nanobanana: { command: "mcp-nanobanana-go", env: { GOOGLE_CLOUD_PROJECT: "fixture-value" } } },
+    });
   }
-  const json = readFileSync(join(home, "third/.claude.json"), "utf8");
-  expect(json).toContain('"keep": 9007199254740993');
-  expect(JSON.parse(json).mcpServers.blender.command).toBe(join(bin, "blender-mcp"));
+  for (const path of claude) {
+    const source = readFileSync(join(home, path), "utf8");
+    expect(source).toContain('"keep": 9007199254740993');
+    expect(JSON.parse(source).projects).toEqual(JSON.parse(`${json}}`).projects);
+    expect(JSON.parse(source).mcpServers).toEqual({ other: { command: "other" } });
+    expect(readFileSync(join(backups, path), "utf8")).toBe(originalJson);
+  }
+  expect(readFileSync(join(home, "parent/config.toml"), "utf8")).toBe(originalToml);
+  expect(cli(["verify"], env).status).toBe(0);
+  const again = cli(["migrate", "--backup-dir", backups], env);
+  expect([again.status, again.stdout, again.stderr]).toEqual([0, "", ""]);
 });
