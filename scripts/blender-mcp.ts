@@ -22,7 +22,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
-import { inspect } from "node:util";
+import { inspect, isDeepStrictEqual } from "node:util";
 import { basename, dirname, extname, isAbsolute, join, relative, sep } from "node:path";
 
 const home = homedir();
@@ -93,16 +93,16 @@ function expandUser(path: string) {
   return folder + match[2];
 }
 
-type Client = { path: string; optInDir?: string };
+type Client = { path: string; optInDir: string };
 type Entry = { command?: string; args?: unknown; env?: Record<string, string>; enabled?: boolean };
 type Servers = Record<string, Entry>;
 type Profile = { mcp_servers?: Servers; mcpServers?: Servers };
 type Server = "blender" | "nanobanana";
-type OptIn = { path: string; contents: string };
+type OptIn = { path: string; original?: Buffer; contents?: string };
 type Migration = {
   path: string;
   original: Buffer;
-  rendered: string;
+  rendered?: string;
   names: string[];
   optIns: OptIn[];
 };
@@ -111,7 +111,6 @@ function profiles(): Client[] {
   const paths: Client[] = [
     { path: join(home, ".claude.json"), optInDir: join(home, ".claude") },
     { path: join(home, ".codex/config.toml"), optInDir: join(home, ".codex") },
-    { path: join(support, "Claude/claude_desktop_config.json") },
   ];
   function add(folder: string, filename: string) {
     paths.push({ path: appendPath(folder, filename), optInDir: folder });
@@ -150,18 +149,20 @@ function legacy(entry: Entry) {
   );
 }
 
-function blenderEntry(current: Entry | undefined, installed?: Entry): Entry {
-  const managed = typeof current?.command === "string" && basename(current.command) === "blender-mcp";
-  if (managed && !installed) return current;
-  const entry = installed ?? {
-    command: "blender-mcp",
-    args: [],
-    env: { BLENDER_MCP_HOST: host, BLENDER_MCP_PORT: port },
-  };
+function blenderEntry(current: Entry | undefined, installed: Entry): Entry {
+  // Older provisioned entries carry these defaults, even after their executable moves.
+  const managed =
+    typeof current?.command === "string" &&
+    basename(current.command) === "blender-mcp" &&
+    Array.isArray(current.args) &&
+    current.args.length === 0 &&
+    current.env?.BLENDER_MCP_HOST === host &&
+    current.env?.BLENDER_MCP_PORT === port;
+  if (current && current.command !== installed.command && !managed && !legacy(current)) return current;
   return {
-    ...(current && (managed || legacy(current)) ? current : {}),
-    ...entry,
-    env: { ...(managed ? current?.env : {}), ...entry.env },
+    ...current,
+    ...installed,
+    env: { ...current?.env, ...installed.env },
   };
 }
 
@@ -172,53 +173,86 @@ function optInPath(directory: string, toml: boolean, server: Server) {
   return toml ? join(folder, `dotfiles-${server}.config.toml`) : join(folder, ".dotfiles-mcp", `${server}.json`);
 }
 
+function clientConfig(path: string, toml: boolean, original?: Buffer) {
+  const key = toml ? "mcp_servers" : "mcpServers";
+  try {
+    const document = toml && original ? new TomlDocument(original, { integersAsBigInt: true }) : undefined;
+    const config: Profile = document ? document.toJsObject : original ? readClientJson(original) : {};
+    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error();
+    const servers = config[key] ?? {};
+    if (typeof servers !== "object" || Array.isArray(servers)) throw new Error();
+    return {
+      servers,
+      render() {
+        try {
+          if (document) {
+            document.patch(config);
+            return document.toTomlString;
+          }
+          return toml ? stringify(config) : `${JSON.stringify(config, null, 2)}\n`;
+        } catch {
+          throw new Error(`Could not write MCP settings in ${path}`);
+        }
+      },
+      add(server: Server, entry: Entry) {
+        config[key] = servers;
+        servers[server] = entry;
+      },
+    };
+  } catch {
+    // Parser diagnostics can contain command arguments and env values.
+    throw new Error(`Could not read MCP settings in ${path}`);
+  }
+}
+
+function planOptIn(path: string, toml: boolean, server: Server, incoming?: Entry, installed?: Entry): OptIn {
+  const stat = lstatSync(path, { throwIfNoEntry: false });
+  if (stat && !stat.isFile()) throw new Error(`Opt-in is not a regular file: ${path}`);
+  const original = stat && readFileSync(path);
+  const config = clientConfig(path, toml, original);
+  const previous = config.servers[server];
+  function refresh(entry: Entry | undefined) {
+    if (!installed) return entry;
+    const next = blenderEntry(entry, installed);
+    return toml || next === entry ? next : { type: "stdio", ...next };
+  }
+  const next = refresh(previous ?? incoming);
+  // Compare refreshed entries so setup can resume after writing only the opt-in.
+  if (!next || (original && !previous) || (previous && incoming && !isDeepStrictEqual(next, refresh(incoming)))) {
+    throw new Error(`Opt-in already exists with different settings: ${path}`);
+  }
+  if (isDeepStrictEqual(next, previous)) return { path, original };
+  config.add(server, next);
+  return { path, original, contents: config.render() };
+}
+
 function plan(client: Client, installed?: Entry): Migration | undefined {
   const path = realpathSync.native(client.path);
   const original = readFileSync(path);
   const toml = extname(client.path) === ".toml";
-  const key = toml ? "mcp_servers" : "mcpServers";
-  try {
-    const document = toml ? new TomlDocument(original, { integersAsBigInt: true }) : undefined;
-    const config: Profile = document ? document.toJsObject : readClientJson(original);
-    if (!config || typeof config !== "object" || Array.isArray(config)) throw new Error();
-    const servers = config[key] ?? {};
-    if (typeof servers !== "object" || Array.isArray(servers)) throw new Error();
-    const names = Object.keys(servers).filter(
-      (name) => name === "blender" || name === "nanobanana" || legacy(servers[name]),
-    );
-    const optIns: OptIn[] = [];
-    const directory = client.optInDir;
-    if (directory && !dryRun && action !== "verify") {
-      const add = (server: Server, entry: Entry) => {
-        const destination = optInPath(directory, toml, server);
-        const config = toml ? { ...entry } : { type: "stdio", ...entry };
-        if (toml && config.enabled === false) config.enabled = true;
-        const record = { [key]: { [server]: config } };
-        optIns.push({
-          path: destination,
-          contents: toml ? stringify(record) : `${JSON.stringify(record, null, 2)}\n`,
-        });
-      };
-      const blender = optInPath(directory, toml, "blender");
-      if (names.some((name) => name !== "nanobanana") || (installed && !existsSync(blender))) {
-        add("blender", blenderEntry(servers.blender, installed));
-      }
-      if (names.includes("nanobanana")) add("nanobanana", servers.nanobanana);
-    }
-    if (names.length === 0 && optIns.length === 0) return;
-    for (const name of names) delete servers[name];
-    if (names.length && !dryRun && action !== "verify") document?.patch(config);
-    return {
-      path,
-      original,
-      names,
-      optIns,
-      rendered: document ? document.toTomlString : `${JSON.stringify(config, null, 2)}\n`,
-    };
-  } catch {
-    // Parser and formatter diagnostics can contain command arguments and env values.
-    throw new Error(`Could not migrate MCP entries in ${path}`);
+  const { servers, render } = clientConfig(path, toml, original);
+  const names = Object.keys(servers).filter(
+    (name) => name === "blender" || name === "nanobanana" || legacy(servers[name]),
+  );
+  if (action === "verify") return names.length ? { path, original, names, optIns: [] } : undefined;
+
+  const blenderNames = names.filter((name) => name !== "nanobanana");
+  if (blenderNames.length > 1) throw new Error(`Multiple Blender registrations in ${path}; select one before migrating`);
+  const optIns: OptIn[] = [];
+  // Selecting an opt-in is the switch, so a disabled global entry must start from it.
+  const enable = (entry: Entry | undefined) => (toml && entry?.enabled === false ? { ...entry, enabled: true } : entry);
+  if (blenderNames.length || installed) {
+    const destination = optInPath(client.optInDir, toml, "blender");
+    optIns.push(planOptIn(destination, toml, "blender", enable(servers[blenderNames[0]]), installed));
   }
+  if (names.includes("nanobanana")) {
+    const destination = optInPath(client.optInDir, toml, "nanobanana");
+    const incoming = toml ? enable(servers.nanobanana) : { type: "stdio", ...servers.nanobanana };
+    optIns.push(planOptIn(destination, toml, "nanobanana", incoming));
+  }
+  if (!names.length && !optIns.length) return;
+  for (const name of names) delete servers[name];
+  return { path, original, names, optIns, rendered: names.length ? render() : undefined };
 }
 
 function atomicWrite(path: string, contents: string, mode: number, publish: (tmp: string) => void) {
@@ -237,74 +271,70 @@ function atomicWrite(path: string, contents: string, mode: number, publish: (tmp
   }
 }
 
-function writeOptIn({ path, contents }: OptIn) {
-  if (lstatSync(path, { throwIfNoEntry: false })) {
-    if (!lstatSync(path).isFile() || readFileSync(path, "utf8") !== contents)
-      throw new Error(`Opt-in already exists with different settings: ${path}`);
-    chmodSync(path, 0o600);
-    return;
+function replaceConfig(path: string, original: Buffer, contents: string, mode: number) {
+  function checkOriginal() {
+    if (!lstatSync(path, { throwIfNoEntry: false })?.isFile() || !readFileSync(path).equals(original))
+      throw new Error(`${path} changed during migration; retry with the client closed`);
   }
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
-  atomicWrite(path, contents, 0o600, (tmp) => linkSync(tmp, path));
+  checkOriginal();
+  if (backupDir !== undefined) {
+    const part = relative(realpathSync(home), path);
+    const outside = part === ".." || part.startsWith(`..${sep}`) || isAbsolute(part);
+    const backup = appendPath(backupDir, outside ? join("nonhome", path) : part);
+    mkdirSync(dirname(backup), { recursive: true, mode: 0o700 });
+    // A previous attempt may have written the backup before replacing the config.
+    if (!lstatSync(backup, { throwIfNoEntry: false })) {
+      writeFileSync(backup, original, { flag: "wx", mode: 0o600 });
+    } else if (!lstatSync(backup).isFile() || !readFileSync(backup).equals(original)) {
+      throw new Error(`Backup already exists with different contents: ${backup}`);
+    }
+  }
+  atomicWrite(path, contents, mode, (tmp) => {
+    checkOriginal();
+    renameSync(tmp, path);
+  });
 }
 
-function migrate(clients: Client[], installed?: Entry) {
+function planClients(clients: Client[], installed?: Entry) {
   const pending: Migration[] = [];
+  const optIns = new Map<string, OptIn>();
   for (const client of clients) {
     if (!probe(client.path)?.isFile()) continue;
     const migration = plan(client, installed);
-    if (migration) pending.push(migration);
-  }
-  if (dryRun || action === "verify") {
-    const seen = new Set<string>();
-    for (const { path, names } of pending) {
-      if (seen.has(path)) continue;
-      seen.add(path);
-      for (const name of names) console.log(name.replace(/[\r\n]/g, " "));
-    }
-    if (action === "verify" && pending.length) process.exitCode = 1;
-    return;
-  }
-
-  // Save the opt-ins before publishing any removals, including for shared config files.
-  const optIns = new Map<string, OptIn>();
-  for (const plan of pending) {
-    for (const choice of plan.optIns) {
+    if (!migration) continue;
+    pending.push(migration);
+    for (const choice of migration.optIns) {
       const previous = optIns.get(choice.path);
-      if (previous && previous.contents !== choice.contents)
+      if (previous && !isDeepStrictEqual(previous, choice))
         throw new Error(`Conflicting MCP entries for ${choice.path}`);
       optIns.set(choice.path, choice);
     }
   }
-  for (const choice of optIns.values()) writeOptIn(choice);
+  return { pending, optIns };
+}
+
+function migrate({ pending, optIns }: ReturnType<typeof planClients>) {
+  // Save the opt-ins before publishing any removals, including for shared config files.
+  for (const { path, original, contents } of optIns.values()) {
+    if (dryRun || contents === undefined) continue;
+    if (original) {
+      replaceConfig(path, original, contents, 0o600);
+    } else {
+      mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+      atomicWrite(path, contents, 0o600, (tmp) => linkSync(tmp, path));
+    }
+  }
 
   const updated = new Set<string>();
   for (const { path, original, rendered, names } of pending) {
-    if (names.length === 0 || updated.has(path)) continue;
-    const mode = statSync(path).mode & 0o7777;
-    function checkOriginal() {
-      if (!readFileSync(path).equals(original))
-        throw new Error(`${path} changed during migration; retry with the client closed`);
-    }
-    checkOriginal();
-    if (backupDir !== undefined) {
-      const part = relative(realpathSync(home), path);
-      const outside = part === ".." || part.startsWith(`..${sep}`) || isAbsolute(part);
-      const backup = appendPath(backupDir, outside ? join("nonhome", path) : part);
-      mkdirSync(dirname(backup), { recursive: true, mode: 0o700 });
-      // A previous attempt may have written the backup before replacing the config.
-      if (!lstatSync(backup, { throwIfNoEntry: false })) {
-        writeFileSync(backup, original, { flag: "wx", mode: 0o600 });
-      } else if (!lstatSync(backup).isFile() || !readFileSync(backup).equals(original)) {
-        throw new Error(`Backup already exists with different contents: ${backup}`);
-      }
-    }
-    atomicWrite(path, rendered, mode, (tmp) => {
-      checkOriginal();
-      renameSync(tmp, path);
-    });
+    if (updated.has(path)) continue;
+    if (!dryRun && rendered !== undefined) replaceConfig(path, original, rendered, statSync(path).mode & 0o7777);
     updated.add(path);
     for (const name of names) console.log(name.replace(/[\r\n]/g, " "));
+  }
+  if (action === "verify") {
+    console.error("Claude Desktop registrations are left unchanged and not checked.");
+    if (pending.length) process.exitCode = 1;
   }
 }
 
@@ -336,7 +366,7 @@ function resolveToolDirectory(path: string): string {
 
 function provision() {
   if (action === "cleanup") return cleanup();
-  if (action === "migrate" || action === "verify") return migrate(profiles());
+  if (action === "migrate" || action === "verify") return migrate(planClients(profiles()));
   const requested = process.env.BLENDER_PATH ?? "blender";
   const found = Bun.which(requested);
   const blender = found && (requested.includes(sep) ? requested : found);
@@ -344,17 +374,24 @@ function provision() {
   const binDir = run("uv", ["tool", "dir", "--bin"], true).trim();
   // uv may not have created the bin directory before the first install.
   const binary = join(resolveToolDirectory(binDir), "blender-mcp");
+  const entry = {
+    command: binary,
+    args: [],
+    env: { BLENDER_MCP_HOST: host, BLENDER_MCP_PORT: port, BLENDER_PATH: blender },
+  };
+  const directory = process.env.CODEX_HOME ?? join(home, ".codex");
+  const path = appendPath(directory, "config.toml");
+  if (action === "codex" && !probe(path)?.isFile())
+    throw new Error("The selected Codex profile does not have a config.toml.");
+  const clients = action === "setup" ? profiles() : [{ path, optInDir: directory }];
+  // Report conflicts before installing anything. Plan again below because clients may save meanwhile.
+  planClients(clients, entry);
   if (!officialServer(binary)) {
     if (action === "codex") throw new Error("Install the official server with just blender-mcp first.");
     run("uv", ["tool", "install", "--python", "3.14", `git+${git}@v${version}#subdirectory=mcp`]);
     if (!officialServer(binary))
       throw new Error(`The installed server does not match Blender Lab v${version}`);
   }
-  const entry = {
-    command: binary,
-    args: [],
-    env: { BLENDER_MCP_HOST: host, BLENDER_MCP_PORT: port, BLENDER_PATH: blender },
-  };
   if (action === "setup") {
     const repos = run(blender, ["-c", "extension", "repo-list"], true);
     if (!repos.split(/\r\n|[\r\n]/).includes("blender_lab:")) {
@@ -381,14 +418,9 @@ function provision() {
       host,
       port,
     ]);
-    migrate(profiles(), entry);
-    cleanup();
-  } else {
-    const directory = process.env.CODEX_HOME ?? join(home, ".codex");
-    const path = appendPath(directory, "config.toml");
-    if (!probe(path)?.isFile()) throw new Error("The selected Codex profile does not have a config.toml.");
-    migrate([{ path, optInDir: directory }], entry);
   }
+  migrate(planClients(clients, entry));
+  if (action === "setup") cleanup();
 }
 
 try {

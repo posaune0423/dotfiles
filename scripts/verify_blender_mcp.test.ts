@@ -132,3 +132,189 @@ test("migrate removes only global registrations, backs them up, and keeps per-se
   const again = cli(["migrate", "--backup-dir", backups], env);
   expect([again.status, again.stdout, again.stderr]).toEqual([0, "", ""]);
 });
+
+test("Desktop registrations are outside migrate and verify", () => {
+  const path = join(home, "Library/Application Support/Claude/claude_desktop_config.json");
+  const desktop = '{"mcpServers":{"blender":{"command":"uvx","args":["blender-mcp"]},"nanobanana":{"command":"mcp-nanobanana-go"}}}\n';
+  write(path, desktop);
+  for (const args of [["verify"], ["migrate", "--dry-run"], ["migrate", "--no-backup"]]) {
+    const result = cli(args);
+    expect([result.status, result.stdout]).toEqual([0, ""]);
+    expect(result.stderr).toBe(args[0] === "verify" ? "Claude Desktop registrations are left unchanged and not checked.\n" : "");
+    expect(readFileSync(path, "utf8")).toBe(desktop);
+  }
+});
+
+test.each(["custom-blender", "blender-mcp"])("migration and setup preserve the custom command %s", (command) => {
+  const config = join(home, ".claude.json");
+  const path = join(home, ".claude/.dotfiles-mcp/blender.json");
+  const custom = {
+    type: "stdio",
+    command: `/tools/custom/${command}`,
+    args: ["--custom"],
+    env: { MODE: "fixture" },
+  };
+  write(config, JSON.stringify({ mcpServers: { blender: custom } }));
+  expect(cli(["migrate"]).status).toBe(0);
+  const original = readFileSync(path, "utf8");
+  expect(JSON.parse(original)).toEqual({ mcpServers: { blender: custom } });
+  const { env } = blenderFixture();
+  const result = cli(["setup"], env);
+  expect([result.status, result.stderr]).toEqual([0, ""]);
+  expect(readFileSync(path, "utf8")).toBe(original);
+});
+
+test.each(["blender", "blender-alt"])("migration keeps launch settings for legacy %s", (name) => {
+  const config = join(home, ".codex/config.toml");
+  const path = join(home, ".codex/dotfiles-blender.config.toml");
+  const uvx = join(bin, "uvx");
+  write(uvx, '#!/bin/sh\n[ "$1" = blender-mcp ] && [ "$LEGACY_MODE" = fixture ]\n', 0o700);
+  write(config, `[mcp_servers.${name}]\ncommand = "${uvx}"\nargs = ["blender-mcp"]\nstartup_timeout_sec = 120\n[mcp_servers.${name}.env]\nLEGACY_MODE = "fixture"\n`);
+  expect(cli(["migrate"]).status).toBe(0);
+  const migrated = readFileSync(path, "utf8");
+  const { blender } = (Bun.TOML.parse(migrated) as {
+    mcp_servers: { blender: { command: string; args: string[]; env: Record<string, string> } };
+  }).mcp_servers;
+  expect(blender).toEqual({
+    command: uvx, args: ["blender-mcp"], startup_timeout_sec: 120, env: { LEGACY_MODE: "fixture" },
+  });
+  expect(spawnSync(blender.command, blender.args, { env: blender.env }).status).toBe(0);
+
+  const { env, server, blender: app } = blenderFixture();
+  const backup = join(home, "setup-backup");
+  const result = cli(["setup", "--backup-dir", backup], env);
+  expect([result.status, result.stderr]).toEqual([0, ""]);
+  expect(Bun.TOML.parse(readFileSync(path, "utf8"))).toEqual({
+    mcp_servers: {
+      blender: {
+        command: server,
+        args: [],
+        startup_timeout_sec: 120,
+        env: { LEGACY_MODE: "fixture", BLENDER_MCP_HOST: "127.0.0.1", BLENDER_MCP_PORT: "9876", BLENDER_PATH: app },
+      },
+    },
+  });
+  expect(readFileSync(join(backup, ".codex/dotfiles-blender.config.toml"), "utf8")).toBe(migrated);
+});
+
+test("migration rejects ambiguous aliases before writing any profile", () => {
+  const claude = join(home, ".claude.json");
+  const codex = join(home, ".codex/config.toml");
+  const json = '{"mcpServers":{"nanobanana":{"command":"mcp-nanobanana-go"}}}';
+  const toml = ["first", "second"].map((name) => `[mcp_servers.${name}]\ncommand = "uvx"\nargs = ["blender-mcp"]\n`).join("\n");
+  write(claude, json);
+  write(codex, toml);
+  for (const args of [["migrate", "--dry-run"], ["migrate"]]) {
+    const result = cli(args);
+    expect([result.status, result.stdout]).toEqual([1, ""]);
+    expect(result.stderr).toContain("Multiple Blender registrations");
+  }
+  expect(readFileSync(claude, "utf8")).toBe(json);
+  expect(readFileSync(codex, "utf8")).toBe(toml);
+  expect(existsSync(join(home, ".dotfiles-backup"))).toBe(false);
+  expect(existsSync(join(home, ".claude/.dotfiles-mcp"))).toBe(false);
+  expect(existsSync(join(home, ".codex/dotfiles-blender.config.toml"))).toBe(false);
+});
+
+function blenderFixture(label = "first") {
+  const toolRoot = join(home, "tools");
+  const tool = join(toolRoot, "blender-mcp");
+  write(join(tool, "bin/blender-mcp"), "#!/bin/sh\nexit 0\n", 0o700);
+  write(
+    join(tool, "lib/python3.14/site-packages/blender_mcp-1.0.3.dist-info/direct_url.json"),
+    JSON.stringify({
+      url: "https://projects.blender.org/lab/blender_mcp.git",
+      subdirectory: "mcp",
+      vcs_info: { commit_id: "2cea8d566dde07fbac28a61d698909d69724e853" },
+    }),
+  );
+  write(join(bin, "uv"), '#!/bin/sh\ncase "$*" in "tool dir") echo "$TEST_TOOL_ROOT";; "tool dir --bin") echo "$TEST_BIN";; *) exit 1;; esac\n', 0o700);
+  const location = join(home, label);
+  const blender = join(location, "blender");
+  const server = join(location, "blender-mcp");
+  write(blender, '#!/bin/sh\necho blender_lab:\n', 0o700);
+  symlinkSync(join(tool, "bin/blender-mcp"), server);
+  return { blender, server, env: { BLENDER_PATH: blender, TEST_TOOL_ROOT: toolRoot, TEST_BIN: location } };
+}
+
+test("setup refreshes moved Blender binaries, backs up the opt-in, and skips equal settings", () => {
+  write(join(home, ".codex/config.toml"), 'model = "fixture"\n');
+  const path = join(home, ".codex/dotfiles-blender.config.toml");
+  const first = blenderFixture();
+  expect(cli(["setup"], first.env).status).toBe(0);
+  write(path, `# keep comment
+[mcp_servers.blender]
+command = "${first.server}" # keep inline
+args = []
+startup_timeout_sec = 120
+[mcp_servers.blender.env]
+BLENDER_MCP_HOST = "127.0.0.1"
+BLENDER_MCP_PORT = "9876"
+BLENDER_PATH = "${first.blender}"
+FIXTURE_SETTING = "fixture"
+`);
+  const before = readFileSync(path, "utf8");
+  const second = blenderFixture("second");
+  const backup = join(home, "changed-backup");
+  const result = cli(["setup", "--backup-dir", backup], second.env);
+  expect([result.status, result.stderr]).toEqual([0, ""]);
+  const after = readFileSync(path, "utf8");
+  expect(after).toContain("# keep comment");
+  expect(Bun.TOML.parse(after)).toEqual({
+    mcp_servers: {
+      blender: {
+        command: second.server,
+        args: [],
+        startup_timeout_sec: 120,
+        env: {
+          BLENDER_MCP_HOST: "127.0.0.1", BLENDER_MCP_PORT: "9876",
+          BLENDER_PATH: second.blender, FIXTURE_SETTING: "fixture",
+        },
+      },
+    },
+  });
+  expect(readFileSync(join(backup, ".codex/dotfiles-blender.config.toml"), "utf8")).toBe(before);
+  const mtime = statSync(path, { bigint: true }).mtimeNs;
+  const noOpBackup = join(home, "noop-backup");
+  expect(cli(["setup", "--backup-dir", noOpBackup], second.env).status).toBe(0);
+  expect(readFileSync(path, "utf8")).toBe(after);
+  expect(statSync(path, { bigint: true }).mtimeNs).toBe(mtime);
+  expect(existsSync(noOpBackup)).toBe(false);
+});
+
+test("a disabled global Codex registration becomes a launchable opt-in", () => {
+  write(
+    join(home, ".codex/config.toml"),
+    '[mcp_servers.blender]\ncommand = "uvx"\nargs = ["blender-mcp"]\nenabled = false\n',
+  );
+  expect(cli(["migrate"]).status).toBe(0);
+  expect(Bun.TOML.parse(readFileSync(join(home, ".codex/dotfiles-blender.config.toml"), "utf8"))).toEqual({
+    mcp_servers: { blender: { command: "uvx", args: ["blender-mcp"], enabled: true } },
+  });
+});
+
+test("setup resumes when the opt-in was written but the global registration remains", () => {
+  const config = join(home, ".claude.json");
+  const path = join(home, ".claude/.dotfiles-mcp/blender.json");
+  const global = JSON.stringify({ mcpServers: { blender: { command: "uvx", args: ["blender-mcp"], timeout: 120 } } });
+  const { env } = blenderFixture();
+  write(config, global);
+  expect(cli(["setup"], env).status).toBe(0);
+  const optIn = readFileSync(path, "utf8");
+  write(config, global);
+  const result = cli(["setup"], env);
+  expect([result.status, result.stderr]).toEqual([0, ""]);
+  expect(readFileSync(path, "utf8")).toBe(optIn);
+  expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({ mcpServers: {} });
+});
+
+test("setup keeps settings that a client saves while Blender is being configured", () => {
+  const config = join(home, ".claude.json");
+  const { blender, env } = blenderFixture();
+  write(config, '{"mcpServers":{"blender":{"command":"uvx","args":["blender-mcp"]}}}');
+  const saved = '{"saved":true,"mcpServers":{"blender":{"command":"uvx","args":["blender-mcp"]}}}';
+  write(blender, `#!/bin/sh\necho blender_lab:\necho '${saved}' > "$HOME/.claude.json"\n`, 0o700);
+  const result = cli(["setup"], env);
+  expect([result.status, result.stderr]).toEqual([0, ""]);
+  expect(JSON.parse(readFileSync(config, "utf8"))).toEqual({ saved: true, mcpServers: {} });
+});

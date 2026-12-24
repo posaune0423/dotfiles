@@ -135,7 +135,8 @@ function verify(tmp: string) {
       'bl_info = {"author":"BlenderMCP","name":"Blender MCP","version":(1,2)}\nclass BlenderMCPServer: pass\n',
   );
   write(join(addons, "blender_mcp.py"), "# unrelated add-on\n");
-  const paths = [desktop, claude, codex, routed];
+  const paths = [claude, codex, routed];
+  const desktopBefore = readFileSync(desktop);
   assert.throws(() => run(["just", "blender-mcp", "verify"], env));
   const originals = paths.map((path) => readFileSync(path));
   run(["just", "blender-mcp"], env);
@@ -150,15 +151,14 @@ function verify(tmp: string) {
   const local = JSON.parse(readFileSync(claude, "utf8")).projects;
   assert.deepEqual(local["with-old"], { mcpServers: { blender: old }, keep: true });
   assert.deepEqual(local["with-custom"], custom);
-  for (const path of [desktop, claude]) {
-    const source = JSON.parse(readFileSync(path, "utf8"));
-    assert(source.keep);
-    assert.deepEqual(source.mcpServers, { other: { command: "keep" } });
-  }
+  const source = JSON.parse(readFileSync(claude, "utf8"));
+  assert(source.keep);
+  assert.deepEqual(source.mcpServers, { other: { command: "keep" } });
+  // Desktop has no per-session opt-in, so its registrations stay as they are.
+  assert.deepEqual(readFileSync(desktop), desktopBefore);
+  assert(!existsSync(join(dirname(desktop), ".dotfiles-mcp")));
   const claudeOptIn = join(home, ".claude/.dotfiles-mcp/blender.json");
   const nanoOptIn = join(home, ".claude/.dotfiles-mcp/nanobanana.json");
-  const desktopOptIn = join(dirname(desktop), ".dotfiles-mcp/nanobanana.json");
-  assert(!existsSync(desktopOptIn));
   assert.deepEqual(JSON.parse(readFileSync(nanoOptIn, "utf8")).mcpServers, {
     nanobanana: { type: "stdio", ...nano },
   });
@@ -193,7 +193,7 @@ function verify(tmp: string) {
     ],
     env,
   );
-  const files = [...paths, claudeOptIn, nanoOptIn, ...codexOptIns, prefs, binary];
+  const files = [desktop, ...paths, claudeOptIn, nanoOptIn, ...codexOptIns, prefs, binary];
   const snapshot = () => files.map((path) => [readFileSync(path), statSync(path, { bigint: true }).mtimeNs]);
   const before = snapshot();
   run(["just", "blender-mcp"], env);
