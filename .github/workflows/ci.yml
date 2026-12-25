@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces the run of an older one, except on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   format:
     name: Format Check (just format)

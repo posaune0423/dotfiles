@@ -34,6 +34,3 @@ path_append "$GOPATH/bin"
 
 # --- Solana ---
 path_prepend "$HOME/.local/share/solana/install/active_release/bin"
-
-# --- Obsidian (CLI shim on macOS) ---
-path_append "/Applications/Obsidian.app/Contents/MacOS"

@@ -4,35 +4,36 @@ macOS 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](https://git
 
 ## Quick start
 
-### Install
+- 新しいMac: [docs/new-mac.md](docs/new-mac.md)
+- miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/posaune0423/dotfiles/main/install.sh | sh
-```
-
-### Dry-run
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/posaune0423/dotfiles/main/install.sh | sh -s -- --dry-run
-```
-
-### Local
-
-```bash
-sh ./install.sh --no-update
-```
-
-## Nixで管理する
-
-CLIツール、dotfileのリンク、macOSの設定、ログイン時のサービスは`flake.nix`と`flake.lock`で決まります。Homebrewにはcask、App Storeのアプリ、まだ移していないformulaだけを残します。切り替えと戻し方は[移行手順](docs/nix-migration.md)にあります。
+CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設定、サービスは`flake.nix`と`flake.lock`で決まります。Homebrewには、Nixに移せない理由があるアプリ、App Storeのアプリ、`tailscale`だけを残します。
 
 ```sh
 just nix-build    # ビルドして差分を見る。Macは変わらない
+just nix-verify   # ツールの起動とアプリの署名を確かめる
 just nix-switch   # 有効にする(sudo)
 just nix-rollback # 1つ前に戻す(sudo)
 ```
 
+```text
+flake.nix            入力の一覧
+nix/flake/           ホスト、検査、nix runのコマンド
+nix/tools.nix        CLIツール
+nix/apps.nix         Macアプリとフォント
+nix/packages/        nixpkgsに無いツール、更新を急ぐツール
+nix/modules/darwin/  システム設定、Homebrew、デーモン
+nix/modules/home/    リンク、ログイン時のサービス(programs/に1プログラム1ファイル)
+```
+
+### Nixを使わずにリンクだけを張る
+
 `install.sh`は、Nixを使わずにリンクだけを張る場合と、Nixから戻す場合に使います。
+
+```sh
+sh ./install.sh --dry-run
+sh ./install.sh --no-update
+```
 
 ## What the installer does
 
@@ -155,9 +156,10 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 | area | tool | config |
 |---|---|---|
 | runtimes / CLI | **Nix**（nix-darwin） | `nix/tools.nix`, `nix/packages/` |
-| dotfileのリンク / ログイン時のサービス | **Home Manager** | `nix/home/` |
+| Macアプリ / フォント | **Nix**（nixpkgs、brew-nix） | `nix/apps.nix` |
+| dotfileのリンク / ログイン時のサービス | **Home Manager** | `nix/modules/home/` |
 | 仕事用リポジトリが版を指定するツール | **mise** | 各リポジトリの`.tool-versions` / `mise.toml` |
-| GUI apps / 未移行の formula | **Homebrew**（cask / formula）+ **mas**（Mac App Store） | `.config/homebrew/Brewfile` |
+| Nixに移せないアプリ / `tailscale` | **Homebrew**（cask / formula）+ **mas**（Mac App Store） | `.config/homebrew/Brewfile` |
 | zsh plugins | **sheldon** | `.config/sheldon/plugins.toml` |
 | fish plugins | **fisher** | `.config/fish/fish_plugins` |
 | Neovim plugins | **lazy.nvim (LazyVim)** | `.config/nvim/lazy-lock.json` |
@@ -169,7 +171,8 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 
 | 種類 | 管理元 | 宣言 |
 |---|---|---|
-| GUI アプリ | Homebrew cask（App Store のものは mas） | `.config/homebrew/Brewfile` |
+| GUI アプリ | Nix | `nix/apps.nix` |
+| Nixに移せない理由があるアプリ | Homebrew cask（App Store のものは mas） | `.config/homebrew/Brewfile` |
 | CLI・言語ランタイム | Nix | `nix/tools.nix`, `nix/packages/` |
 | まだNixに移していないもの(`tailscale`) | Homebrew formula | `.config/homebrew/Brewfile` |
 
@@ -200,7 +203,8 @@ just update
 #### CLIツールを更新する
 
 ```sh
-just nix-update            # nixpkgsのツールをまとめて更新
+just nix-update            # ツールとアプリをまとめて更新
+just nix-update brew-api   # brew-nixのアプリだけを更新
 just nix-bump codex        # nix/packagesのツールを1つ更新(公開から3日以上たった版)
 just nix-bump codex --now  # 当日中のセキュリティ修正を入れる
 just nix-build && just nix-switch
@@ -254,7 +258,12 @@ Notes:
 
 ### macOS システム設定（defaults）
 
-`defaults` ドメインに書き込む macOS 側の設定は `.config/macos/defaults.conf` が正で、
+ダークモード、トラックパッド、マウス、Finder、Dock、スクリーンショットは
+`nix/modules/darwin/defaults.nix` にあります。Dock に並べるアプリは管理しません。
+Caps Lock → Control は `.config/karabiner/karabiner.json` です。キーリピートは次のファイルで管理し、
+flake も同じファイルを読みます。
+
+`defaults` ドメインに書き込むキーリピートの設定は `.config/macos/defaults.conf` が正で、
 `./scripts/macos-defaults.sh` が読み書きします。書式は `<domain> <key> <type> <value>`。
 
 | 内容 | 値 | 備考 |

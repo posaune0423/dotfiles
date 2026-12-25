@@ -32,9 +32,14 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   cannot shadow Nix tools or the mise shims in front of them. Preserve Zsh's environment-only, login, and interactive boundaries.
 - Add CLI tools to `nix/tools.nix`. Use `nix/packages/` for tools nixpkgs lacks or updates too
   slowly, and move them with `just nix-bump`. mise serves only repositories that pin their own
-  versions. Declare GUI apps in the Brewfile with casks or `mas`.
+  versions.
+- Add Mac apps to `nix/apps.nix`, from nixpkgs first and brew-nix second. Use a Brewfile cask only
+  when a read-only copy in `/Applications/Nix Apps` would not do, and put it in the group that says
+  why. Use `mas` for App Store apps.
+- Do not add a flake input or a binary cache without the owner's approval. A cache key means
+  trusting that party's builds.
 - Point scripts and services at `/run/current-system/sw/bin`, never at a versioned path.
-- Keep a link target in both `nix/home/links.nix` and `install.sh`.
+- Keep a link target in both `nix/modules/home/programs/` and `install.sh`. `nix flake check` compares them.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
 - Keep the deliberately fast macOS key repeat in `.config/macos/defaults.conf`. System Settings
@@ -79,7 +84,7 @@ Run the checks that cover the change.
 | Git configuration and privacy | `sh scripts/verify_gitconfig_privacy.sh` |
 | Shell command routing | `fish scripts/verify_fish_tool_routing.fish`, `sh scripts/verify_zsh_tool_routing.sh`, `sh scripts/verify_zsh_cloudsdk_python.sh` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
-| Flake, tools, or packages | `just nix-build`, `bun test scripts/nix-bump.test.ts`, `sh scripts/verify_nix_links.sh` |
+| Flake, tools, or packages | `just nix-check`, `just nix-build`, `just nix-verify`, `bun test scripts/nix-bump.test.ts` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
 | Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |
