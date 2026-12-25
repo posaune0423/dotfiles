@@ -57,6 +57,8 @@ kotlin -version
 memo --version
 mise --version
 mplx --version
+mysql --version
+mysqldump --version
 nvim --version
 ngrok --version
 node --version
@@ -64,6 +66,7 @@ npm --version
 ntn --version
 openclaw --version
 opencli --version
+pg_dump --version
 playwright-cli --version
 pnpm --version
 portless --version

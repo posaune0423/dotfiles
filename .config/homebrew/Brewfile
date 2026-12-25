@@ -17,12 +17,25 @@ brew "tailscale"
 
 # [Casks - own updater must stay on: browsers, secrets, and network access]
 cask "1password"
-cask "arc"
 cask "aside"
 cask "firefox"
 cask "google-chrome"
 cask "nordvpn"
 cask "thebrowsercompany-dia"
+
+# [Casks - show content from other people and update themselves]
+# The same reason as for the browsers. Any of these can still move to Nix: remove
+# its line here, run or use what its comment says, and list it in nix/apps.nix.
+# It then updates only when someone runs `just nix-bump` or `just nix-update`.
+cask "comfy"  # Nix: just nix-bump comfy --team 6FXBT88W8J
+cask "discord"  # Nix: discord in nixpkgs
+cask "figma"  # Nix: just nix-bump figma --team T8RA8NE3B7
+cask "loom"  # Nix: just nix-bump loom --team QGD2ZPXZZG
+cask "notion"  # Nix: just nix-bump notion --team LBQJ96FQ8D
+cask "slack"  # Nix: slack in nixpkgs
+cask "telegram"  # Nix: just nix-bump telegram --team 6N38VWS5BX
+cask "visual-studio-code"  # Nix: vscode in nixpkgs
+cask "zoom"  # Nix: just nix-bump zoom --team BJ4HAAB9B3
 
 # [Casks - agents that run code and update almost daily]
 cask "chatgpt"

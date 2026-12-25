@@ -1,5 +1,6 @@
 # Tools nixpkgs does not carry, carries only in an older major version, or
-# ships too late for a same-day security fix. scripts/nix-bump.ts moves them.
+# ships too late for a same-day security fix. scripts/nix-bump.ts moves every
+# one of them; its test fails when a package here has no lock it knows.
 pkgs:
 let
   inherit (pkgs) lib;
@@ -101,6 +102,18 @@ let
     };
   };
 
+  # GitHub repositories built from source.
+  sources = lib.importJSON ./sources.json;
+  sourceOf = name: {
+    pname = name;
+    version = lib.removePrefix "v" sources.${name}.tag;
+    src = pkgs.fetchFromGitHub {
+      owner = dirOf sources.${name}.repo;
+      repo = baseNameOf sources.${name}.repo;
+      inherit (sources.${name}) tag hash;
+    };
+  };
+
   releaseBinary =
     name: spec:
     let
@@ -138,19 +151,16 @@ in
 npmClis
 // lib.mapAttrs releaseBinary (lib.importJSON ./releases.json)
 // {
+  # `manifest` is nixpkgs' own argument. If `just nix-update` brings a nixpkgs
+  # that renamed it, evaluation fails here, before anything is built.
   claude-code = pkgs.claude-code.override { manifest = lib.importJSON ./claude-code.json; };
 
+  mysql-client = pkgs.callPackage ./mysql-client.nix { };
+
   # Apple Notes CLI from the antoniorodr/memo tap.
-  memo = pkgs.python3Packages.buildPythonApplication rec {
-    pname = "memo";
-    version = "0.7.0";
+  memo = pkgs.python3Packages.buildPythonApplication {
+    inherit (sourceOf "memo") pname version src;
     pyproject = true;
-    src = pkgs.fetchFromGitHub {
-      owner = "antoniorodr";
-      repo = "memo";
-      tag = "v${version}";
-      hash = "sha256-uhVNf+d6aAwE8zYQbJWAmbnxQS84OD4lCNK3VEPz2gg=";
-    };
     build-system = [ pkgs.python3Packages.hatchling ];
     # nixpkgs is slightly behind both; memo only calls chardet.detect and never
     # imports urllib3.
@@ -174,15 +184,8 @@ npmClis
     meta.mainProgram = "memo";
   };
 
-  screenresolution = pkgs.stdenv.mkDerivation rec {
-    pname = "screenresolution";
-    version = "1.6";
-    src = pkgs.fetchFromGitHub {
-      owner = "jhford";
-      repo = "screenresolution";
-      tag = "v${version}";
-      hash = "sha256-+itYnTEu15LDLUZMOUSIDdf77Pj+k7+UoKIwHb8Rc2g=";
-    };
+  screenresolution = pkgs.stdenv.mkDerivation {
+    inherit (sourceOf "screenresolution") pname version src;
     makeFlags = [
       "CC=cc"
       "ARCH_FLAGS=" # the Makefile asks for i386 and x86_64

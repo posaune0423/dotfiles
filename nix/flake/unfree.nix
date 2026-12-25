@@ -8,10 +8,7 @@ lib: {
       "appcleaner"
       "chromedriver"
       "claude-code"
-      "discord"
       "ngrok"
-      "slack"
       "terraform"
-      "vscode"
     ];
 }

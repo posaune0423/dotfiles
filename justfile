@@ -19,9 +19,11 @@ update:
 nix-build:
     nix run '.#build'
 
-# Run the tools and check the app signatures of the last `just nix-build` result
+# Check the tools, app signatures, shells, and links of the last `just nix-build` result
 nix-verify:
     sh scripts/verify_nix_build.sh ./result
+    sh scripts/verify_nix_shell_env.sh ./result
+    sh scripts/verify_nix_links.sh ./result
 
 # Activate the last `just nix-build` result (asks for the sudo password)
 nix-switch:
@@ -35,11 +37,11 @@ nix-rollback:
 nix-check:
     nix flake check --max-jobs 2 --cores 2
 
-# Move every flake input, or only the named ones (brew-api moves the brew-nix apps)
+# Move every flake input, or only the named ones
 nix-update *inputs:
     nix run '.#update' -- {{ inputs }}
 
-# Move one tool from nix/packages (list | <tool> [--now] [--version <version>])
+# Move a tool or app from nix/packages (list | outdated | <name> [--now] [--version <version>])
 [positional-arguments]
 nix-bump *args="list":
     @bun --no-env-file --no-install scripts/nix-bump.ts "$@"

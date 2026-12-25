@@ -134,8 +134,9 @@ pkgs: with pkgs; [
   dotfiles.dev3000
 
   # Databases
-  postgresql_17 # server, psql, and libpq; reads the existing v17 data folder
-  mysql84
+  postgresql_17 # server; reads the existing v17 data folder
+  postgresql-client # psql and pg_dump 18, ahead of the ones above
+  dotfiles.mysql-client # nixpkgs is on 8.4, a lower series than the one in use
   dotfiles.dbml-renderer
 
   # Chains

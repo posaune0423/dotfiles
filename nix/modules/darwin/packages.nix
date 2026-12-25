@@ -5,6 +5,6 @@ let
   apps = import ../../apps.nix pkgs;
 in
 {
-  environment.systemPackages = import ../../tools.nix pkgs ++ apps.nixpkgs ++ apps.brew;
+  environment.systemPackages = import ../../tools.nix pkgs ++ apps.nixpkgs ++ apps.vendor;
   fonts.packages = apps.fonts;
 }

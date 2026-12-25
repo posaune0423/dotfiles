@@ -1,38 +1,278 @@
-import { expect, test } from "bun:test";
-import { pick, stableNpmVersions } from "./nix-bump";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { compareVersions, createBumper, lockCask, pick, stableNpmVersions } from "./nix-bump";
 
 const now = new Date("2026-12-25T00:00:00Z");
+const OLD = "2026-12-01T00:00:00Z";
+const YOUNG = "2026-12-24T12:00:00Z";
 const published = [
-  { version: "1.0.0", publishedAt: "2026-12-01T00:00:00Z" },
+  { version: "1.0.0", publishedAt: OLD },
   { version: "1.1.0", publishedAt: "2026-12-20T00:00:00Z" },
-  { version: "1.2.0", publishedAt: "2026-12-24T12:00:00Z" },
+  { version: "1.2.0", publishedAt: YOUNG },
 ];
 
-test("waits until a version is old enough", () => {
-  expect(pick(published, { now: false }, now).version).toBe("1.1.0");
+describe("pick", () => {
+  test("waits until a version is old enough", () => {
+    expect(pick(published, "1.0.0", { now: false }, now)?.version).toBe("1.1.0");
+  });
+
+  test("--now takes a version published today", () => {
+    expect(pick(published, "1.0.0", { now: true }, now)?.version).toBe("1.2.0");
+  });
+
+  test("--version takes exactly that version, also a lower one, and rejects an unknown one", () => {
+    expect(pick(published, "1.1.0", { now: false, version: "1.0.0" }, now)?.version).toBe("1.0.0");
+    expect(() => pick(published, "1.1.0", { now: false, version: "9.9.9" }, now)).toThrow("was not published");
+  });
+
+  test("stays when everything newer is too young", () => {
+    expect(pick(published, "1.1.0", { now: false }, now)).toBeUndefined();
+  });
+
+  test("never takes a lower version, also when it was published later", () => {
+    const withBackport = [
+      { version: "2.0.1", publishedAt: OLD },
+      { version: "1.4.9", publishedAt: "2026-12-20T00:00:00Z" },
+    ];
+    expect(pick(withBackport, "2.0.0", { now: false }, now)?.version).toBe("2.0.1");
+    expect(pick(withBackport, "2.0.1", { now: true }, now)).toBeUndefined();
+  });
 });
 
-test("--now takes a version published today", () => {
-  expect(pick(published, { now: true }, now).version).toBe("1.2.0");
-});
-
-test("--version takes exactly that version and rejects an unknown one", () => {
-  expect(pick(published, { now: false, version: "1.2.0" }, now).version).toBe("1.2.0");
-  expect(() => pick(published, { now: false, version: "9.9.9" }, now)).toThrow("was not published");
-});
-
-test("fails instead of taking a version that is too new", () => {
-  expect(() => pick(published.slice(2), { now: false }, now)).toThrow("--now");
+test("compares versions by number, whatever their shape", () => {
+  expect(compareVersions("1.10.0", "1.9.0")).toBe(1);
+  expect(compareVersions("26.10.0", "26.10.0.1")).toBe(-1);
+  expect(compareVersions("1.4.0,2612a", "1.4.0,2612a")).toBe(0);
+  expect(compareVersions("1.2.0-beta.1", "1.2.0")).toBe(-1);
 });
 
 test("ignores prereleases, deprecated versions, and versions above latest", () => {
   const time = {
-    created: "2026-01-01T00:00:00Z",
-    "1.0.0": "2026-12-01T00:00:00Z",
-    "1.1.0": "2026-12-02T00:00:00Z",
-    "1.2.0-beta.1": "2026-12-03T00:00:00Z",
-    "2.0.0": "2026-12-04T00:00:00Z",
+    created: OLD,
+    "1.0.0": OLD,
+    "1.1.0": OLD,
+    "1.2.0-beta.1": OLD,
+    "2.0.0": OLD,
   };
   const versions = stableNpmVersions(time, "1.1.0", new Set(["1.0.0"])).map((entry) => entry.version);
   expect(versions).toEqual(["1.1.0"]);
+});
+
+describe("lockCask", () => {
+  const cask = {
+    version: "2.0.0",
+    url: "https://example.com/tool.dmg",
+    sha256: "a".repeat(64),
+    artifacts: [
+      { app: ["Tool.app"] },
+      { binary: ["$APPDIR/Tool.app/Contents/MacOS/tool-cli", { target: "tool" }] },
+      { zap: [{ trash: "~/Library/Tool" }] },
+    ],
+  };
+
+  test("takes the app and the commands inside it", () => {
+    expect(lockCask("tool", cask)).toEqual({
+      version: "2.0.0",
+      url: "https://example.com/tool.dmg",
+      sha256: "a".repeat(64),
+      app: "Tool.app",
+      bins: { tool: "Contents/MacOS/tool-cli" },
+    });
+  });
+
+  test("rejects what Nix cannot pin or must not put into a build script", () => {
+    expect(() => lockCask("tool", { ...cask, sha256: "no_check" })).toThrow("no checksum");
+    expect(() => lockCask("tool", { ...cask, url: "http://example.com/tool.dmg" })).toThrow("https");
+    expect(() => lockCask("tool", { ...cask, artifacts: [{ pkg: ["Tool.pkg"] }] })).toThrow("exactly one app");
+    expect(() => lockCask("tool", { ...cask, artifacts: [{ app: ["$(id).app"] }] })).toThrow("exactly one app");
+    const command = { binary: ["$APPDIR/Tool.app/x", { target: "a;b" }] };
+    expect(() => lockCask("tool", { ...cask, artifacts: [{ app: ["Tool.app"] }, command] })).toThrow("unexpected command");
+  });
+});
+
+describe("bumping", () => {
+  let packages: string;
+  let commands: string[][];
+  let pages: Record<string, unknown>;
+
+  const put = (path: string, value: unknown) => writeFileSync(join(packages, path), JSON.stringify(value));
+  const get = (path: string) => JSON.parse(readFileSync(join(packages, path), "utf8"));
+  const bumper = (run: (command: string[]) => string = () => "") =>
+    createBumper({
+      packages,
+      now,
+      async fetchText(url) {
+        const page = Object.entries(pages).find(([key]) => url.includes(key));
+        if (!page) throw new Error(`unexpected request: ${url}`);
+        return typeof page[1] === "string" ? page[1] : JSON.stringify(page[1]);
+      },
+      run(command) {
+        commands.push(command);
+        return run(command);
+      },
+    });
+  const release = (tag: string, at: string, digest: string | null = `sha256:${"b".repeat(64)}`) => ({
+    tag_name: tag,
+    published_at: at,
+    draft: false,
+    prerelease: false,
+    assets: [{ name: `tool_${tag.slice(1)}.zip`, digest }],
+  });
+
+  beforeEach(() => {
+    packages = mkdtempSync(join(tmpdir(), "nix-bump-"));
+    commands = [];
+    mkdirSync(join(packages, "npm", "web"), { recursive: true });
+    put("npm/web/package.json", { name: "web", version: "1.0.0", dependencies: { "@acme/web": "1.0.0" } });
+    put("npm/web/package-lock.json", { old: true });
+    put("releases.json", { tool: { repo: "acme/tool", tag: "v1.0.0", asset: "tool_{version}.zip", sha256: "0", bins: { tool: "tool" } } });
+    put("sources.json", { built: { repo: "acme/built", tag: "v1.0.0", hash: "sha256-old" } });
+    put("claude-code.json", { version: "2.1.0", buildDate: OLD });
+    put("mysql-client.json", {
+      version: "26.10.0",
+      url: "https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0-macos15-arm64.tar.gz",
+      hash: "sha256-old",
+    });
+    put("apps.json", {
+      app: { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345" },
+    });
+    pages = {
+      "registry.npmjs.org/@acme%2fweb": {
+        time: { "1.0.0": OLD, "1.1.0": "2026-12-20T00:00:00Z", "1.2.0": YOUNG },
+        "dist-tags": { latest: "1.2.0" },
+        versions: { "1.0.0": {}, "1.1.0": {}, "1.2.0": {} },
+      },
+      "repos/acme/tool/releases": [release("v1.2.0", YOUNG), release("v0.9.9", "2026-12-21T00:00:00Z"), release("v1.1.0", OLD)],
+      "repos/acme/built/releases": [release("v1.1.0", OLD)],
+      "claude-code-releases/stable": "2.1.5\n",
+      "claude-code-releases/latest": "2.1.9\n",
+      "2.1.5/manifest.zst.json": { version: "2.1.5", buildDate: OLD, platforms: {} },
+      "2.1.9/manifest.zst.json": { version: "2.1.9", buildDate: YOUNG, platforms: {} },
+      "formula/mysql-client.json": { versions: { stable: "26.11.0" }, ruby_source_path: "Formula/m/mysql-client.rb" },
+      "homebrew-core/commits": [{ commit: { committer: { date: OLD } } }],
+      "cask/app.json": {
+        version: "2.0.0",
+        url: "https://example.com/2.dmg",
+        sha256: "c".repeat(64),
+        ruby_source_path: "Casks/a/app.rb",
+        artifacts: [{ app: ["App.app"] }],
+      },
+      "homebrew-cask/commits": [{ commit: { committer: { date: OLD } } }],
+    };
+  });
+  afterEach(() => rmSync(packages, { recursive: true }));
+
+  const before = () => commands[0]!.find((argument) => argument.startsWith("--before="));
+
+  test("npm: moves the version and gives dependencies the same age rule", async () => {
+    expect(await bumper().bump("web", { now: false })).toBe("1.1.0");
+    expect(get("npm/web/package.json")).toMatchObject({ version: "1.1.0", dependencies: { "@acme/web": "1.1.0" } });
+    expect(commands[0]).toContain("--ignore-scripts");
+    expect(before()).toBe("--before=2026-12-22T00:00:00.000Z");
+  });
+
+  test("npm: --now lifts the age rule, --version keeps it for dependencies", async () => {
+    expect(await bumper().bump("web", { now: true })).toBe("1.2.0");
+    expect(before()).toBeUndefined();
+    commands = [];
+    expect(await bumper().bump("web", { now: false, version: "1.0.0" })).toBe("1.0.0");
+    expect(before()).toBe("--before=2026-12-22T00:00:00.000Z");
+    commands = [];
+    await bumper().bump("web", { now: false, version: "1.2.0" });
+    expect(before()).toBe("--before=2026-12-24T13:00:00.000Z");
+  });
+
+  test("npm: a failed lock changes nothing", async () => {
+    const failing = bumper(() => {
+      writeFileSync(join(packages, "npm/web/package-lock.json"), "half written");
+      throw new Error("npm failed");
+    });
+    await expect(failing.bump("web", { now: false })).rejects.toThrow("nothing was changed");
+    expect(get("npm/web/package.json").version).toBe("1.0.0");
+    expect(get("npm/web/package-lock.json")).toEqual({ old: true });
+  });
+
+  test("release: takes the digest of the matching asset", async () => {
+    expect(await bumper().bump("tool", { now: false })).toBe("1.1.0");
+    expect(get("releases.json").tool).toMatchObject({ tag: "v1.1.0", sha256: "b".repeat(64), bins: { tool: "tool" } });
+  });
+
+  test("release: refuses an asset without a digest", async () => {
+    pages["repos/acme/tool/releases"] = [release("v1.1.0", OLD, null)];
+    await expect(bumper().bump("tool", { now: false })).rejects.toThrow("no SHA-256");
+    expect(get("releases.json").tool.tag).toBe("v1.0.0");
+  });
+
+  test("source: takes the hash that Nix reports for the tag", async () => {
+    expect(await bumper(() => '{"hash":"sha256-new"}').bump("built", { now: false })).toBe("1.1.0");
+    expect(commands[0]).toEqual(["nix", "flake", "prefetch", "--json", "github:acme/built/v1.1.0"]);
+    expect(get("sources.json").built).toEqual({ repo: "acme/built", tag: "v1.1.0", hash: "sha256-new" });
+  });
+
+  test("Claude Code: takes the manifest that is old enough", async () => {
+    expect(await bumper().bump("claude-code", { now: false })).toBe("2.1.5");
+    expect(get("claude-code.json").version).toBe("2.1.5");
+    expect(await bumper().bump("claude-code", { now: true })).toBe("2.1.9");
+  });
+
+  test("MySQL: moves the version and the series in the URL", async () => {
+    expect(await bumper(() => '{"hash":"sha256-new"}').bump("mysql-client", { now: false })).toBe("26.11.0");
+    expect(get("mysql-client.json")).toEqual({
+      version: "26.11.0",
+      url: "https://cdn.mysql.com/Downloads/MySQL-26.11/mysql-26.11.0-macos15-arm64.tar.gz",
+      hash: "sha256-new",
+    });
+  });
+
+  test("app: moves the download and keeps the signing team", async () => {
+    expect(await bumper().bump("app", { now: false })).toBe("2.0.0");
+    expect(get("apps.json").app).toEqual({
+      version: "2.0.0",
+      url: "https://example.com/2.dmg",
+      sha256: "c".repeat(64),
+      app: "App.app",
+      team: "ABCDE12345",
+    });
+  });
+
+  test("app: adding one needs a real team ID", async () => {
+    pages["cask/new.json"] = pages["cask/app.json"];
+    await expect(bumper().addApp("new", "not a team")).rejects.toThrow("--team");
+    await expect(bumper().addApp("app", "ABCDE12345")).rejects.toThrow("already pinned");
+    expect(await bumper().addApp("new", "FGHIJ67890")).toBe("2.0.0");
+    expect(get("apps.json").new.team).toBe("FGHIJ67890");
+  });
+
+  test("stays put when there is nothing newer, and names an unknown tool", async () => {
+    pages["repos/acme/tool/releases"] = [release("v0.9.9", OLD)];
+    expect(await bumper().bump("tool", { now: true })).toBe("1.0.0");
+    await expect(bumper().bump("ripgrep", { now: false })).rejects.toThrow("nix-update");
+  });
+
+  test("outdated: tells apart what is ready and what is too young, and keeps going after an error", async () => {
+    delete pages["repos/acme/built/releases"];
+    const entries = Object.fromEntries((await bumper().outdated()).map((entry) => [entry.name, entry]));
+    expect(entries.tool).toMatchObject({ current: "1.0.0", ready: "1.1.0", newest: "1.2.0" });
+    expect(entries.web).toMatchObject({ ready: "1.1.0", newest: "1.2.0" });
+    expect(entries.built?.error).toContain("unexpected request");
+    expect(commands).toEqual([]);
+  });
+});
+
+test("every package and app in nix/packages can be bumped", () => {
+  const real = join(import.meta.dir, "..", "nix", "packages");
+  const packages = mkdtempSync(join(tmpdir(), "nix-bump-"));
+  cpSync(real, packages, { recursive: true });
+  const known = createBumper({ packages, now, fetchText: () => Promise.reject(), run: () => "" }).current();
+  rmSync(packages, { recursive: true });
+
+  const tools = readFileSync(join(real, "..", "tools.nix"), "utf8");
+  const own = [...tools.matchAll(/^ {2}dotfiles\.([\w-]+)/gm)].map((match) => match[1]!);
+  expect(own.length).toBeGreaterThan(20);
+  expect(own.filter((name) => !(name in known))).toEqual([]);
+  // A lock file that no source reads would silently stop getting updates.
+  const locks = readdirSync(real).filter((name) => name.endsWith(".json"));
+  expect(locks.sort()).toEqual(["apps.json", "claude-code.json", "mysql-client.json", "releases.json", "sources.json"]);
 });

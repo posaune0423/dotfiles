@@ -18,8 +18,6 @@
   bins,
   nodejs' ? nodejs,
   postInstall ? "",
-  # Extra PATH entries for tools the CLI runs.
-  runtimeInputs ? [ ],
 }:
 let
   npmRoot = ./npm + "/${name}";
@@ -67,8 +65,13 @@ stdenvNoCC.mkDerivation {
     ${lib.concatMapStrings (bin: ''
       target="$out/lib/node_modules/.bin/${bin}"
       [ -e "$target" ] || { echo "${name}: no executable named ${bin}" >&2; exit 1; }
-      makeWrapper "$(readlink -f "$target")" "$out/bin/${bin}" \
-        --prefix PATH : ${lib.makeBinPath ([ nodejs' ] ++ runtimeInputs)}
+      target="$(readlink -f "$target")"
+      # Name Node directly instead of putting it on PATH: a command that the CLI
+      # starts in a work repository must still find the Node that repository pins.
+      case "$(head -c 2 "$target")" in
+        '#!') makeWrapper ${lib.getExe nodejs'} "$out/bin/${bin}" --add-flags "$target" ;;
+        *) makeWrapper "$target" "$out/bin/${bin}" ;;
+      esac
     '') bins}
     runHook postInstall
   '';

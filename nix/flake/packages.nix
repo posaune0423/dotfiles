@@ -3,10 +3,13 @@
   perSystem =
     { pkgs, ... }:
     {
-      packages = pkgs.dotfiles // {
-        system = self.darwinConfigurations.ci.system;
-        system-all-stages = self.darwinConfigurations.ci-all-stages.system;
-      };
+      packages =
+        pkgs.dotfiles
+        // pkgs.dotfilesApps
+        // {
+          system = self.darwinConfigurations.ci.system;
+          system-all-stages = self.darwinConfigurations.ci-all-stages.system;
+        };
 
       devShells.default = pkgs.mkShellNoCC {
         packages = with pkgs; [

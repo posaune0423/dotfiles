@@ -1,0 +1,12 @@
+{
+  "memo": {
+    "repo": "antoniorodr/memo",
+    "tag": "v0.7.0",
+    "hash": "sha256-uhVNf+d6aAwE8zYQbJWAmbnxQS84OD4lCNK3VEPz2gg="
+  },
+  "screenresolution": {
+    "repo": "jhford/screenresolution",
+    "tag": "v1.6",
+    "hash": "sha256-+itYnTEu15LDLUZMOUSIDdf77Pj+k7+UoKIwHb8Rc2g="
+  }
+}

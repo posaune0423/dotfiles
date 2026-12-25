@@ -21,6 +21,12 @@ FOUND="$(
     .claude/settings.json .claude/hooks .codex/config.toml .codex/hooks.json "$@"; do
     search "$root"
   done | sort -u
+  # Prompts of scheduled agents are in the Orca database, not in a file.
+  if command -v "${ORCA:-orca}" > /dev/null 2>&1; then
+    "${ORCA:-orca}" automations list --json 2> /dev/null |
+      grep -oE '\.local/share/mise/(shims|installs)[A-Za-z0-9_./@+-]*' |
+      sort | uniq -c | sed 's/^ */Orca automations, times /' || true
+  fi
 )"
 
 if [ -n "$FOUND" ]; then

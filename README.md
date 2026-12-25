@@ -28,7 +28,7 @@ nix/modules/home/    リンク、ログイン時のサービス(programs/に1プ
 
 ### Nixを使わずにリンクだけを張る
 
-`install.sh`は、Nixを使わずにリンクだけを張る場合と、Nixから戻す場合に使います。
+`install.sh`は、Nixを使わずにリンクだけを張る場合に使います。Nixから戻すときは`sh scripts/restore-dotfile-links.sh`を使います。
 
 ```sh
 sh ./install.sh --dry-run
@@ -156,7 +156,7 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 | area | tool | config |
 |---|---|---|
 | runtimes / CLI | **Nix**（nix-darwin） | `nix/tools.nix`, `nix/packages/` |
-| Macアプリ / フォント | **Nix**（nixpkgs、brew-nix） | `nix/apps.nix` |
+| Macアプリ / フォント | **Nix**（nixpkgs、`nix/packages/apps.json`） | `nix/apps.nix` |
 | dotfileのリンク / ログイン時のサービス | **Home Manager** | `nix/modules/home/` |
 | 仕事用リポジトリが版を指定するツール | **mise** | 各リポジトリの`.tool-versions` / `mise.toml` |
 | Nixに移せないアプリ / `tailscale` | **Homebrew**（cask / formula）+ **mas**（Mac App Store） | `.config/homebrew/Brewfile` |
@@ -204,8 +204,8 @@ just update
 
 ```sh
 just nix-update            # ツールとアプリをまとめて更新
-just nix-update brew-api   # brew-nixのアプリだけを更新
-just nix-bump codex        # nix/packagesのツールを1つ更新(公開から3日以上たった版)
+just nix-bump outdated     # nix/packagesで新しい版が出ているものを見る
+just nix-bump codex        # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
 just nix-bump codex --now  # 当日中のセキュリティ修正を入れる
 just nix-build && just nix-switch
 ```

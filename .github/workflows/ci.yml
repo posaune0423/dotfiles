@@ -138,6 +138,8 @@ jobs:
       - name: Install Nix
         uses: ./.github/actions/install-nix
 
+      # `default` is what `just nix-switch` activates. Only it uses the account
+      # that runs the build, here the runner's.
       # Packages compiled here fail first, before the long downloads.
       - name: Build the packages compiled from source
         run: nix build --keep-going --no-link --print-build-logs '.#memo' '.#screenresolution'
@@ -145,12 +147,17 @@ jobs:
       - name: Build the system
         run: |
           df -h /nix
-          nix build --keep-going --print-build-logs --out-link result '.#system'
+          nix build --impure --keep-going --print-build-logs --out-link result '.#darwinConfigurations.default.system'
           nix path-info -Sh ./result
           df -h /nix
 
       - name: Run the tools and check the app signatures
         run: sh scripts/verify_nix_build.sh ./result
+
+      - name: Check that shells and links survive a switch
+        run: |
+          sh scripts/verify_nix_shell_env.sh ./result
+          sh scripts/verify_nix_links.sh ./result
 
       - name: Build the system with every stage on
         run: nix build --keep-going --print-build-logs --out-link result-all '.#system-all-stages'

@@ -1,0 +1,61 @@
+{
+  "activitywatch": {
+    "version": "0.14.5",
+    "url": "https://github.com/ActivityWatch/activitywatch/releases/download/v0.14.5/activitywatch-v0.14.5-macos-arm64.dmg",
+    "sha256": "d11a43a15d7ccedaef16a62c2888ccdf66637ee3e9eeadb700833365f291ac79",
+    "app": "ActivityWatch.app",
+    "team": "XM9GC3SUL2"
+  },
+  "audacity": {
+    "version": "4.0.2",
+    "url": "https://github.com/audacity/audacity/releases/download/Audacity-4.0.2/audacity-macOS-4.0.2-arm64.dmg",
+    "sha256": "fd462da6204cbf9758b44c7ce1c29d5fe5cab4f31ba308d33c125f1b170401c3",
+    "app": "Audacity 4.app",
+    "team": "6EPAF2X3PR"
+  },
+  "blender": {
+    "version": "5.3.1",
+    "url": "https://download.blender.org/release/Blender5.3/blender-5.3.1-macos-arm64.dmg",
+    "sha256": "06033f8b57a87dc29cd93ad0046cb9b8aabfdcc7f03414bf31d652670da7288f",
+    "app": "Blender.app",
+    "team": "68UA947AUU"
+  },
+  "drawio": {
+    "version": "33.0.9",
+    "url": "https://github.com/jgraph/drawio-desktop/releases/download/v33.0.9/draw.io-arm64-33.0.9.dmg",
+    "sha256": "a9d2937b97506c23ca395a2741a4c7e809980396cf0eef0dbb692bb9f53e45c5",
+    "app": "draw.io.app",
+    "team": "UZEUFB4N53"
+  },
+  "monitorcontrol": {
+    "version": "4.4.0",
+    "url": "https://github.com/MonitorControl/MonitorControl/releases/download/v4.4.0/MonitorControl.4.4.0.dmg",
+    "sha256": "e058da598b92f6ca674f4398c0b6fa49b3b5567ccfddccf6c6a5b23c5c625612",
+    "app": "MonitorControl.app",
+    "team": "299YSU96J7"
+  },
+  "obsidian": {
+    "version": "1.16.2",
+    "url": "https://github.com/obsidianmd/obsidian-releases/releases/download/v1.16.2/Obsidian-1.16.2.dmg",
+    "sha256": "fbe15c03e21526a54c8a770de4abbb3fa8b9771bdb8db5a6084c6b0ec50ec81c",
+    "app": "Obsidian.app",
+    "bins": {
+      "obsidian": "Contents/MacOS/obsidian-cli"
+    },
+    "team": "6JSW4SJWN9"
+  },
+  "raspberry-pi-imager": {
+    "version": "2.1.0",
+    "url": "https://github.com/raspberrypi/rpi-imager/releases/download/v2.1.0/imager_2.1.0.dmg",
+    "sha256": "3632c03a55bf31a3d061ce344a70f4bdd5a86104e01605fae4ec2e6a8001a8b8",
+    "app": "Raspberry Pi Imager.app",
+    "team": "8RDZTRXE62"
+  },
+  "superwhisper": {
+    "version": "3.9.1",
+    "url": "https://builds.superwhisper.com/v3.9.1/superwhisper.zip",
+    "sha256": "203f3e8491146cedc85e5a6264a98d6c24d93cbd49a9a9a03d4243d0451e7559",
+    "app": "superwhisper.app",
+    "team": "XDP69BYUP9"
+  }
+}

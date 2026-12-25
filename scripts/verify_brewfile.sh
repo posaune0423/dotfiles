@@ -43,9 +43,8 @@ awscli awscli2
 docker docker-client
 ethereum go-ethereum
 git-delta delta
-libpq postgresql_17
-mysql mysql84
-mysql-client mysql84
+libpq postgresql-client
+mysql mysql-client
 node nodejs_26
 pnpm pnpm_10
 poppler poppler-utils
