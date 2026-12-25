@@ -138,6 +138,10 @@ jobs:
       - name: Install Nix
         uses: ./.github/actions/install-nix
 
+      # Packages compiled here fail first, before the long downloads.
+      - name: Build the packages compiled from source
+        run: nix build --keep-going --no-link --print-build-logs '.#memo' '.#screenresolution'
+
       - name: Build the system
         run: |
           df -h /nix

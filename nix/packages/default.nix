@@ -146,6 +146,12 @@ npmClis
       hash = "sha256-uhVNf+d6aAwE8zYQbJWAmbnxQS84OD4lCNK3VEPz2gg=";
     };
     build-system = [ pkgs.python3Packages.hatchling ];
+    # nixpkgs is slightly behind both; memo only calls chardet.detect and never
+    # imports urllib3.
+    pythonRelaxDeps = [
+      "chardet"
+      "urllib3"
+    ];
     dependencies = with pkgs.python3Packages; [
       chardet
       click
@@ -153,7 +159,12 @@ npmClis
       mistune
       urllib3
     ];
-    makeWrapperArgs = [ "--prefix PATH : ${lib.makeBinPath [ pkgs.fzf ]}" ];
+    makeWrapperArgs = [
+      "--prefix"
+      "PATH"
+      ":"
+      (lib.makeBinPath [ pkgs.fzf ])
+    ];
     meta.mainProgram = "memo";
   };
 
@@ -168,6 +179,7 @@ npmClis
     };
     makeFlags = [
       "CC=cc"
+      "ARCH_FLAGS=" # the Makefile asks for i386 and x86_64
       "PREFIX=/"
       "DESTDIR=$(out)"
     ];
