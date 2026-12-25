@@ -1,0 +1,15 @@
+name: Install Nix
+description: The official multi-user installer, pinned to one release by hash.
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        NIX_VERSION: 2.34.6
+        INSTALLER_SHA256: bf6d12da4aeaae38ab509dc736df648597bcdee051046ea76d3d53d5b18fa54a
+      run: |
+        curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" -o "$RUNNER_TEMP/install-nix"
+        echo "$INSTALLER_SHA256  $RUNNER_TEMP/install-nix" | shasum -a 256 -c -
+        sh "$RUNNER_TEMP/install-nix" --daemon --yes
+        echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+        echo "NIX_CONFIG=experimental-features = nix-command flakes" >> "$GITHUB_ENV"

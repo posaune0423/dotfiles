@@ -11,9 +11,45 @@ default:
 install:
     ./install.sh
 
-# Update Homebrew (formulae + casks), Mac App Store apps, and mise tools
+# Update Homebrew (formulae + casks) and Mac App Store apps
 update:
     ./scripts/update.sh
+
+# Build this Mac's configuration without activating it, then list what changes
+nix-build:
+    nix run '.#build'
+
+# Check the tools, app signatures, shells, and links of the last `just nix-build` result
+nix-verify:
+    sh scripts/verify_nix_build.sh ./result
+    sh scripts/verify_nix_shell_env.sh ./result
+    sh scripts/verify_nix_links.sh ./result
+
+# Activate the last `just nix-build` result (asks for the sudo password)
+nix-switch:
+    nix run '.#switch'
+
+# Return to the previous generation (asks for the sudo password)
+nix-rollback:
+    nix run '.#rollback'
+
+# Evaluate every configuration and run the flake's checks
+nix-check:
+    nix flake check --max-jobs 2 --cores 2
+
+# Move every flake input, or only the named ones
+nix-update *inputs:
+    nix run '.#update' -- {{ inputs }}
+
+# Move a tool or app from nix/packages (list | outdated | <name> [--now] [--version <version>])
+[positional-arguments]
+nix-bump *args="list":
+    @bun --no-env-file --no-install scripts/nix-bump.ts "$@"
+
+# List files outside this repository that still name a mise path
+[positional-arguments]
+mise-paths *args:
+    @sh scripts/find-mise-paths.sh "$@"
 
 # Check, pin, or bump Homebrew formulae held by Brewfile.lock (check | pin | bump <formula>)
 brew-lock *args="check":

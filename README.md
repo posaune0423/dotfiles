@@ -1,24 +1,37 @@
 # dotfiles
 
-macOS 向けの dotfiles（XDG 準拠）。Zsh / Fish、[mise](https://mise.jdx.dev/) によるランタイム・CLI 管理、Neovim（LazyVim）、WezTerm、Karabiner、Ghostty、Starship、VS Code / Cursor 設定をまとめています。
+macOS 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](https://github.com/nix-darwin/nix-darwin)とHome ManagerによるCLI・リンク・macOS設定の管理、Neovim（LazyVim）、WezTerm、Karabiner、Ghostty、Starship、VS Code / Cursor 設定をまとめています。
 
 ## Quick start
 
-### Install
+- 新しいMac: [docs/new-mac.md](docs/new-mac.md)
+- miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/posaune0423/dotfiles/main/install.sh | sh
+CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設定、サービスは`flake.nix`と`flake.lock`で決まります。Homebrewには、Nixに移せない理由があるアプリ、App Storeのアプリ、`tailscale`だけを残します。
+
+```sh
+just nix-build    # ビルドして差分を見る。Macは変わらない
+just nix-verify   # ツールの起動とアプリの署名を確かめる
+just nix-switch   # 有効にする(sudo)
+just nix-rollback # 1つ前に戻す(sudo)
 ```
 
-### Dry-run
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/posaune0423/dotfiles/main/install.sh | sh -s -- --dry-run
+```text
+flake.nix            入力の一覧
+nix/flake/           ホスト、検査、nix runのコマンド
+nix/tools.nix        CLIツール
+nix/apps.nix         Macアプリとフォント
+nix/packages/        nixpkgsに無いツール、更新を急ぐツール
+nix/modules/darwin/  システム設定、Homebrew、デーモン
+nix/modules/home/    リンク、ログイン時のサービス(programs/に1プログラム1ファイル)
 ```
 
-### Local
+### Nixを使わずにリンクだけを張る
 
-```bash
+`install.sh`は、Nixを使わずにリンクだけを張る場合に使います。Nixから戻すときは`sh scripts/restore-dotfile-links.sh`を使います。
+
+```sh
+sh ./install.sh --dry-run
 sh ./install.sh --no-update
 ```
 
@@ -142,8 +155,11 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 
 | area | tool | config |
 |---|---|---|
-| runtimes / CLI | **mise** | `.config/mise/config.toml` |
-| GUI apps / mise に無い CLI・ライブラリ | **Homebrew**（cask / formula）+ **mas**（Mac App Store） | `.config/homebrew/Brewfile` |
+| runtimes / CLI | **Nix**（nix-darwin） | `nix/tools.nix`, `nix/packages/` |
+| Macアプリ / フォント | **Nix**（nixpkgs、`nix/packages/apps.json`） | `nix/apps.nix` |
+| dotfileのリンク / ログイン時のサービス | **Home Manager** | `nix/modules/home/` |
+| 仕事用リポジトリが版を指定するツール | **mise** | 各リポジトリの`.tool-versions` / `mise.toml` |
+| Nixに移せないアプリ / `tailscale` | **Homebrew**（cask / formula）+ **mas**（Mac App Store） | `.config/homebrew/Brewfile` |
 | zsh plugins | **sheldon** | `.config/sheldon/plugins.toml` |
 | fish plugins | **fisher** | `.config/fish/fish_plugins` |
 | Neovim plugins | **lazy.nvim (LazyVim)** | `.config/nvim/lazy-lock.json` |
@@ -155,24 +171,25 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 
 | 種類 | 管理元 | 宣言 |
 |---|---|---|
-| GUI アプリ | Homebrew cask（App Store のものは mas） | `.config/homebrew/Brewfile` |
-| CLI・言語ランタイム | mise | `.config/mise/config.toml` |
-| mise に無い CLI、mise のバイナリがリンクするライブラリ | Homebrew formula | `.config/homebrew/Brewfile` |
+| GUI アプリ | Nix | `nix/apps.nix` |
+| Nixに移せない理由があるアプリ | Homebrew cask（App Store のものは mas） | `.config/homebrew/Brewfile` |
+| CLI・言語ランタイム | Nix | `nix/tools.nix`, `nix/packages/` |
+| まだNixに移していないもの(`tailscale`) | Homebrew formula | `.config/homebrew/Brewfile` |
 
 `sh scripts/verify_brewfile.sh` は、次のどれかに当たると失敗します（CI でも実行）。
 
-- formula が mise のツールと同じ（`ffmpeg@4` は `ffmpeg`、`gh` は `github-cli` として判定）
+- formula が `nix/tools.nix` のツールと同じ（`ffmpeg@4` は `ffmpeg`、`awscli` は `awscli2` として判定）
 - formula が `HOMEBREW_FORBIDDEN_FORMULAE`（`.zshenv`）に載っている（`openjdk@17` は `openjdk` として判定）
 - 同じエントリを 2 回書いている
 - 行頭の `type "name"` 以外の書き方（シングルクォート・字下げ）をしている。検査が読み飛ばさないようにするため
 - `Brewfile.lock` の行が `formula 版` の形でない、または lock した formula が Brewfile に無い
-- 読むファイル（Brewfile・`Brewfile.lock`・mise の設定・`.zshenv`）が無い
+- 読むファイル（Brewfile・`Brewfile.lock`・`nix/tools.nix`・`.zshenv`）が無い
 
 ```bash
 just update
 ```
 
-`scripts/update.sh` が `brew update` → `brew-lock.sh pin` → `brew upgrade --greedy --no-quit` → `mas upgrade` → `mise upgrade` → `brew cleanup` を続けて実行します。最後に、次の 3 つを表示だけします（何も変更しません）。
+`scripts/update.sh` が `brew update` → `brew-lock.sh pin` → `brew upgrade --greedy --no-quit` → `mas upgrade` → `brew cleanup` を続けて実行します。最後に、次の 3 つを表示だけします（何も変更しません）。
 
 - Brewfile にあるのに brew・mas の管理下に無いもの
 - brew・mas で入っているのに Brewfile に無いもの（App Store のアプリは ID で比べる）
@@ -182,6 +199,18 @@ just update
 - `--no-quit` で、起動中のアプリは閉じずに入れ替えます。保存していない作業を失わないためです。
 - 更新したアプリは、一度完全に終了して開き直すまで古い版のまま動きます。
 - `brew bundle cleanup` は使いません。Homebrew 7 では確認のあとに実際に削除し、`~/.config/homebrew/trust.json` も Brewfile の内容で上書きします。
+
+#### CLIツールを更新する
+
+```sh
+just nix-update            # ツールとアプリをまとめて更新
+just nix-bump outdated     # nix/packagesで新しい版が出ているものを見る
+just nix-bump codex        # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
+just nix-bump codex --now  # 当日中のセキュリティ修正を入れる
+just nix-build && just nix-switch
+```
+
+どちらも変わるのはlockファイルだけなので、gitで戻せます。
 
 #### Homebrew formula の版を固定する
 
@@ -229,7 +258,12 @@ Notes:
 
 ### macOS システム設定（defaults）
 
-`defaults` ドメインに書き込む macOS 側の設定は `.config/macos/defaults.conf` が正で、
+ダークモード、トラックパッド、マウス、Finder、Dock、スクリーンショットは
+`nix/modules/darwin/defaults.nix` にあります。Dock に並べるアプリは管理しません。
+Caps Lock → Control は `.config/karabiner/karabiner.json` です。キーリピートは次のファイルで管理し、
+flake も同じファイルを読みます。
+
+`defaults` ドメインに書き込むキーリピートの設定は `.config/macos/defaults.conf` が正で、
 `./scripts/macos-defaults.sh` が読み書きします。書式は `<domain> <key> <type> <value>`。
 
 | 内容 | 値 | 備考 |
@@ -383,199 +417,9 @@ Superwhisper はモードと設定を `~/Documents/superwhisper/` 配下の JSON
 |---|---|---|
 | `pure` | `pure-fish/pure` | pure prompt theme |
 
-### mise tools（全件）
+### CLIツールの一覧
 
-> [!NOTE]
-> `latest`は個人環境を継続更新するための意図的な指定です。互換性を固定する必要があるtoolのみ、明示versionを指定します。
-
-<details>
-<summary>click to expand</summary>
-
-<!-- generated from .config/mise/config.toml -->
-
-#### CLI Tools - File Operations
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `bat` | `latest` | cat with syntax highlighting |
-| `eza` | `latest` | modern ls replacement |
-| `fd` | `latest` | fast find alternative |
-| `ripgrep` | `latest` | fast grep alternative |
-| `yazi` | `latest` | terminal file manager |
-| `zoxide` | `latest` | smart cd replacement |
-| `pipx:ranger-fm` | `1.9.4` | terminal file manager |
-| `cargo:viu` | `1.6.1` | terminal image viewer |
-
-#### CLI Tools - Text Processing
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `jq` | `latest` | JSON processor |
-| `sd` | `latest` | sed replacement |
-| `choose` | `latest` | cut replacement |
-
-#### CLI Tools - Git Tools
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `github-cli` | `latest` | GitHub CLI |
-| `hub` | `latest` | GitHub wrapper |
-| `delta` | `latest` | git diff viewer |
-| `difftastic` | `latest` | structural diff tool |
-| `lazygit` | `latest` | Git TUI |
-| `ghq` | `latest` | Git repository manager |
-| `git-filter-repo` | `2.47.0` | Git history rewriting |
-| `git-lfs` | `3.7.1` | Git large file storage |
-
-#### CLI Tools - System Monitoring
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `gping` | `latest` | ping with graph |
-| `bottom` | `latest` | htop replacement |
-| `aqua:dalance/procs` | `latest` | ps replacement |
-| `dust` | `latest` | du replacement |
-| `tokei` | `latest` | code statistics |
-
-#### CLI Tools - Search & Navigation
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `fzf` | `latest` | fuzzy finder |
-| `peco` | `latest` | interactive filtering |
-| `aqua:cantino/mcfly` | `latest` | command history search |
-
-#### CLI Tools - Documentation
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `aqua:dbrgn/tealdeer` | `latest` | tldr Rust implementation (use 'tldr' command) |
-
-#### CLI Tools - Development
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `neovim` | `latest` | modern vim |
-| `tmux` | `latest` | terminal multiplexer |
-| `zellij` | `latest` | tmux alternative |
-| `just` | `latest` | command runner |
-| `watchexec` | `latest` | file watcher |
-| `dotenvx` | `latest` | .env file runner |
-| `sheldon` | `0.8.5` | shell plugin manager |
-
-#### CLI Tools - Cloud & Infrastructure
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `gcloud` | `latest` | Google Cloud CLI |
-| `aws` | `latest` | AWS CLI |
-| `terraform` | `latest` | Infrastructure as Code |
-| `act` | `latest` | GitHub Actions locally |
-| `railway` | `latest` | Railway CLI |
-| `supabase` | `latest` | Supabase CLI |
-| `docker-cli` | `latest` | Docker CLI |
-| `cloudflared` | `2026.8.2` | Cloudflare Tunnel client |
-| `aqua:ipfs/kubo` | `0.43.0` | IPFS Kubo CLI |
-
-#### CLI Tools - Utilities
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `coreutils` | `latest` | GNU core utilities |
-| `cmake` | `latest` | build system |
-| `ffmpeg` | `latest` | media processing |
-| `resvg` | `latest` | SVG rendering |
-| `spark` | `latest` | sparklines |
-| `mas` | `7.0.0` | Mac App Store CLI |
-| `aqua:ip7z/7zip` | `26.02` | 7-Zip CLI |
-
-#### CLI Tools - Code Quality
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `biome` | `latest` | formatter & linter |
-| `buf` | `latest` | Protocol Buffers tool |
-| `shfmt` | `latest` | shell script formatter |
-| `shellcheck` | `latest` | shell script linter |
-| `stylua` | `latest` | Lua formatter |
-| `taplo` | `latest` | TOML formatter |
-| `lefthook` | `2.1.3` | Git hooks manager |
-
-#### CLI Tools - Other
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `1password` | `latest` | 1Password CLI |
-| `chromedriver` | `latest` | ChromeDriver |
-| `npm:@openai/codex` | `latest` | Codex CLI |
-| `hyperfine` | `latest` | benchmarking tool |
-| `atuin` | `latest` | shell history manager |
-| `usage` | `latest` | CLI usage/help parser |
-| `github:duckdb/duckdb` | `latest` | DuckDB CLI（aqua が 2.0 のアセット名に未対応のため GitHub releases から取得） |
-| `github:quicknode/cli` | `latest` | Quicknode CLI（`qn`） |
-| `github:duneanalytics/cli` | `latest` | Dune API CLI（`dune`） |
-
-#### Node.js
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `node` | `latest` |  |
-| `npm:node-gyp` | `13.0.1` | native addon build tool |
-| `npm:pnpm` | `10.32.1` | package manager |
-| `npm:serverless` | `v3` |  |
-| `npm:aws-cdk` | `2.1131.0` |  |
-| `npm:cdktf-cli` | `latest` |  |
-| `npm:@graphprotocol/graph-cli` | `0.98.1` |  |
-| `npm:@metaplex-foundation/cli` | `0.0.13` |  |
-| `npm:@softwaretechnik/dbml-renderer` | `1.0.31` |  |
-| `npm:dev3000` | `0.0.59` |  |
-| `npm:nodemon` | `3.1.14` |  |
-| `npm:openclaw` | `2026.12.2` |  |
-| `npm:tsx` | `4.22.4` |  |
-| `npm:turbo` | `2.9.18` |  |
-| `npm:vercel` | `48.12.1` |  |
-| `npm:ntn` | `0.23.19` | Notion CLI |
-| `npm:wrangler` | `4.151.3` | Cloudflare Workers CLI |
-| `npm:ctx7` | `0.5.12` | Context7 CLI |
-| `npm:portless` | `0.15.11` |  |
-
-#### Python
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `python` | `latest`, `3.14` | 3.14 は gsutil 用（3.15 に未対応） |
-| `uv` | `latest` |  |
-| `pipx:cfn-lint` | `latest` |  |
-| `pipx:git-remote-codecommit` | `latest` |  |
-| `pipx:snowflake-cli` | `latest` | Python 3.14 でビルド（pydantic-core が 3.15 未対応） |
-
-#### Ruby
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `ruby` | `latest` | `.ruby-version` などの idiomatic version file も読む（`idiomatic_version_file_enable_tools`） |
-
-#### Go
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `go` | `latest` |  |
-
-#### Java / Kotlin
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `java` | `latest` |  |
-| `kotlin` | `2.4.0` | Kotlin compiler |
-
-#### Bun / Deno
-
-| tool (mise key) | version | note |
-|---|---:|---|
-| `bun` | `latest` |  |
-| `deno` | `latest` |  |
-
-</details>
+`nix/tools.nix`が一覧です。nixpkgsに無いものと、当日中に更新したいものは`nix/packages/`にあります。
 
 ### Neovim plugins（lazy-lock: 全件）
 

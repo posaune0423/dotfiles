@@ -1,6 +1,6 @@
 #!/usr/bin/env fish
-# Fish startup must resolve mise-managed tools from mise, ahead of every other
-# bin directory the conf.d files or tool installers put on PATH (~/.local/bin,
+# Fish startup must resolve global tools from Nix behind the mise shims, and
+# both ahead of every other bin directory the conf.d files or tool installers put on PATH (~/.local/bin,
 # ~/.cargo/bin, ~/.vite-plus/bin, ...), and must do so without writing the
 # universal fish_user_paths.
 #
@@ -15,8 +15,9 @@ function __verify_fish_tool_routing_cleanup --on-event fish_exit
 end
 
 set mise_shims $test_home/.local/share/mise/shims
+set nix_bin $test_home/nix-bin
 set vite_bin $test_home/.vite-plus/bin
-mkdir -p $mise_shims $test_home/.local/bin $test_home/.cargo/bin $vite_bin \
+mkdir -p $mise_shims $nix_bin $test_home/.local/bin $test_home/.cargo/bin $vite_bin \
     $test_home/Library/pnpm $test_home/.config/fish
 
 function __fake --argument-names path output
@@ -24,8 +25,10 @@ function __fake --argument-names path output
     chmod +x $path
 end
 for tool in uv codex node
-    __fake $mise_shims/$tool "mise-$tool"
+    __fake $nix_bin/$tool "nix-$tool"
 end
+# A work repository pins only node, so mise has a shim for it.
+__fake $mise_shims/node mise-node
 __fake $test_home/.local/bin/codex desktop-codex
 __fake $test_home/.cargo/bin/uv cargo-uv
 __fake $vite_bin/node vite-node
@@ -51,7 +54,7 @@ set inner '
 # Prompt and plugin files complain without their functions; keep that noise in
 # a log and show it only when a check fails.
 set inner_log $test_home/inner.log
-set observed (env -u MISE_DATA_DIR -u fish_user_paths HOME=$test_home \
+set observed (env -u MISE_DATA_DIR -u fish_user_paths HOME=$test_home DOTFILES_NIX_BIN=$nix_bin \
     XDG_CONFIG_HOME=$test_home/.config XDG_DATA_HOME=$test_home/.local/share \
     fish --no-config -c $inner $repo_root/.config/fish/conf.d 2>$inner_log)
 
@@ -65,9 +68,9 @@ function __expect --argument-names name expected
     end
 end
 
-__expect uv $mise_shims/uv # ahead of ~/.cargo/bin
-__expect codex $mise_shims/codex # ahead of a Desktop CLI in ~/.local/bin
-__expect node $mise_shims/node # ahead of ~/.vite-plus/bin
+__expect uv $nix_bin/uv # ahead of ~/.cargo/bin
+__expect codex $nix_bin/codex # ahead of a Desktop CLI in ~/.local/bin
+__expect node $mise_shims/node # ahead of Nix and ~/.vite-plus/bin
 __expect vp $vite_bin/vp # tools only Vite+ provides stay reachable
 __expect codex_function ""
 __expect legacy_pnpm ""
@@ -84,4 +87,4 @@ if test $failures -ne 0
     string match -v -r '_pure_set_default|__z_complete|^\s*\^|from sourcing file|^/.*\(line [0-9]+\): $|^_pure|^\s*$' <$inner_log >&2
     exit 1
 end
-echo "[ok] Fish resolves mise tools first and leaves fish_user_paths alone"
+echo "[ok] Fish resolves mise shims, then Nix tools, first and leaves fish_user_paths alone"

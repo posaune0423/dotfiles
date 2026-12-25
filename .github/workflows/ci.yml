@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A newer push replaces the run of an older one, except on main.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
 jobs:
   format:
     name: Format Check (just format)
@@ -74,8 +79,8 @@ jobs:
       - name: Verify Fish tool routing
         run: fish scripts/verify_fish_tool_routing.fish
 
-      - name: Verify Zsh mise routing
-        run: sh scripts/verify_zsh_mise_path.sh
+      - name: Verify Zsh tool routing
+        run: sh scripts/verify_zsh_tool_routing.sh
 
       - name: Verify Zsh Google Cloud CLI Python
         run: sh scripts/verify_zsh_cloudsdk_python.sh
@@ -91,6 +96,71 @@ jobs:
 
       - name: Verify Homebrew version lock
         run: sh scripts/verify_brew_lock.sh
+
+  nix:
+    name: Nix configuration
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Verify version selection
+        run: bun test scripts/nix-bump.test.ts
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Evaluate every configuration
+        run: |
+          nix flake check --no-build
+          nix eval --impure --raw '.#darwinConfigurations.default.system.drvPath'
+
+      - name: Run the flake's checks
+        run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.links' '.#checks.aarch64-darwin.apps'
+
+  # The whole system with a placeholder account. Nothing is activated.
+  nix-build:
+    name: Nix system build
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      # `default` is what `just nix-switch` activates. Only it uses the account
+      # that runs the build, here the runner's.
+      # Packages compiled here fail first, before the long downloads.
+      - name: Build the packages compiled from source
+        run: nix build --keep-going --no-link --print-build-logs '.#memo' '.#screenresolution'
+
+      - name: Build the system
+        run: |
+          df -h /nix
+          nix build --impure --keep-going --print-build-logs --out-link result '.#darwinConfigurations.default.system'
+          nix path-info -Sh ./result
+          df -h /nix
+
+      - name: Run the tools and check the app signatures
+        run: sh scripts/verify_nix_build.sh ./result
+
+      - name: Check that shells and links survive a switch
+        run: |
+          sh scripts/verify_nix_shell_env.sh ./result
+          sh scripts/verify_nix_links.sh ./result
+
+      - name: Build the system with every stage on
+        run: nix build --keep-going --print-build-logs --out-link result-all '.#system-all-stages'
 
   macos-app-shortcuts:
     name: macOS app shortcuts

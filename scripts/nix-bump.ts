@@ -1,0 +1,398 @@
+// Move the packages and apps that nix/packages pins, without waiting for nixpkgs.
+//
+//   bun scripts/nix-bump.ts list
+//   bun scripts/nix-bump.ts outdated
+//   bun scripts/nix-bump.ts <name> [--now | --version <version>]
+//   bun scripts/nix-bump.ts <Homebrew cask> --team <Apple team ID>   (add an app)
+//
+// By default only versions published at least MIN_AGE_DAYS ago are taken, so a
+// hijacked release has time to be noticed and pulled. `--now` takes the newest
+// version for a same-day security fix. Both only ever move up; `--version`
+// takes exactly that version, also a lower one.
+// The script changes lock files only; `just nix-switch` installs the result.
+import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export const MIN_AGE_DAYS = 3;
+const DAY = 86_400_000;
+const CLAUDE_URL = "https://downloads.claude.ai/claude-code-releases";
+const BREW_API = "https://formulae.brew.sh/api";
+
+export type Choice = { now: boolean; version?: string };
+export type Published = { version: string; publishedAt: string };
+/** Everything outside this script, so tests can replace it. */
+export type Deps = {
+  /** The nix/packages folder. */
+  packages: string;
+  fetchText: (url: string) => Promise<string>;
+  /** Runs a command and returns its stdout; throws when it fails. */
+  run: (command: string[], cwd: string) => string;
+  now: Date;
+};
+type Source = {
+  current: () => Record<string, string>;
+  published: (name: string, choice: Choice) => Promise<Published[]>;
+  lock: (name: string, target: Published, choice: Choice) => Promise<void>;
+};
+type Release = { repo: string; tag: string; asset: string; sha256: string; bins: Record<string, string> };
+type GitSource = { repo: string; tag: string; hash: string };
+type App = { version: string; url: string; sha256: string; team: string; app: string; bins?: Record<string, string> };
+type GithubRelease = {
+  tag_name: string;
+  published_at: string;
+  draft: boolean;
+  prerelease: boolean;
+  assets: { name: string; digest: string | null }[];
+};
+
+const SEMVER = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
+
+/** Semver where both are; otherwise number by number, as in 26.10.0.1. */
+export function compareVersions(a: string, b: string): number {
+  if (SEMVER.test(a) && SEMVER.test(b)) return Bun.semver.order(a, b);
+  const numbers = (version: string) => (version.match(/\d+/g) ?? []).map(Number);
+  const [left, right] = [numbers(a), numbers(b)];
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const difference = (left[i] ?? 0) - (right[i] ?? 0);
+    if (difference !== 0) return Math.sign(difference);
+  }
+  return 0;
+}
+
+/**
+ * The version to move to, or undefined to stay. Without an exact `--version`
+ * this is the highest version above the current one that is old enough. The
+ * highest and not the latest by date: projects also publish fixes for old series.
+ */
+export function pick(published: Published[], current: string | undefined, choice: Choice, now: Date): Published | undefined {
+  if (choice.version) {
+    const exact = published.find((entry) => entry.version === choice.version);
+    if (!exact) throw new Error(`version ${choice.version} was not published, or its source only offers the newest one`);
+    return exact;
+  }
+  const newestAllowed = now.getTime() - (choice.now ? 0 : MIN_AGE_DAYS * DAY);
+  return published
+    .filter((entry) => Date.parse(entry.publishedAt) <= newestAllowed)
+    .filter((entry) => current === undefined || compareVersions(entry.version, current) > 0)
+    .sort((a, b) => compareVersions(b.version, a.version))[0];
+}
+
+/** Stable npm versions up to `latest`, so a backport or prerelease never wins. */
+export function stableNpmVersions(time: Record<string, string>, latest: string, deprecated: Set<string>): Published[] {
+  return Object.entries(time)
+    .filter(([version]) => /^\d+\.\d+\.\d+$/.test(version) && !deprecated.has(version))
+    .filter(([version]) => compareVersions(version, latest) <= 0)
+    .map(([version, publishedAt]) => ({ version, publishedAt }));
+}
+
+const read = <T>(path: string) => JSON.parse(readFileSync(path, "utf8")) as T;
+const write = (path: string, value: unknown) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
+const untag = (tag: string) => tag.replace(/^v/, "");
+
+function createSources(deps: Deps): Source[] {
+  const json = async <T>(url: string) => JSON.parse(await deps.fetchText(url)) as T;
+  const file = (name: string) => join(deps.packages, name);
+
+  const githubReleases = async (repo: string) =>
+    (await json<GithubRelease[]>(`https://api.github.com/repos/${repo}/releases?per_page=50`)).filter(
+      (release) => !release.draft && !release.prerelease,
+    );
+  const releaseVersions = async (repo: string): Promise<Published[]> =>
+    (await githubReleases(repo)).map((release) => ({ version: untag(release.tag_name), publishedAt: release.published_at }));
+  const releaseOf = async (repo: string, version: string) =>
+    (await githubReleases(repo)).find((release) => untag(release.tag_name) === version)!;
+  /** Homebrew's API has no dates; the last change of the cask or formula file has one. */
+  const lastChange = async (repo: string, path: string) => {
+    const commits = await json<{ commit: { committer: { date: string } } }[]>(
+      `https://api.github.com/repos/Homebrew/${repo}/commits?path=${encodeURIComponent(path)}&per_page=1`,
+    );
+    if (!commits[0]) throw new Error(`Homebrew/${repo} has no history for ${path}`);
+    return commits[0].commit.committer.date;
+  };
+
+  const npmFolder = file("npm");
+  const npm: Source = {
+    current: () =>
+      Object.fromEntries(
+        readdirSync(npmFolder).map((name) => [name, read<{ version: string }>(join(npmFolder, name, "package.json")).version]),
+      ),
+    async published(name, choice) {
+      const { dependencies } = read<{ dependencies: Record<string, string> }>(join(npmFolder, name, "package.json"));
+      const registry = await json<{
+        time: Record<string, string>;
+        "dist-tags": { latest: string };
+        versions: Record<string, { deprecated?: string }>;
+      }>(`https://registry.npmjs.org/${Object.keys(dependencies)[0]!.replace("/", "%2f")}`);
+      if (choice.version) {
+        return Object.keys(registry.versions).map((version) => ({ version, publishedAt: registry.time[version]! }));
+      }
+      const deprecated = new Set(
+        Object.entries(registry.versions).flatMap(([version, entry]) => (entry.deprecated ? [version] : [])),
+      );
+      return stableNpmVersions(registry.time, registry["dist-tags"].latest, deprecated);
+    },
+    async lock(name, { version, publishedAt }, choice) {
+      const folder = join(npmFolder, name);
+      const [manifestPath, lockPath] = [join(folder, "package.json"), join(folder, "package-lock.json")];
+      const before = { manifest: readFileSync(manifestPath), lock: readFileSync(lockPath) };
+      const manifest = read<{ dependencies: Record<string, string> }>(manifestPath);
+      const packageName = Object.keys(manifest.dependencies)[0]!;
+      write(manifestPath, { ...manifest, version, dependencies: { [packageName]: version } });
+      // Dependencies follow the same age rule, also for `--version`. A chosen
+      // version younger than that needs what was published together with it.
+      const cutoff = Math.max(deps.now.getTime() - MIN_AGE_DAYS * DAY, Date.parse(publishedAt) + DAY / 24);
+      try {
+        deps.run(
+          [
+            "npm",
+            "install",
+            "--package-lock-only",
+            "--ignore-scripts",
+            "--no-audit",
+            "--no-fund",
+            // An empty user config keeps registry tokens and private registries
+            // out of the public lock.
+            "--userconfig=/dev/null",
+            "--registry=https://registry.npmjs.org/",
+            ...(choice.now ? [] : [`--before=${new Date(cutoff).toISOString()}`]),
+          ],
+          folder,
+        );
+      } catch (error) {
+        writeFileSync(manifestPath, before.manifest);
+        writeFileSync(lockPath, before.lock);
+        throw new Error(`npm could not lock ${packageName}@${version}; nothing was changed`, { cause: error });
+      }
+    },
+  };
+
+  const releasesFile = file("releases.json");
+  const releases: Source = {
+    current: () => Object.fromEntries(Object.entries(read<Record<string, Release>>(releasesFile)).map(([name, { tag }]) => [name, untag(tag)])),
+    published: (name) => releaseVersions(read<Record<string, Release>>(releasesFile)[name]!.repo),
+    async lock(name, { version }) {
+      const all = read<Record<string, Release>>(releasesFile);
+      const entry = all[name]!;
+      const release = await releaseOf(entry.repo, version);
+      const assetName = entry.asset.replace("{version}", version);
+      const digest = release.assets.find((asset) => asset.name === assetName)?.digest;
+      if (!digest?.startsWith("sha256:")) throw new Error(`${entry.repo} ${release.tag_name} has no SHA-256 for ${assetName}`);
+      write(releasesFile, { ...all, [name]: { ...entry, tag: release.tag_name, sha256: digest.slice("sha256:".length) } });
+    },
+  };
+
+  const gitFile = file("sources.json");
+  const git: Source = {
+    current: () => Object.fromEntries(Object.entries(read<Record<string, GitSource>>(gitFile)).map(([name, { tag }]) => [name, untag(tag)])),
+    published: (name) => releaseVersions(read<Record<string, GitSource>>(gitFile)[name]!.repo),
+    async lock(name, { version }) {
+      const all = read<Record<string, GitSource>>(gitFile);
+      const entry = all[name]!;
+      const tag = (await releaseOf(entry.repo, version)).tag_name;
+      const { hash } = JSON.parse(
+        deps.run(["nix", "flake", "prefetch", "--json", `github:${entry.repo}/${tag}`], deps.packages),
+      ) as { hash: string };
+      write(gitFile, { ...all, [name]: { ...entry, tag, hash } });
+    },
+  };
+
+  const claudeFile = file("claude-code.json");
+  type ClaudeManifest = { version: string; buildDate: string };
+  const claudeManifest = (version: string) => {
+    if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`unexpected Claude Code version: ${version.slice(0, 40)}`);
+    return json<ClaudeManifest>(`${CLAUDE_URL}/${version}/manifest.zst.json`);
+  };
+  const claude: Source = {
+    current: () => ({ "claude-code": read<ClaudeManifest>(claudeFile).version }),
+    async published(_, choice) {
+      const versions = choice.version
+        ? [choice.version]
+        : await Promise.all(["stable", "latest"].map(async (channel) => (await deps.fetchText(`${CLAUDE_URL}/${channel}`)).trim()));
+      const manifests = await Promise.all([...new Set(versions)].map(claudeManifest));
+      return manifests.map(({ version, buildDate }) => ({ version, publishedAt: buildDate }));
+    },
+    async lock(_, { version }) {
+      write(claudeFile, await claudeManifest(version));
+    },
+  };
+
+  const mysqlFile = file("mysql-client.json");
+  const mysql: Source = {
+    current: () => ({ "mysql-client": read<{ version: string }>(mysqlFile).version }),
+    async published() {
+      const formula = await json<{ versions: { stable: string }; ruby_source_path: string }>(`${BREW_API}/formula/mysql-client.json`);
+      return [{ version: formula.versions.stable, publishedAt: await lastChange("homebrew-core", formula.ruby_source_path) }];
+    },
+    async lock(_, { version }) {
+      const before = read<{ version: string; url: string }>(mysqlFile);
+      const series = (value: string) => value.split(".").slice(0, 2).join(".");
+      const url = before.url
+        .replace(`MySQL-${series(before.version)}/`, `MySQL-${series(version)}/`)
+        .replace(`mysql-${before.version}-`, `mysql-${version}-`);
+      const { hash } = JSON.parse(deps.run(["nix", "store", "prefetch-file", "--json", url], deps.packages)) as { hash: string };
+      write(mysqlFile, { version, url, hash });
+    },
+  };
+
+  const appsFile = file("apps.json");
+  type Cask = { version: string; url: string; sha256: string; ruby_source_path: string; artifacts: Record<string, unknown>[] };
+  const cask = (name: string) => json<Cask>(`${BREW_API}/cask/${encodeURIComponent(name)}.json`);
+  const apps: Source = {
+    current: () => Object.fromEntries(Object.entries(read<Record<string, App>>(appsFile)).map(([name, { version }]) => [name, version])),
+    async published(name) {
+      const { version, ruby_source_path } = await cask(name);
+      return [{ version, publishedAt: await lastChange("homebrew-cask", ruby_source_path) }];
+    },
+    async lock(name, { version }) {
+      const all = read<Record<string, App>>(appsFile);
+      const found = await cask(name);
+      if (found.version !== version) throw new Error(`${name} changed to ${found.version} while it was read; run this again`);
+      write(appsFile, { ...all, [name]: { ...lockCask(name, found), team: all[name]!.team } });
+    },
+  };
+
+  return [npm, releases, git, claude, mysql, apps];
+}
+
+/** What apps.nix needs from a cask, or an error when Nix cannot pin it. */
+export function lockCask(
+  name: string,
+  cask: { version: string; url: string; sha256: string; artifacts: Record<string, unknown>[] },
+): Omit<App, "team"> {
+  if (!/^[0-9a-f]{64}$/.test(cask.sha256)) throw new Error(`${name} has no checksum, so it has to stay in the Brewfile`);
+  if (!cask.url.startsWith("https://")) throw new Error(`${name} is not downloaded over https`);
+  const names = cask.artifacts.flatMap((artifact) => (Array.isArray(artifact.app) ? [artifact.app[0] as unknown] : []));
+  const [app] = names;
+  if (names.length !== 1 || typeof app !== "string" || !/^[\w .+-]+\.app$/.test(app)) {
+    throw new Error(`${name} does not install exactly one app, so it has to stay in the Brewfile`);
+  }
+  // `$APPDIR/X.app/Contents/MacOS/tool`, optionally under another name.
+  const inApp = `$APPDIR/${app}/`;
+  const bins = Object.fromEntries(
+    cask.artifacts.flatMap((artifact) => {
+      if (!Array.isArray(artifact.binary)) return [];
+      const [path, options] = artifact.binary as [unknown, { target?: string }?];
+      if (typeof path !== "string" || !path.startsWith(inApp)) return [];
+      const bin = options?.target ?? path.split("/").at(-1)!;
+      if (!/^[\w.-]+$/.test(bin) || !/^[\w ./+-]+$/.test(path.slice(inApp.length))) {
+        throw new Error(`${name} has an unexpected command: ${bin.slice(0, 40)}`);
+      }
+      return [[bin, path.slice(inApp.length)]];
+    }),
+  );
+  return {
+    version: cask.version,
+    url: cask.url,
+    sha256: cask.sha256,
+    app,
+    ...(Object.keys(bins).length > 0 ? { bins } : {}),
+  };
+}
+
+export type Outdated = { name: string; current: string; ready?: string; newest?: string; error?: string };
+
+export function createBumper(deps: Deps) {
+  const sources = createSources(deps);
+  const current = () => Object.assign({}, ...sources.map((source) => source.current())) as Record<string, string>;
+
+  return {
+    current,
+
+    /** Moves one entry and returns its version afterwards. */
+    async bump(name: string, choice: Choice): Promise<string> {
+      const source = sources.find((entry) => name in entry.current());
+      if (!source) throw new Error(`${name} is not pinned in nix/packages; nixpkgs tools move with \`just nix-update\``);
+      const before = source.current()[name]!;
+      const target = pick(await source.published(name, choice), before, choice, deps.now);
+      if (!target) return before;
+      await source.lock(name, target, choice);
+      return target.version;
+    },
+
+    /** Pins a cask that is not in apps.json yet. */
+    async addApp(name: string, team: string): Promise<string> {
+      if (!/^[A-Z0-9]{10}$/.test(team)) throw new Error("--team needs the 10-character ID from `codesign -dv <app>`");
+      if (name in current()) throw new Error(`${name} is already pinned; change its team in nix/packages/apps.json by hand`);
+      const found = JSON.parse(await deps.fetchText(`${BREW_API}/cask/${encodeURIComponent(name)}.json`)) as Parameters<typeof lockCask>[1];
+      const path = join(deps.packages, "apps.json");
+      write(path, { ...read<Record<string, App>>(path), [name]: { ...lockCask(name, found), team } });
+      return found.version;
+    },
+
+    /** Entries with a newer version: `ready` passes the age rule, `newest` needs `--now`. */
+    async outdated(): Promise<Outdated[]> {
+      const checks = sources.flatMap((source) =>
+        Object.entries(source.current()).map(async ([name, version]): Promise<Outdated> => {
+          try {
+            const published = await source.published(name, { now: false });
+            return {
+              name,
+              current: version,
+              ready: pick(published, version, { now: false }, deps.now)?.version,
+              newest: pick(published, version, { now: true }, deps.now)?.version,
+            };
+          } catch (error) {
+            return { name, current: version, error: error instanceof Error ? error.message : String(error) };
+          }
+        }),
+      );
+      return (await Promise.all(checks)).filter((entry) => entry.newest ?? entry.error).sort((a, b) => a.name.localeCompare(b.name));
+    },
+  };
+}
+
+const realDeps = (): Deps => ({
+  packages: join(import.meta.dir, "..", "nix", "packages"),
+  async fetchText(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
+    return response.text();
+  },
+  run(command, cwd) {
+    const result = Bun.spawnSync(command, { cwd, stderr: "inherit" });
+    if (result.exitCode !== 0) throw new Error(`${command.slice(0, 3).join(" ")} failed with exit code ${result.exitCode}`);
+    return result.stdout.toString();
+  },
+  now: new Date(),
+});
+
+async function main(args: string[]) {
+  const [name, ...flags] = args;
+  const bumper = createBumper(realDeps());
+  if (!name || name === "list") {
+    for (const [tool, version] of Object.entries(bumper.current()).sort()) console.log(`${tool} ${version}`);
+    return;
+  }
+  if (name === "outdated") {
+    const entries = await bumper.outdated();
+    for (const { name: tool, current, ready, newest, error } of entries) {
+      if (error) console.error(`[fail] ${tool}: ${error}`);
+      else if (ready) console.log(`${tool} ${current} -> ${ready}${newest === ready ? "" : ` (--now: ${newest})`}`);
+      else console.log(`${tool} ${current} (${newest} is under ${MIN_AGE_DAYS} days old; --now takes it)`);
+    }
+    if (entries.length === 0) console.log("everything in nix/packages is at its newest version");
+    if (entries.some((entry) => entry.error)) process.exitCode = 1;
+    return;
+  }
+  const value = (flag: string) => {
+    const index = flags.indexOf(flag);
+    if (index < 0) return undefined;
+    if (!flags[index + 1]) throw new Error(`${flag} needs a value`);
+    return flags[index + 1];
+  };
+  const team = value("--team");
+  if (team) {
+    console.log(`${name} ${await bumper.addApp(name, team)} added to apps.json; list it in nix/apps.nix`);
+    return;
+  }
+  const before = bumper.current()[name];
+  const after = await bumper.bump(name, { now: flags.includes("--now"), version: value("--version") });
+  console.log(before === after ? `${name} stays at ${before}` : `${name} ${before} -> ${after}`);
+}
+
+if (import.meta.main) {
+  await main(process.argv.slice(2)).catch((error: Error) => {
+    console.error(`[fail] ${error.message}`);
+    process.exit(1);
+  });
+}

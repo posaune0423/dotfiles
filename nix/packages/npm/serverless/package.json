@@ -1,0 +1,8 @@
+{
+  "name": "dotfiles-serverless",
+  "version": "3.40.0",
+  "private": true,
+  "dependencies": {
+    "serverless": "3.40.0"
+  }
+}

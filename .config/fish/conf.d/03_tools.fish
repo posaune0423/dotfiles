@@ -14,18 +14,10 @@ else if test -d $HOME/.cargo/bin
 end
 
 #---------------------------
-# Starkli
+# mise - Interactive Shell Activation
 #---------------------------
-if test -f $HOME/.starkli/env
-    # Starkli doesn't have fish-specific env, just add to PATH
-    fish_add_path --path --prepend $HOME/.starkli/bin
-end
-
-#---------------------------
-# mise (Version Manager) - Interactive Shell Activation
-#---------------------------
-# mise shims are already on PATH from 02_path.fish
-# This enables auto-switching for interactive shells
+# Only for work repositories that pin tools in .tool-versions or mise.toml.
+# Global tools come from Nix (nix/tools.nix).
 if status is-interactive
     if type -q mise
         mise activate fish | source

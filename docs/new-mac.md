@@ -1,0 +1,63 @@
+# 新しいMacのセットアップ
+
+空のMacを、このリポジトリの構成にするまでの手順です。以前の[mysetup](https://github.com/posaune0423/mysetup)の`setup.sh`を置き換えます。すでにmiseとHomebrewで動いているMacは、[移行手順](nix-migration.md)を使ってください。
+
+> [!NOTE]
+> この手順を空のMacで通しで試したことは、まだありません。構成のビルドはCIのmacOSで確認しています。
+
+## 1. 準備
+
+1. Appleのアカウントでサインインし、App Storeを一度開きます。App Storeのアプリを入れるのに必要です。
+2. システム設定でソフトウェアアップデートを済ませます。
+3. `xcode-select --install`で、Gitを含むコマンドラインツールを入れます。
+
+## 2. Nixを入れる
+
+公式インストーラーの版とハッシュを固定して使います。CIと同じ版です。
+
+```sh
+curl -fsSL https://releases.nixos.org/nix/nix-2.34.6/install -o /tmp/install-nix
+echo "bf6d12da4aeaae38ab509dc736df648597bcdee051046ea76d3d53d5b18fa54a  /tmp/install-nix" | shasum -a 256 -c -
+sh /tmp/install-nix --daemon
+```
+
+終わったら新しいターミナルを開きます。
+
+## 3. Homebrewを入れる
+
+残りのアプリとApp Storeのアプリに使います。[Homebrewのリリース](https://github.com/Homebrew/brew/releases/latest)から署名付きの`Homebrew.pkg`をダウンロードし、署名を確かめて開きます。
+
+```sh
+pkgutil --check-signature ~/Downloads/Homebrew.pkg
+```
+
+## 4. ビルドして有効にする
+
+```sh
+git clone --recurse-submodules https://github.com/posaune0423/dotfiles.git ~/ghq/github.com/posaune0423/dotfiles
+cd ~/ghq/github.com/posaune0423/dotfiles
+export NIX_CONFIG="experimental-features = nix-command flakes"
+nix run '.#build'
+nix run '.#switch'
+```
+
+- cloneの場所は変えないでください。リンクがこの場所を指します。
+- `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、もう一度`nix run '.#switch'`を実行します。
+- アプリの管理を許可するか聞かれたら、ターミナルに許可します。
+- 次からは`just nix-build`と`just nix-switch`が使えます。
+
+ここまでで、CLIツール、アプリ、フォント、リンク、システム設定が揃います。sudoのTouch ID、ダークモード、キーリピート、トラックパッド、Finder、Dock、スクリーンショットの形式も含みます。
+
+## 5. 手で行うこと
+
+1. ログアウトして入り直します。キーリピートはログイン時に読み込まれます。
+2. ログインシェルをfishにするなら`chsh -s /run/current-system/sw/bin/fish`を実行します。`/nix`がマウントできないとログインシェルも動かなくなるので、心配なら標準のzshのままにします。
+3. Karabiner-Elementsを開き、ドライバー拡張と入力監視を許可します。Caps LockをControlにする設定は、許可したあとに効きます。
+4. Raycast、Superwhisper、MonitorControlなどを開き、求められた権限を許可します。
+5. `~/.gitconfig.local`と、このMacだけのサービスを書く`~/.config/dotfiles-private/darwin.nix`を、必要なら置きます。
+6. `sudo brew services start tailscale`と`sudo tailscale up`で、リモート接続を用意します。
+7. Rustを使うなら`rustup default stable`を実行します。
+8. Vite+を使うなら、入れたあとに`vp env off`を実行します。Node.jsとパッケージマネージャーは、Nixのものが優先されます([公式の説明](https://viteplus.dev/guide/env#environment-modes))。
+9. Dockに置くアプリを並べます。並びは設定に入れていないので、切り替えても消えません。
+
+Rosettaは入れません。今のMacでも動いておらず、Intel用のコマンドは実行できません。必要になったら`softwareupdate --install-rosetta`で入れます。
