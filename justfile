@@ -17,23 +17,27 @@ update:
 
 # Build this Mac's configuration without activating it, then list what changes
 nix-build:
-    nix build --impure --max-jobs 2 --cores 2 --out-link result '.#darwinConfigurations.default.system'
-    @if [ -e /run/current-system ]; then nix store diff-closures /run/current-system ./result; fi
+    nix run '.#build'
+
+# Run the tools and check the app signatures of the last `just nix-build` result
+nix-verify:
+    sh scripts/verify_nix_build.sh ./result
 
 # Activate the last `just nix-build` result (asks for the sudo password)
 nix-switch:
-    @test -x ./result/activate || { echo "run just nix-build first" >&2; exit 1; }
-    sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f ./result)"
-    sudo ./result/activate
+    nix run '.#switch'
 
 # Return to the previous generation (asks for the sudo password)
 nix-rollback:
-    sudo nix-env -p /nix/var/nix/profiles/system --rollback
-    sudo /nix/var/nix/profiles/system/activate
+    nix run '.#rollback'
 
-# Move nixpkgs, nix-darwin, and home-manager to their newest revisions
-nix-update:
-    nix flake update
+# Evaluate every configuration and run the flake's checks
+nix-check:
+    nix flake check --max-jobs 2 --cores 2
+
+# Move every flake input, or only the named ones (brew-api moves the brew-nix apps)
+nix-update *inputs:
+    nix run '.#update' -- {{ inputs }}
 
 # Move one tool from nix/packages (list | <tool> [--now] [--version <version>])
 [positional-arguments]

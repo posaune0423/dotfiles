@@ -16,15 +16,11 @@ export HOMEBREW_CASK_OPTS="${HOMEBREW_CASK_OPTS:---appdir=/Applications}"
 # User-provided env scripts (may mutate PATH)
 # --------------------------
 [[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
-[[ -f "$HOME/.starkli/env" ]] && source "$HOME/.starkli/env"
 [[ -f "$HOME/.local/bin/env" ]] && source "$HOME/.local/bin/env"
 
 # macOS /etc/zprofile may reorder PATH after .zshenv. Reapply the shared order
 # so Nix tools win over system and Homebrew copies in login shells.
 [[ -r "$HOME/.config/zsh/path-exports.zsh" ]] && source "$HOME/.config/zsh/path-exports.zsh"
-
-# Starknet default RPC (optional)
-export STARKNET_RPC_URL="${STARKNET_RPC_URL:-https://starknet-mainnet.public.blastapi.io}"
 
 # --------------------------
 # GUI Application Environment Variables (macOS)

@@ -2,7 +2,7 @@
 # has no sysctl.conf, so a root daemon runs sysctl once.
 { config, lib, ... }:
 let
-  networkDir = ../../.config/macos/network;
+  networkDir = ../../../.config/macos/network;
   settings =
     file:
     lib.filter (line: line != "" && !lib.hasPrefix "#" line) (

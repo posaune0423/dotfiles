@@ -1,8 +1,8 @@
-# Homebrew installs only what .config/homebrew/Brewfile declares: casks, App
-# Store apps, and the formulae that Nix does not own yet.
+# Homebrew installs only what .config/homebrew/Brewfile declares: App Store apps
+# and what cannot come from nix/tools.nix or nix/apps.nix.
 { config, lib, ... }:
 let
-  brewfile = builtins.readFile ../../.config/homebrew/Brewfile;
+  brewfile = builtins.readFile ../../../.config/homebrew/Brewfile;
   # Once tailscaled runs from Nix, Homebrew must not install a second one.
   withoutTailscale = lib.concatStringsSep "\n" (
     lib.filter (line: !lib.hasPrefix ''brew "tailscale"'' line) (lib.splitString "\n" brewfile)

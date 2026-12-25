@@ -92,6 +92,7 @@ pkgs: with pkgs; [
   (python3.withPackages (ps: [ ps.pip ])) # 3.14; gsutil rejects newer Pythons
   (lib.lowPrio python315)
   uv
+  rustup # Rust; toolchains live in ~/.rustup
   ruby_4_0
   go
   jdk27

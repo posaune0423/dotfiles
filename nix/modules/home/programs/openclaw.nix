@@ -2,7 +2,7 @@
 # install` wrote; every user can read the Nix store, so only its path is here.
 {
   config,
-  dotfiles,
+  host,
   lib,
   pkgs,
   ...
@@ -24,7 +24,7 @@ let
   '';
 in
 {
-  launchd.agents.openclaw-gateway = lib.mkIf dotfiles.stages.openclaw {
+  launchd.agents.openclaw-gateway = lib.mkIf host.stages.openclaw {
     enable = true;
     config = {
       # OpenClaw's own label, so `openclaw gateway status` still finds it.

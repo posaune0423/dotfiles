@@ -14,14 +14,6 @@ else if test -d $HOME/.cargo/bin
 end
 
 #---------------------------
-# Starkli
-#---------------------------
-if test -f $HOME/.starkli/env
-    # Starkli doesn't have fish-specific env, just add to PATH
-    fish_add_path --path --prepend $HOME/.starkli/bin
-end
-
-#---------------------------
 # mise - Interactive Shell Activation
 #---------------------------
 # Only for work repositories that pin tools in .tool-versions or mise.toml.

@@ -1,84 +1,57 @@
-# Homebrew / Mac App Store inventory. nix/darwin/homebrew.nix reads this file,
-# and it is linked to ~/.config/homebrew/Brewfile for `brew bundle --global`.
+# What this Mac still takes from Homebrew and the Mac App Store.
+# nix/modules/darwin/homebrew.nix reads this file, and it is linked to
+# ~/.config/homebrew/Brewfile for `brew bundle --global`.
 #
-# Ownership:
-#   - GUI apps: `cask` here, or `mas` for Mac App Store apps.
-#   - CLI tools and language runtimes: Nix (nix/tools.nix), not here.
-#     scripts/verify_brewfile.sh fails when a `brew` entry duplicates one.
-#   - `brew` formulae: only what has not moved to Nix yet.
+# CLI tools belong in nix/tools.nix and other apps in nix/apps.nix. An app is
+# here only when a read-only copy in /Applications/Nix Apps would not do; each
+# group says why. scripts/verify_brewfile.sh fails when a `brew` entry
+# duplicates a Nix tool, and `nix flake check` when a cask duplicates nix/apps.nix.
 
 # [Taps]
 tap "stablyai/orca"
 
-# [Formulae - not moved to Nix yet]
+# [Formulae]
 # Runs as a root daemon and carries remote access, so it moves in its own step
 # (docs/nix-migration.md). Version held by Brewfile.lock.
 brew "tailscale"
 
-# [Casks - browsers]
+# [Casks - own updater must stay on: browsers, secrets, and network access]
+cask "1password"
 cask "arc"
+cask "aside"
 cask "firefox"
 cask "google-chrome"
+cask "nordvpn"
 cask "thebrowsercompany-dia"
 
-# [Casks - communication]
-cask "discord"
-cask "signal"
-cask "slack"
-cask "telegram"
-cask "zoom"
-
-# [Casks - productivity]
-cask "1password"
-cask "activitywatch"
-cask "appcleaner"
-cask "aside"
+# [Casks - agents that run code and update almost daily]
 cask "chatgpt"
-cask "claude"
-cask "drawio"
-cask "figma"
-cask "granola"
-cask "loom"
-cask "notion"
-cask "obsidian"
-cask "raycast"
-cask "spark-app"
-cask "superwhisper"
-
-# [Casks - development]
-cask "antigravity-cli"
-cask "beekeeper-studio"
-cask "cursor"
-cask "docker-desktop"
-cask "ghostty"
-cask "lm-studio"
-cask "comfy"
-cask "ngrok"
+cask "claude"  # browser extensions start its helper by the /Applications path
+cask "grok-build-app"  # Cursor; the cask was renamed
 cask "stablyai/orca/orca", trusted: true
-cask "session-manager-plugin"
-cask "termius"
-cask "visual-studio-code"
-cask "android-commandlinetools"
-cask "android-platform-tools"
 
-# [Casks - media]
-cask "audacity"
-cask "blackhole-2ch"  # virtual audio driver for routing app audio
-cask "blender"
-cask "obs"
-
-# [Casks - system / input]
+# [Casks - drivers, input methods, and helpers installed outside the app]
 cask "azookey"
+cask "blackhole-2ch"  # virtual audio driver for routing app audio
+cask "docker-desktop"
 cask "google-japanese-ime"
 cask "karabiner-elements"
 cask "logi-options+"
-cask "monitorcontrol"
-cask "nordvpn"
-cask "raspberry-pi-imager"
 
-# [Casks - fonts]
-cask "font-symbols-only-nerd-font"
-cask "font-udev-gothic-nf"
+# [Casks - system extensions, which macOS loads only from /Applications]
+cask "granola"
+cask "obs"  # virtual camera
+
+# [Casks - local data that an older or re-signed build may not open]
+cask "raycast"
+cask "signal"
+
+# [Casks - no checksum published, so Nix cannot pin the download]
+cask "spark-app"
+cask "termius"
+
+# [Casks - installs SDK packages into its own folder]
+cask "android-commandlinetools"
 
 # [Mac App Store]
 mas "Bitwarden", id: 1352778147

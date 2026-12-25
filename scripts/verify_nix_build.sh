@@ -1,0 +1,108 @@
+#!/bin/sh
+# Try out a built system without activating it: every command below must run,
+# and every app must still have an intact code signature.
+#   sh scripts/verify_nix_build.sh [./result]
+set -eu
+
+SYSTEM="$(CDPATH='' cd -- "${1:-./result}" && pwd -P)"
+BIN="$SYSTEM/sw/bin"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-nix-build.XXXXXX")"
+trap 'rm -rf "$WORK_DIR"' EXIT HUP INT TERM
+FAIL=0
+
+# `command arguments`, run with an empty HOME and only this system on PATH.
+while read -r name args; do
+  # shellcheck disable=SC2086 # args is a word list
+  if (
+    cd "$WORK_DIR"
+    env -i HOME="$WORK_DIR" TMPDIR="$WORK_DIR" LANG=en_US.UTF-8 CI=1 PATH="$BIN:/usr/bin:/bin:/usr/sbin:/sbin" \
+      /usr/bin/perl -e 'alarm shift; exec @ARGV or die' 90 "$BIN/$name" $args
+  ) > "$WORK_DIR/out" 2>&1 < /dev/null; then
+    printf '[ok] %s: %s\n' "$name" "$(sed '/^[[:space:]]*$/d' "$WORK_DIR/out" | head -n 1 | cut -c 1-100)"
+  else
+    printf '[fail] %s %s\n' "$name" "$args" >&2
+    head -n 15 "$WORK_DIR/out" >&2
+    FAIL=1
+  fi
+done << 'EOF'
+adb --version
+agy --version
+aiand --version
+apm --version
+aws --version
+bun --version
+cdk --version
+cdktf --version
+cf --version
+claude --version
+codex --version
+d3k --version
+dbml-renderer --version
+deno --version
+duckdb --version
+dune --version
+ffmpeg -version
+fish --version
+gcloud --version
+gh --version
+git --version
+go version
+graph --version
+gsutil version
+higgsfield --version
+java -version
+jq --version
+just --version
+kotlin -version
+memo --version
+mise --version
+mplx --version
+nvim --version
+ngrok --version
+node --version
+npm --version
+ntn --version
+openclaw --version
+opencli --version
+playwright-cli --version
+pnpm --version
+portless --version
+postgres --version
+psql --version
+python3 --version
+python3.15 --version
+qn --version
+remindctl --version
+ruby --version
+rustup --version
+serverless --version
+session-manager-plugin --version
+snow --version
+substreams --version
+supabase --version
+terraform --version
+uv --version
+vercel --version
+wrangler --version
+EOF
+
+for command in darwin-rebuild darwin-uninstaller screenresolution; do
+  if [ ! -x "$BIN/$command" ]; then
+    echo "[fail] $command is missing" >&2
+    FAIL=1
+  fi
+done
+
+# A broken signature stops the app from opening or loses its permissions.
+for app in "$SYSTEM"/Applications/*.app; do
+  name="$(basename "$app")"
+  if /usr/bin/codesign --verify --deep --strict "$app" 2> "$WORK_DIR/out"; then
+    team="$(/usr/bin/codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"
+    echo "[ok] $name: signed by $team"
+  else
+    echo "[fail] $name: $(head -n 1 "$WORK_DIR/out")" >&2
+    FAIL=1
+  fi
+done
+
+exit "$FAIL"

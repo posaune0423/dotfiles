@@ -107,32 +107,44 @@ jobs:
       - name: Verify version selection
         run: bun test scripts/nix-bump.test.ts
 
-      - name: Verify links match the installer
-        run: sh scripts/verify_nix_links.sh
-
-      # The official installer, pinned to one release by hash.
       - name: Install Nix
-        env:
-          NIX_VERSION: 2.34.6
-          INSTALLER_SHA256: bf6d12da4aeaae38ab509dc736df648597bcdee051046ea76d3d53d5b18fa54a
-        run: |
-          curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" -o install-nix
-          echo "$INSTALLER_SHA256  install-nix" | shasum -a 256 -c -
-          sh install-nix --daemon --yes
-          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+        uses: ./.github/actions/install-nix
 
-      # Building the full system downloads over 10 GB, so CI evaluates both
-      # systems and builds the packages this repository maintains.
-      - name: Evaluate the configurations
+      - name: Evaluate every configuration
         run: |
-          export NIX_CONFIG="experimental-features = nix-command flakes"
-          nix eval --raw '.#darwinConfigurations.ci.system.drvPath'
-          nix eval --raw '.#darwinConfigurations.ci-all-stages.system.drvPath'
+          nix flake check --no-build
+          nix eval --impure --raw '.#darwinConfigurations.default.system.drvPath'
 
-      - name: Build same-day packages
+      - name: Run the flake's checks
+        run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.links' '.#checks.aarch64-darwin.apps'
+
+  # The whole system with a placeholder account. Nothing is activated.
+  nix-build:
+    name: Nix system build
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 180
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Build the system
         run: |
-          export NIX_CONFIG="experimental-features = nix-command flakes"
-          nix build --no-link --print-build-logs '.#codex' '.#claude-code' '.#wrangler' '.#vercel' '.#openclaw'
+          df -h /nix
+          nix build --keep-going --print-build-logs --out-link result '.#system'
+          nix path-info -Sh ./result
+          df -h /nix
+
+      - name: Run the tools and check the app signatures
+        run: sh scripts/verify_nix_build.sh ./result
+
+      - name: Build the system with every stage on
+        run: nix build --keep-going --print-build-logs --out-link result-all '.#system-all-stages'
 
   macos-app-shortcuts:
     name: macOS app shortcuts
