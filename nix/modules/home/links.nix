@@ -5,6 +5,7 @@
   config,
   host,
   lib,
+  pkgs,
   ...
 }:
 let
@@ -22,39 +23,16 @@ in
     description = "Path below $HOME -> path below the dotfiles clone.";
   };
 
+  # `force` lets Home Manager replace the links that install.sh made, each in one
+  # step. The check below runs first and refuses the switch when a target is
+  # anything else, so no file is ever overwritten and a refused switch leaves
+  # every link in place.
   config.home.file = lib.mapAttrs (_: source: {
     source = config.lib.file.mkOutOfStoreSymlink "${host.checkout}/${source}";
+    force = true;
   }) links;
 
-  # install.sh made the same links by hand, and Home Manager refuses to replace
-  # a symlink it did not create. Hand over only links that already point into
-  # the clone, and only when every target is safe, so a refused switch leaves
-  # all links in place.
-  config.home.activation.adoptInstallerLinks = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-    adoptInstallerLinks() {
-      local checkout=${lib.escapeShellArg host.checkout}
-      local target source path current
-      local -a owned=()
-      while IFS=$'\t' read -r target source; do
-        path="$HOME/$target"
-        if [[ -L "$path" ]]; then
-          current="$(readlink "$path")"
-          if [[ "$current" == "$checkout/$source" ]]; then
-            owned+=("$path")
-            continue
-          elif [[ "$current" == ${builtins.storeDir}/*-home-manager-files/* ]]; then
-            continue
-          fi
-        elif [[ ! -e "$path" ]]; then
-          continue
-        fi
-        warnEcho "$path was not made by install.sh, so no link is replaced"
-        return 0
-      done < ${linkTable}
-      if [[ ''${#owned[@]} -gt 0 ]]; then
-        run rm $VERBOSE_ARG -- "''${owned[@]}"
-      fi
-    }
-    adoptInstallerLinks
+  config.home.activation.checkInstallerLinks = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
+    ${pkgs.runtimeShell} ${./check-links.sh} ${lib.escapeShellArg host.checkout} ${linkTable} || exit 1
   '';
 }

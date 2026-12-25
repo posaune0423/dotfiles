@@ -16,14 +16,12 @@ in
     cores = 2;
   };
 
-  # /etc/zshenv and /etc/zshrc only load the Nix environment. Completion and
-  # the prompt belong to .config/zsh.
-  programs.zsh = {
-    enable = true;
-    enableCompletion = false;
-    enableBashCompletion = false;
-    promptInit = "";
-  };
+  # .config/zsh and .config/fish build PATH and EDITOR. nix-darwin's /etc/zshenv
+  # and /etc/bashrc would replace the inherited PATH and export EDITOR=nano in
+  # every new shell. That also drops the folder of the `rm` guard that Orca puts
+  # first for its agents. scripts/verify_nix_shell_env.sh checks this.
+  programs.zsh.enable = false;
+  programs.bash.enable = false;
   # The login shell stays the fish outside the Nix store, so a login still
   # works when /nix is not mounted.
   environment.shells = [
