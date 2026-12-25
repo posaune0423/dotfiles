@@ -97,12 +97,19 @@ just nix-switch
 - 2つのファイルはこのMacで変更されていて、nix-darwinが中身を知りません。退避しないと、有効化は`/etc`とリンクに触らずに止まります(システムのプロファイルだけは新しい構成を指します)。中身(fishとsudoのTouch ID)は新しい設定に引き継いであります。
 - このブランチのworktreeで実行します。リンクはこれまでと同じcloneを指します。
 - 新しく開いたzsh、bash、fishは、受け継いだPATH、`rm`の保護、`EDITOR`をそのまま使います。`just nix-verify`が、有効化せずに前後を比べます。
-- リンクは1つずつ置き換えるので、無くなる時間はありません。`install.sh`のリンク以外のものがあれば、1つも変えずに止まります。
+- リンクは1つずつ置き換えるので、無くなる時間はありません。`install.sh`のリンク以外のものがあれば、リンクは1つも変えずに止まります。このときほかの部分(`/etc`、nix-daemon、システム設定、Homebrew、アプリ)は適用済みです。表示されたファイルを直して、`just nix-switch`をもう一度実行します。
 - Homebrewは宣言済みで足りないものだけを入れます。更新と削除はしません。今のMacで足りないのは`granola`だけで、手で入れた今のアプリがHomebrewの管理に入ります。
 - システム設定は、今の値と同じものを書きます(2026-12-25に36項目すべてが一致)。
 - アプリは`/Applications/Nix Apps`に入り、`/Applications`の今のアプリもそのまま残ります。
 - 確認: `/run/current-system/sw/bin/node --version`、新しいターミナルでのログイン、`sudo -k; sudo true`でのTouch ID、`tailscale status`、別の端末からのSSH。
-- 戻し方: 同じworktreeで次を実行します。
+- 2つの`sudo mv`のあとで切り替えをやめるときは、`just nix-switch`の前なら次の2行で元に戻します。`just nix-switch`を始めたあとなら、下の戻し方を使います。
+
+```sh
+sudo mv /etc/shells.before-nix-darwin /etc/shells
+sudo mv /etc/pam.d/sudo_local.before-nix-darwin /etc/pam.d/sudo_local
+```
+
+- 戻し方: 同じworktreeで次を実行します。リンクの一覧は`./result`から読みます。
 
 ```sh
 sudo ./result/sw/bin/darwin-uninstaller
@@ -110,7 +117,13 @@ sh scripts/restore-dotfile-links.sh --dry-run   # 変わるリンクを見る
 sh scripts/restore-dotfile-links.sh
 ```
 
-`/etc`の`.before-nix-darwin`は、`darwin-uninstaller`が自動で元の名前に戻します。リンクはNix storeを経由したまま残るので、2つ目のスクリプトがcloneへ直接向け直します。`install.sh`は最終的なリンク先が同じなら正しいと判断するため、この用途には使えません。向け直す前にガベージコレクションをすると、リンクが切れます。
+`/etc`の`.before-nix-darwin`は、`darwin-uninstaller`が自動で元の名前に戻します。リンクはNix storeを経由したまま残るので、2つ目のスクリプトがcloneへ直接向け直します。`install.sh`は最終的なリンク先が同じなら正しいと判断するため、この用途には使えません。最後に`[ok]`が出れば、Nix storeを経由するリンクは残っていません。途中で失敗したら、原因を直してもう一度実行します。
+
+向け直す前にガベージコレクションをすると、リンクが切れます。スクリプトは切れたリンクを消さずに`[warn]`で示し、エラーで終わります。そのときはcloneで`install.sh`を実行します。切れたリンクを`~/.dotfiles-backup`に退避して、cloneへ張り直します。
+
+```sh
+cd ~/ghq/github.com/posaune0423/dotfiles && sh ./install.sh --no-update
+```
 
 ### 2. 固定パスを書き換える
 

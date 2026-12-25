@@ -11,6 +11,9 @@ let
 
   vendorApp =
     name: spec:
+    assert lib.assertMsg (
+      builtins.match "[A-Z0-9]{10}" spec.team != null
+    ) "apps.json: ${name} needs a 10-character Apple team ID";
     pkgs.stdenvNoCC.mkDerivation {
       pname = name;
       inherit (spec) version;
