@@ -27,9 +27,10 @@ if [ -z "$GENERATION" ]; then
   exit 0
 fi
 
-# Follows links only while they stay in the Nix store.
+# Where a link leads once it leaves the Nix store. Fails when it ends inside the
+# store, at a file of Home Manager's own.
 outside_store() {
-  target="$1"
+  target="$(readlink "$1")"
   while :; do
     case "$target" in
       /nix/store/*) target="$(readlink "$target")" || return 1 ;;
@@ -45,7 +46,7 @@ outside_store() {
     /nix/store/*-home-manager-files/"$name") ;;
     *) continue ;;
   esac
-  if source="$(outside_store "$link")" && [ "$source" != "$link" ]; then
+  if source="$(outside_store "$link")"; then
     echo "$name -> $source"
     [ "$DRY_RUN" -eq 1 ] || ln -sfn "$source" "$link"
   else
