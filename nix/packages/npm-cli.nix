@@ -53,7 +53,10 @@ stdenvNoCC.mkDerivation {
   pname = name;
   version = lock.packages."node_modules/${package}".version;
   dontUnpack = true;
-  nativeBuildInputs = [ makeWrapper ];
+  nativeBuildInputs = [
+    makeWrapper
+    nodejs'
+  ];
   installPhase = ''
     runHook preInstall
     mkdir -p $out/bin $out/lib

@@ -10,10 +10,8 @@ lib: {
       "claude-code"
       "discord"
       "ngrok"
-      "obsidian"
       "slack"
       "terraform"
       "vscode"
-      "zoom"
     ];
 }

@@ -58,6 +58,12 @@ let
     openclaw = {
       package = "openclaw";
       bins = [ "openclaw" ];
+      # Its postinstall prunes files inside this folder and removes the marker
+      # that otherwise makes every start try to finish the installation.
+      postInstall = ''
+        node "$packageRoot/scripts/postinstall-bundled-plugins.mjs"
+        [ ! -e "$packageRoot/.openclaw-lifecycle-pending" ]
+      '';
     };
     opencli = {
       package = "@jackwener/opencli";

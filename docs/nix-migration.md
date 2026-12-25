@@ -47,14 +47,14 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする | `just nix-switch` |
 | 1つ前に戻す | `just nix-rollback` |
 
-codex、wrangler、vercel、openclaw、claudeは`nix/packages`にあり、nixpkgsの更新を待たずに上げられます。npmのツールは`package-lock.json`のハッシュで取得し、インストールスクリプトは実行しません。Claude Codeは自動更新が止まるので、更新は`just nix-bump claude-code`で行います。
+codex、wrangler、vercel、openclaw、claudeは`nix/packages`にあり、nixpkgsの更新を待たずに上げられます。npmのツールは`package-lock.json`のハッシュで取得し、インストールスクリプトは実行しません。例外は`openclaw`で、自分のフォルダを片付けるだけのスクリプトを1つ、名前を挙げて実行します。Claude Codeは自動更新が止まるので、更新は`just nix-bump claude-code`で行います。
 
 `npm install -g`はNix storeに書き込めないため失敗します。ツールは`nix/tools.nix`か`nix/packages`に足してください。
 
 ### 入手元の選び方
 
 1. nixpkgs。公式のバイナリキャッシュ`cache.nixos.org`が使えます。
-2. Macアプリでnixpkgsに無いもの、nixpkgs版だと許可やデータで困るものは、[brew-nix](https://github.com/BatteredBunny/brew-nix)。Homebrewのcaskの一覧をNixのパッケージに変えるもので、開発元が配るファイルをそのまま使います。
+2. Macアプリでnixpkgsに無いもの、nixpkgs版では開発元の署名が残らないもの、古くてデータで困るものは、[brew-nix](https://github.com/BatteredBunny/brew-nix)。Homebrewのcaskの一覧をNixのパッケージに変えるもので、開発元が配るファイルをそのまま使います。
 3. ツールで更新が遅いもの、無いものは`nix/packages`。
 4. 残りはHomebrew。
 
@@ -205,7 +205,7 @@ done
 5. ホームの`.tool-versions`にある`dojo`と`scarb`を使っているか。nixpkgsに無く、今もmiseから動きます。
 6. nixpkgsで版が下がるもの: `mysql-client`、`cfn-lint`、`supabase`、`aws`、`watchexec`、`cloud-sql-proxy`、`shellcheck`、`mcfly`、`cmark-gfm`、Node(1つ前のパッチ)。困るものは`nix/packages`に移します。
 7. 標準のPythonを3.15から3.14に下げてよいか。gsutilが3.15に対応していないためで、`python3.15`も入ります。
-8. `brew-nix`と`brew-api`を入力に加えてよいか。どちらも個人が管理するリポジトリで、`brew-api`がアプリの取得先とハッシュを決めます。今回使う11個は、2026-12-25に公式のcask一覧と一致することを確認しました。避けるなら、11個を`Brewfile`に戻します。
+8. `brew-nix`と`brew-api`を入力に加えてよいか。どちらも個人が管理するリポジトリで、`brew-api`がアプリの取得先とハッシュを決めます。今回使う14個は、2026-12-25に公式のcask一覧と一致することを確認しました。避けるなら、14個を`Brewfile`に戻します。
 9. 自動更新しなくなるアプリ(Slack、Discord、Zoom、VS Codeなど)を、`just nix-update`でまとめて上げる運用でよいか。
 10. `lm-studio`は入っていなかったので宣言から外しました。`arc`はHomebrewの記録だけ残り、アプリ本体がありません。使わないなら`Brewfile`から外します。
 
@@ -217,8 +217,8 @@ done
 
 | 入手元 | CLIツールとフォント | Macアプリ |
 |---|---|---|
-| nixpkgs | 113 | 9 |
-| brew-nix | 0 | 11 |
+| nixpkgs | 113 | 6 |
+| brew-nix | 0 | 14 |
 | `nix/packages` | 26 | 0 |
 | llm-agents.nix | 0 | 0 |
 | Homebrew | 2(`tailscale`、`android-commandlinetools`) | 23 |
@@ -234,12 +234,9 @@ done
 | `appcleaner` | 3.7.0 | nixpkgs | `appcleaner` | 3.7 | - |
 | `beekeeper-studio` | 6.1.6 | nixpkgs | `beekeeper-studio` | 6.3.5 | - |
 | `discord` | 0.0.427 | nixpkgs | `discord` | 0.0.426 | - |
-| `drawio` | 32.8.0 | nixpkgs | `drawio` | 32.6.10 | - |
 | `ghostty` | 1.4.0 | nixpkgs | `ghostty-bin` | 1.4.0 | - |
-| `obsidian` | 1.14.5 | nixpkgs | `obsidian` | 1.15.1 | - |
 | `slack` | 4.53.304 | nixpkgs | `slack` | 4.53.292 | - |
 | `visual-studio-code` | 1.143.1 | nixpkgs | `vscode` | 1.150.0 | - |
-| `zoom` | 7.2.5 (90525) | nixpkgs | `zoom-us` | 7.2.5.90525 | - |
 | `android-platform-tools` | 37.0.1 | nixpkgs | `android-tools` | 37.0.1 | - |
 | `antigravity-cli` | 1.4.8 | nixpkgs | `antigravity-cli` | 1.5.29 | - |
 | `ngrok` | 3.39.13 | nixpkgs | `ngrok` | 3.39.13 | - |
@@ -250,13 +247,16 @@ done
 | `audacity` | 4.0.1 | brew-nix | `audacity` | 4.0.2 | nixpkgs版は開発元の署名がなく、更新のたびにマイクの許可が要る |
 | `blender` | 5.2.3 | brew-nix | `blender` | 5.3.1 | nixpkgs版は公式キャッシュになく、ビルドに数時間かかる |
 | `comfy` | 1.1.8 | brew-nix | `comfy` | 1.4.0 | nixpkgsに無い |
+| `drawio` | 32.8.0 | brew-nix | `drawio` | 33.0.9 | nixpkgs版は作り直したもので、今より古い |
 | `figma` | 126.13.7 | brew-nix | `figma` | 126.13.7 | nixpkgsに無い |
 | `loom` | 0.382.0 | brew-nix | `loom` | 2.0.88 | nixpkgsに無い |
 | `monitorcontrol` | 4.4.0 | brew-nix | `monitorcontrol` | 4.4.0 | nixpkgs版は古く、開発元の署名がないのでアクセシビリティの許可が外れる |
 | `notion` | 7.48.0 | brew-nix | `notion` | 7.48.0 | nixpkgs版は、今のMacにあるローカルデータより古い |
+| `obsidian` | 1.14.5 | brew-nix | `obsidian` | 1.16.2 | nixpkgs版は包み直しで開発元の署名が壊れる |
 | `raspberry-pi-imager` | v2.0.12 | brew-nix | `raspberry-pi-imager` | 2.1.0 | nixpkgsはLinux用だけ |
 | `superwhisper` | 3.4.0 | brew-nix | `superwhisper` | 3.9.1 | nixpkgsに無い |
 | `telegram` | 13.5.0 | brew-nix | `telegram` | 13.5.0 | nixpkgsにあるのは別アプリのTelegram Desktop |
+| `zoom` | 7.2.5 (90525) | brew-nix | `zoom` | 7.3.0.93366 | nixpkgs版は包み直しで開発元の署名が壊れ、カメラやマイクの許可が残らない |
 | `1password` | 8.12.50 | Homebrew | - | 8.12.50 | パスワード管理。自動更新を止めない。ブラウザ連携が`/Applications`を前提にする |
 | `arc` | - | Homebrew | - | 1.178.2 | ブラウザ。セキュリティ修正の自動更新を止めない |
 | `aside` | 1.0.1022.1 | Homebrew | - | 2.0.2651.161 | ブラウザ。セキュリティ修正の自動更新を止めない |
