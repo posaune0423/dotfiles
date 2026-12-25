@@ -10,18 +10,17 @@
 # --------------------------
 export HOMEBREW_CASK_OPTS="${HOMEBREW_CASK_OPTS:---appdir=/Applications}"
 #
-# NOTE: mise shims and shared PATH are built in ~/.zshenv via path-exports.zsh.
+# NOTE: the shared PATH is built in ~/.zshenv via path-exports.zsh.
 
 # --------------------------
 # User-provided env scripts (may mutate PATH)
 # --------------------------
 [[ -f "$HOME/.cargo/env" ]] && source "$HOME/.cargo/env"
 [[ -f "$HOME/.starkli/env" ]] && source "$HOME/.starkli/env"
-# Deno is now managed by mise, so .deno/env is not needed
 [[ -f "$HOME/.local/bin/env" ]] && source "$HOME/.local/bin/env"
 
 # macOS /etc/zprofile may reorder PATH after .zshenv. Reapply the shared order
-# so mise-managed tools win over system and Homebrew copies in login shells.
+# so Nix tools win over system and Homebrew copies in login shells.
 [[ -r "$HOME/.config/zsh/path-exports.zsh" ]] && source "$HOME/.config/zsh/path-exports.zsh"
 
 # Starknet default RPC (optional)
@@ -37,8 +36,9 @@ if [[ "$OSTYPE" == darwin* ]]; then
   launchctl setenv LC_ALL "$LC_ALL" 2> /dev/null
   launchctl setenv EDITOR "$EDITOR" 2> /dev/null
   launchctl setenv VISUAL "$VISUAL" 2> /dev/null
-  launchctl setenv CLOUDSDK_PYTHON "$CLOUDSDK_PYTHON" 2> /dev/null
-  launchctl setenv CLOUDSDK_GSUTIL_PYTHON "$CLOUDSDK_GSUTIL_PYTHON" 2> /dev/null
+  # Earlier versions of this file published mise Python paths here.
+  launchctl unsetenv CLOUDSDK_PYTHON 2> /dev/null
+  launchctl unsetenv CLOUDSDK_GSUTIL_PYTHON 2> /dev/null
 
   [[ -n "$GOPATH" ]] && launchctl setenv GOPATH "$GOPATH" 2> /dev/null
 fi

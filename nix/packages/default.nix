@@ -1,0 +1,179 @@
+# Tools nixpkgs does not carry, carries only in an older major version, or
+# ships too late for a same-day security fix. scripts/nix-bump.ts moves them.
+pkgs:
+let
+  inherit (pkgs) lib;
+
+  npmCli = pkgs.callPackage ./npm-cli.nix { nodejs = pkgs.nodejs_26; };
+
+  npmClis = lib.mapAttrs (name: spec: npmCli ({ inherit name; } // spec)) {
+    aiand-cli = {
+      package = "@aiand/cli";
+      bins = [ "aiand" ];
+    };
+    # HashiCorp archived cdktf; nixpkgs only has the cdktn fork.
+    cdktf-cli = {
+      package = "cdktf-cli";
+      bins = [ "cdktf" ];
+    };
+    cf = {
+      package = "cf";
+      bins = [
+        "cf"
+        "cloudflare"
+      ];
+    };
+    codex = {
+      package = "@openai/codex";
+      bins = [ "codex" ];
+    };
+    dbml-renderer = {
+      package = "@softwaretechnik/dbml-renderer";
+      bins = [ "dbml-renderer" ];
+    };
+    dev3000 = {
+      package = "dev3000";
+      bins = [
+        "dev3000"
+        "d3k"
+      ];
+    };
+    # nixpkgs' graph-cli is an unrelated CSV plotting tool.
+    graph-cli = {
+      package = "@graphprotocol/graph-cli";
+      bins = [ "graph" ];
+    };
+    metaplex-cli = {
+      package = "@metaplex-foundation/cli";
+      bins = [ "mplx" ];
+    };
+    ntn = {
+      package = "ntn";
+      bins = [ "ntn" ];
+      # What `install.cjs install` does: put this platform's binary in bin/.
+      postInstall = ''
+        install -m755 "$packageRoot/dist/ntn-darwin-arm64/ntn" "$packageRoot/bin/ntn"
+      '';
+    };
+    openclaw = {
+      package = "openclaw";
+      bins = [ "openclaw" ];
+    };
+    opencli = {
+      package = "@jackwener/opencli";
+      bins = [ "opencli" ];
+    };
+    playwright-cli = {
+      package = "@playwright/cli";
+      bins = [ "playwright-cli" ];
+    };
+    portless = {
+      package = "portless";
+      bins = [ "portless" ];
+    };
+    # nixpkgs dropped serverless: v3 is unmaintained and v4 has no usable source.
+    serverless = {
+      package = "serverless";
+      bins = [
+        "serverless"
+        "sls"
+      ];
+    };
+    vercel = {
+      package = "vercel";
+      bins = [
+        "vercel"
+        "vc"
+      ];
+    };
+    wrangler = {
+      package = "wrangler";
+      bins = [
+        "wrangler"
+        "wrangler2"
+      ];
+    };
+  };
+
+  releaseBinary =
+    name: spec:
+    let
+      version = lib.removePrefix "v" spec.tag;
+      asset = lib.replaceStrings [ "{version}" ] [ version ] spec.asset;
+    in
+    pkgs.stdenvNoCC.mkDerivation {
+      pname = name;
+      inherit version;
+      src = pkgs.fetchurl {
+        url = "https://github.com/${spec.repo}/releases/download/${spec.tag}/${asset}";
+        inherit (spec) sha256;
+      };
+      nativeBuildInputs = [
+        pkgs.unzip
+        pkgs.makeWrapper
+      ];
+      sourceRoot = ".";
+      # The binaries carry the vendor's code signature; stripping breaks it.
+      dontStrip = true;
+      dontFixup = true;
+      installPhase = ''
+        mkdir -p $out/bin $out/libexec
+        cp -R . $out/libexec/${name}
+        ${lib.concatStrings (
+          lib.mapAttrsToList (bin: path: ''
+            chmod +x "$out/libexec/${name}/${path}"
+            makeWrapper "$out/libexec/${name}/${path}" "$out/bin/${bin}"
+          '') spec.bins
+        )}
+      '';
+      meta.mainProgram = lib.head (lib.attrNames spec.bins);
+    };
+in
+npmClis
+// lib.mapAttrs releaseBinary (lib.importJSON ./releases.json)
+// {
+  claude-code = pkgs.claude-code.override { manifest = lib.importJSON ./claude-code.json; };
+
+  # Apple Notes CLI from the antoniorodr/memo tap.
+  memo = pkgs.python3Packages.buildPythonApplication rec {
+    pname = "memo";
+    version = "0.7.0";
+    pyproject = true;
+    src = pkgs.fetchFromGitHub {
+      owner = "antoniorodr";
+      repo = "memo";
+      tag = "v${version}";
+      hash = "sha256-uhVNf+d6aAwE8zYQbJWAmbnxQS84OD4lCNK3VEPz2gg=";
+    };
+    build-system = [ pkgs.python3Packages.hatchling ];
+    dependencies = with pkgs.python3Packages; [
+      chardet
+      click
+      html2text
+      mistune
+      urllib3
+    ];
+    makeWrapperArgs = [ "--prefix PATH : ${lib.makeBinPath [ pkgs.fzf ]}" ];
+    meta.mainProgram = "memo";
+  };
+
+  screenresolution = pkgs.stdenv.mkDerivation rec {
+    pname = "screenresolution";
+    version = "1.6";
+    src = pkgs.fetchFromGitHub {
+      owner = "jhford";
+      repo = "screenresolution";
+      tag = "v${version}";
+      hash = "sha256-+itYnTEu15LDLUZMOUSIDdf77Pj+k7+UoKIwHb8Rc2g=";
+    };
+    makeFlags = [
+      "CC=cc"
+      "PREFIX=/"
+      "DESTDIR=$(out)"
+    ];
+    installPhase = ''
+      install -Dm755 screenresolution $out/bin/screenresolution
+    '';
+    meta.mainProgram = "screenresolution";
+  };
+}

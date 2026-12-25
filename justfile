@@ -11,9 +11,39 @@ default:
 install:
     ./install.sh
 
-# Update Homebrew (formulae + casks), Mac App Store apps, and mise tools
+# Update Homebrew (formulae + casks) and Mac App Store apps
 update:
     ./scripts/update.sh
+
+# Build this Mac's configuration without activating it, then list what changes
+nix-build:
+    nix build --impure --max-jobs 2 --cores 2 --out-link result '.#darwinConfigurations.default.system'
+    @if [ -e /run/current-system ]; then nix store diff-closures /run/current-system ./result; fi
+
+# Activate the last `just nix-build` result (asks for the sudo password)
+nix-switch:
+    @test -x ./result/activate || { echo "run just nix-build first" >&2; exit 1; }
+    sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f ./result)"
+    sudo ./result/activate
+
+# Return to the previous generation (asks for the sudo password)
+nix-rollback:
+    sudo nix-env -p /nix/var/nix/profiles/system --rollback
+    sudo /nix/var/nix/profiles/system/activate
+
+# Move nixpkgs, nix-darwin, and home-manager to their newest revisions
+nix-update:
+    nix flake update
+
+# Move one tool from nix/packages (list | <tool> [--now] [--version <version>])
+[positional-arguments]
+nix-bump *args="list":
+    @bun --no-env-file --no-install scripts/nix-bump.ts "$@"
+
+# List files outside this repository that still name a mise path
+[positional-arguments]
+mise-paths *args:
+    @sh scripts/find-mise-paths.sh "$@"
 
 # Check, pin, or bump Homebrew formulae held by Brewfile.lock (check | pin | bump <formula>)
 brew-lock *args="check":

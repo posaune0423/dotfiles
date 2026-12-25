@@ -1,0 +1,8 @@
+{
+  "name": "dotfiles-metaplex-cli",
+  "version": "0.0.13",
+  "private": true,
+  "dependencies": {
+    "@metaplex-foundation/cli": "0.0.13"
+  }
+}

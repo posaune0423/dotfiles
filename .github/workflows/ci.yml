@@ -74,8 +74,8 @@ jobs:
       - name: Verify Fish tool routing
         run: fish scripts/verify_fish_tool_routing.fish
 
-      - name: Verify Zsh mise routing
-        run: sh scripts/verify_zsh_mise_path.sh
+      - name: Verify Zsh tool routing
+        run: sh scripts/verify_zsh_tool_routing.sh
 
       - name: Verify Zsh Google Cloud CLI Python
         run: sh scripts/verify_zsh_cloudsdk_python.sh
@@ -91,6 +91,48 @@ jobs:
 
       - name: Verify Homebrew version lock
         run: sh scripts/verify_brew_lock.sh
+
+  nix:
+    name: Nix configuration
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Verify version selection
+        run: bun test scripts/nix-bump.test.ts
+
+      - name: Verify links match the installer
+        run: sh scripts/verify_nix_links.sh
+
+      # The official installer, pinned to one release by hash.
+      - name: Install Nix
+        env:
+          NIX_VERSION: 2.34.6
+          INSTALLER_SHA256: bf6d12da4aeaae38ab509dc736df648597bcdee051046ea76d3d53d5b18fa54a
+        run: |
+          curl -fsSL "https://releases.nixos.org/nix/nix-$NIX_VERSION/install" -o install-nix
+          echo "$INSTALLER_SHA256  install-nix" | shasum -a 256 -c -
+          sh install-nix --daemon --yes
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+
+      # Building the full system downloads over 10 GB, so CI evaluates both
+      # systems and builds the packages this repository maintains.
+      - name: Evaluate the configurations
+        run: |
+          export NIX_CONFIG="experimental-features = nix-command flakes"
+          nix eval --raw '.#darwinConfigurations.ci.system.drvPath'
+          nix eval --raw '.#darwinConfigurations.ci-all-stages.system.drvPath'
+
+      - name: Build same-day packages
+        run: |
+          export NIX_CONFIG="experimental-features = nix-command flakes"
+          nix build --no-link --print-build-logs '.#codex' '.#claude-code' '.#wrangler' '.#vercel' '.#openclaw'
 
   macos-app-shortcuts:
     name: macOS app shortcuts

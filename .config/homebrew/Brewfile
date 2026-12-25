@@ -1,55 +1,19 @@
-# Homebrew / Mac App Store inventory. Linked to ~/.config/homebrew/Brewfile,
-# so `brew bundle --global` reads it from anywhere.
+# Homebrew / Mac App Store inventory. nix/darwin/homebrew.nix reads this file,
+# and it is linked to ~/.config/homebrew/Brewfile for `brew bundle --global`.
 #
 # Ownership:
 #   - GUI apps: `cask` here, or `mas` for Mac App Store apps.
-#   - CLI tools and language runtimes: mise (.config/mise/config.toml), not here.
-#     scripts/verify_brewfile.sh fails when a `brew` entry duplicates a mise tool.
-#   - `brew` formulae: only what mise cannot provide, or libraries that
-#     mise-installed binaries link against at runtime.
+#   - CLI tools and language runtimes: Nix (nix/tools.nix), not here.
+#     scripts/verify_brewfile.sh fails when a `brew` entry duplicates one.
+#   - `brew` formulae: only what has not moved to Nix yet.
 
 # [Taps]
-tap "antoniorodr/memo"
-tap "microsoft/apm"
 tap "stablyai/orca"
-tap "steipete/tap"
-tap "streamingfast/tap"
 
-# [Formulae - CLI not available through mise]
-brew "bash"
-brew "colima"
-brew "curl"
-brew "git"
-brew "imagemagick"
-brew "libpq"
-brew "mysql-client"
-brew "poppler"
-brew "postgresql@14"
-brew "postgresql@17"
-brew "protobuf"
-brew "pscale"
-brew "screenresolution"
-brew "tailscale" # open source tailscaled; version held by Brewfile.lock
-brew "tesseract"
-brew "tig"
-brew "tor"
-brew "tree"
-brew "ethereum"
-brew "antoniorodr/memo/memo"
-brew "microsoft/apm/apm", trusted: true
-brew "steipete/tap/remindctl"
-brew "streamingfast/tap/substreams"
-brew "streamingfast/tap/substreams-sink-sql"
-
-# [Formulae - runtime libraries for mise-installed binaries]
-# Removing these breaks the mise binaries that link to /opt/homebrew/opt/<lib>.
-brew "libx11"      # mise ffmpeg
-brew "libxcb"      # mise ffmpeg
-brew "sdl2-compat" # mise ffmpeg (ffplay)
-brew "openssl@3"   # mise sheldon, pipx snowflake-cli
-# Headers for native gem / npm module builds.
-brew "libyaml"
-brew "pkgconf"
+# [Formulae - not moved to Nix yet]
+# Runs as a root daemon and carries remote access, so it moves in its own step
+# (docs/nix-migration.md). Version held by Brewfile.lock.
+brew "tailscale"
 
 # [Casks - browsers]
 cask "arc"
