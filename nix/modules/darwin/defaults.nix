@@ -61,7 +61,14 @@ let
         "ja-JP"
       ];
       AppleLocale = "en_JP";
+      # What apps search with for "Search with ...".
+      NSPreferredWebServices.NSWebServicesProviderWebSearch = {
+        NSDefaultDisplayName = "Google";
+        NSProviderIdentifier = "com.google.www";
+      };
+      SLSMenuBarUseBlurredAppearance = true; # a background behind the menu bar
     };
+    "com.apple.finder".FXPreferredGroupBy = "Date Added";
     # Other apps cannot read what is typed into Terminal.
     "com.apple.Terminal".SecureKeyboardEntry = true;
   };
@@ -106,6 +113,7 @@ in
       # System Settings stops at 3.
       "com.apple.trackpad.scaling" = 8.5;
       AppleShowAllExtensions = true;
+      "com.apple.sound.beep.volume" = 0.8869205;
     };
     ".GlobalPreferences"."com.apple.mouse.scaling" = 1.5;
 

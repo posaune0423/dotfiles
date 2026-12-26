@@ -263,7 +263,8 @@ Notes:
 ### macOS システム設定（defaults）
 
 ダークモード、言語と地域、トラックパッド、マウス、Finder、Dock、ウィンドウ、スクリーンショット、
-Spotlight のショートカット、ターミナルの安全なキー入力は `nix/modules/darwin/defaults.nix` にあります。
+Spotlight のショートカット、Web 検索、警告音の音量、ターミナルの安全なキー入力は `nix/modules/darwin/defaults.nix`、
+ディスプレイとスクリーンセーバの時間は `idle.nix`、ファイアウォールは `system.nix` にあります。
 同じキーを 2 か所に書くとビルドが失敗します。プログラムから変えられない設定は
 [新しいMacのセットアップ](docs/new-mac.md#5-手で行うこと)にまとめてあります。Dock に並べるアプリは管理しません。
 Caps Lock → Control は `.config/karabiner/karabiner.json` です。キーリピートは次のファイルで管理し、
