@@ -262,8 +262,10 @@ Notes:
 
 ### macOS システム設定（defaults）
 
-ダークモード、トラックパッド、マウス、Finder、Dock、スクリーンショットは
-`nix/modules/darwin/defaults.nix` にあります。Dock に並べるアプリは管理しません。
+ダークモード、言語と地域、トラックパッド、マウス、Finder、Dock、ウィンドウ、スクリーンショット、
+Spotlight のショートカット、ターミナルの安全なキー入力は `nix/modules/darwin/defaults.nix` にあります。
+同じキーを 2 か所に書くとビルドが失敗します。プログラムから変えられない設定は
+[新しいMacのセットアップ](docs/new-mac.md#5-手で行うこと)にまとめてあります。Dock に並べるアプリは管理しません。
 Caps Lock → Control は `.config/karabiner/karabiner.json` です。キーリピートは次のファイルで管理し、
 flake も同じファイルを読みます。
 
