@@ -122,8 +122,8 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
-      - name: Verify version selection, npm downloads, and the result job
-        run: bun test scripts/nix-bump.test.ts scripts/npm-tarballs.test.ts scripts/ci-result.test.ts
+      - name: Verify version selection, npm downloads, the drift check, and the result job
+        run: bun test scripts/nix-bump.test.ts scripts/npm-tarballs.test.ts scripts/check-drift.test.ts scripts/ci-result.test.ts
 
       - name: Install Nix
         uses: ./.github/actions/install-nix

@@ -55,8 +55,9 @@ one="$(readlink -f "$TEST_ROOT/one")"
 [ "$(tail -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "the tested build was not activated"
 
 : > "$TEST_ROOT/sudo"
-if sh scripts/apply.sh --unknown > /dev/null 2>&1; then fail "an unknown option was ignored"; fi
-[ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran for an unknown option"
+if sh scripts/apply.sh false > /dev/null 2>&1; then fail "applied although the drift check said no"; fi
+[ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran although the drift check said no"
+sh scripts/apply.sh true > /dev/null || fail "refused although the drift check passed"
 
 for check in build shell_env links apps; do
   echo "$check" > "$TEST_ROOT/broken"

@@ -18,6 +18,12 @@ build:
 apply *args:
     nix run '.#apply' -- "$@"
 
+# Compare this Mac with the config: settings, tools, apps, and the clone (changes nothing)
+[group('daily')]
+[positional-arguments]
+check-drift *args:
+    nix run '.#check-drift' -- "$@"
+
 # Return to the environment before the last apply (asks for the sudo password)
 [group('daily')]
 rollback:

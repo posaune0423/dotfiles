@@ -50,6 +50,10 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   Read the account, home folder, machine name, and clone path from `nix/modules/host.nix`.
   The `shared-home` and `example-mac` checks fail on a hard-coded one.
 - Give a package in `nix/packages/` that runs on some systems only its `meta.platforms`.
+- `just check-drift` reads the real Mac, so keep it out of CI and out of `check`. Its tests use fake
+  command output. Fix a false alarm in `scripts/check-drift/`. List in `nix/unmanaged.toml` only what
+  is deliberately not managed, with a reason, and keep private or work-related names in
+  `~/.config/dotfiles-private/unmanaged.toml`. A value it cannot read is `not checked`, never no drift.
 - Keep a link target in both `nix/modules/home/` and `install.sh`. `nix flake check` compares them.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
@@ -100,6 +104,7 @@ Run the checks that cover the change.
 | Git hooks | `sh scripts/verify_git_hooks.sh` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
+| Drift check | `bun test scripts/check-drift.test.ts`, then `just check-drift` on the Mac |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
 | Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |
