@@ -78,6 +78,17 @@ jobs:
           sh scripts/verify_nix_apps.sh ./result
           sudo sh scripts/verify_nix_apps.sh ./result
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Build every app recipe and ask Gatekeeper
+        run: sh scripts/app-updates.sh build
+
+      - name: Install, update, and roll back an app in a throwaway HOME
+        run: |
+          bun test scripts/app-apply.test.ts
+          sh scripts/verify_app_apply.sh
+
       - name: Build the system with every stage on
         run: nix build --keep-going --max-jobs 3 --print-build-logs --out-link result-all '.#system-all-stages'
 
