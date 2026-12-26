@@ -123,6 +123,54 @@ jobs:
       - name: Run the flake's checks
         run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.links' '.#checks.aarch64-darwin.apps'
 
+  # Self-updating apps, which are outside every configuration's closure (docs/seed-apps.md).
+  # About 6 GB, so only when their recipes change. Start it by hand to look for dead links.
+  nix-seeds:
+    name: Nix app seeds
+    if: github.event_name != 'push'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # HEAD is the merge commit of the pull request and HEAD^1 its base.
+      - name: Look for changed seeds
+        id: seeds
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          changed=true
+          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- flake.lock scripts/seed-apps.sh scripts/verify_seed_apps.sh \
+            nix/packages/seeds.json nix/packages/seeds.nix nix/packages/seed.nix nix/packages/dotfiles-seed.nix nix/packages/apps.nix nix/packages/signed-by.nix; then
+            changed=false
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+
+      - name: Install Nix
+        if: steps.seeds.outputs.changed == 'true'
+        uses: ./.github/actions/install-nix
+
+      - name: Place apps in a throwaway folder
+        if: steps.seeds.outputs.changed == 'true'
+        run: |
+          nix build --out-link seed '.#dotfiles-seed'
+          sh scripts/verify_seed_apps.sh ./seed/bin/dotfiles-seed
+
+      - name: Build every seed and check its signature
+        if: steps.seeds.outputs.changed == 'true'
+        run: |
+          failed=""
+          for name in $(jq -r 'keys[]' nix/packages/seeds.json); do
+            ./seed/bin/dotfiles-seed check "$name" || failed="$failed $name"
+            # This runner is thrown away; its disk does not hold all apps at once.
+            [ "$(df -g /nix | awk 'NR == 2 { print $4 }')" -gt 20 ] || nix store gc > /dev/null 2>&1
+          done
+          [ -z "$failed" ] || { echo "failed:$failed" >&2; exit 1; }
+
   # The whole system with a placeholder account. Nothing is activated.
   nix-build:
     name: Nix system build

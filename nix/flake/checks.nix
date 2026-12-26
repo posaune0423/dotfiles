@@ -34,8 +34,15 @@
               in
               if name == null then [ ] else name
             ) (lib.splitString "\n" (builtins.readFile ../../.config/homebrew/Brewfile));
+            seedCasks = lib.mapAttrsToList (name: seed: seed.cask or name) (
+              lib.importJSON ../packages/seeds.json
+            );
             twice = lib.intersectLists casks (import ../apps.nix pkgs).casks;
           in
+          # A seed whose line is not in the Brewfile would not be taken out of it.
+          assert lib.assertMsg (
+            lib.subtractLists casks seedCasks == [ ]
+          ) "in seeds.json but not in the Brewfile: ${toString (lib.subtractLists casks seedCasks)}";
           assert lib.assertMsg (twice == [ ]) "in both Brewfile and nix/apps.nix: ${toString twice}";
           pkgs.emptyFile;
       };

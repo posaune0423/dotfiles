@@ -51,6 +51,7 @@ in
       username = "runner";
       stages = {
         openclaw = true;
+        seedApps = true;
         tailscaled = true;
         networkProfile = true;
       };

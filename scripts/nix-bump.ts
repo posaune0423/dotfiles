@@ -4,6 +4,7 @@
 //   bun scripts/nix-bump.ts outdated
 //   bun scripts/nix-bump.ts <name> [--now | --version <version>]
 //   bun scripts/nix-bump.ts <Homebrew cask> --team <Apple team ID>   (add an app)
+//   bun scripts/nix-bump.ts seeds                                     (every seed/<name>)
 //
 // By default only versions published at least MIN_AGE_DAYS ago are taken, so a
 // hijacked release has time to be noticed and pulled. `--now` takes the newest
@@ -14,6 +15,13 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const MIN_AGE_DAYS = 3;
+/**
+ * Six hours for seeds.json. The build refuses an app without the vendor's own
+ * signature, and once placed the app updates itself without any delay. Several
+ * of them publish every day, so nothing would ever be three days old: the cask
+ * API offers only the newest version.
+ */
+export const SEED_MIN_AGE_DAYS = 0.25;
 const DAY = 86_400_000;
 const CLAUDE_URL = "https://downloads.claude.ai/claude-code-releases";
 const BREW_API = "https://formulae.brew.sh/api";
@@ -30,6 +38,7 @@ export type Deps = {
   now: Date;
 };
 type Source = {
+  minAgeDays?: number;
   current: () => Record<string, string>;
   published: (name: string, choice: Choice) => Promise<Published[]>;
   lock: (name: string, target: Published, choice: Choice) => Promise<void>;
@@ -37,6 +46,13 @@ type Source = {
 type Release = { repo: string; tag: string; asset: string; sha256: string; bins: Record<string, string> };
 type GitSource = { repo: string; tag: string; hash: string };
 type App = { version: string; url: string; sha256: string; team: string; app: string; bins?: Record<string, string> };
+/** `cask` is the Brewfile's name for it, where that differs. */
+type Seed = App & {
+  ids: string[];
+  formerly?: string[];
+  cask?: string;
+  from?: "nixpkgs" | { repo: string; asset: string };
+};
 type GithubRelease = {
   tag_name: string;
   published_at: string;
@@ -64,13 +80,13 @@ export function compareVersions(a: string, b: string): number {
  * this is the highest version above the current one that is old enough. The
  * highest and not the latest by date: projects also publish fixes for old series.
  */
-export function pick(published: Published[], current: string | undefined, choice: Choice, now: Date): Published | undefined {
+export function pick(published: Published[], current: string | undefined, choice: Choice, now: Date, minAgeDays = MIN_AGE_DAYS): Published | undefined {
   if (choice.version) {
     const exact = published.find((entry) => entry.version === choice.version);
     if (!exact) throw new Error(`version ${choice.version} was not published, or its source only offers the newest one`);
     return exact;
   }
-  const newestAllowed = now.getTime() - (choice.now ? 0 : MIN_AGE_DAYS * DAY);
+  const newestAllowed = now.getTime() - (choice.now ? 0 : minAgeDays * DAY);
   return published
     .filter((entry) => Date.parse(entry.publishedAt) <= newestAllowed)
     .filter((entry) => current === undefined || compareVersions(entry.version, current) > 0)
@@ -251,7 +267,45 @@ function createSources(deps: Deps): Source[] {
     },
   };
 
-  return [npm, releases, git, claude, mysql, apps];
+  // The names start with `seed/`, because an app can be in apps.json as well.
+  const seedsFile = file("seeds.json");
+  const seedName = (name: string) => name.slice("seed/".length);
+  const seeds: Source = {
+    minAgeDays: SEED_MIN_AGE_DAYS,
+    current: () =>
+      Object.fromEntries(
+        Object.entries(read<Record<string, Seed>>(seedsFile))
+          // Those move with `just nix-update`.
+          .filter(([, { from }]) => from !== "nixpkgs")
+          .map(([name, { version }]) => [`seed/${name}`, version]),
+      ),
+    published(name) {
+      const { from } = read<Record<string, Seed>>(seedsFile)[seedName(name)]!;
+      return typeof from === "object" ? releaseVersions(from.repo) : apps.published(seedName(name), { now: false });
+    },
+    async lock(prefixed, { version }) {
+      const name = seedName(prefixed);
+      const all = read<Record<string, Seed>>(seedsFile);
+      const before = all[name]!;
+      const { from } = before;
+      if (typeof from === "object") {
+        const release = await releaseOf(from.repo, version);
+        const digest = release.assets.find((asset) => asset.name === from.asset)?.digest;
+        if (!digest?.startsWith("sha256:")) throw new Error(`${from.repo} ${release.tag_name} has no SHA-256 for ${from.asset}`);
+        const url = `https://github.com/${from.repo}/releases/download/${release.tag_name}/${from.asset}`;
+        write(seedsFile, { ...all, [name]: { ...before, version, url, sha256: digest.slice("sha256:".length) } });
+        return;
+      }
+      const found = await cask(name);
+      if (found.version !== version) throw new Error(`${name} changed to ${found.version} while it was read; run this again`);
+      const next = lockCask(name, found);
+      // Another app name can mean another app: a person has to look, and add the old name to `formerly`.
+      if (next.app !== before.app) throw new Error(`${name} now installs ${next.app}, not ${before.app}`);
+      write(seedsFile, { ...all, [name]: { ...before, ...next } });
+    },
+  };
+
+  return [npm, releases, git, claude, mysql, apps, seeds];
 }
 
 /** What apps.nix needs from a cask, or an error when Nix cannot pin it. */
@@ -273,6 +327,8 @@ export function lockCask(
       if (!Array.isArray(artifact.binary)) return [];
       const [path, options] = artifact.binary as [unknown, { target?: string }?];
       if (typeof path !== "string" || !path.startsWith(inApp)) return [];
+      // Docker Desktop makes its links in /usr/local/bin itself.
+      if (options?.target?.startsWith("/")) return [];
       const bin = options?.target ?? path.split("/").at(-1)!;
       if (!/^[\w.-]+$/.test(bin) || !/^[\w ./+-]+$/.test(path.slice(inApp.length))) {
         throw new Error(`${name} has an unexpected command: ${bin.slice(0, 40)}`);
@@ -303,7 +359,7 @@ export function createBumper(deps: Deps) {
       const source = sources.find((entry) => name in entry.current());
       if (!source) throw new Error(`${name} is not pinned in nix/packages; nixpkgs tools move with \`just nix-update\``);
       const before = source.current()[name]!;
-      const target = pick(await source.published(name, choice), before, choice, deps.now);
+      const target = pick(await source.published(name, choice), before, choice, deps.now, source.minAgeDays);
       if (!target) return before;
       await source.lock(name, target, choice);
       return target.version;
@@ -328,7 +384,7 @@ export function createBumper(deps: Deps) {
             return {
               name,
               current: version,
-              ready: pick(published, version, { now: false }, deps.now)?.version,
+              ready: pick(published, version, { now: false }, deps.now, source.minAgeDays)?.version,
               newest: pick(published, version, { now: true }, deps.now)?.version,
             };
           } catch (error) {
@@ -344,7 +400,9 @@ export function createBumper(deps: Deps) {
 const realDeps = (): Deps => ({
   packages: join(import.meta.dir, "..", "nix", "packages"),
   async fetchText(url) {
-    const response = await fetch(url);
+    // CI runners share an address, and GitHub allows it few requests without a token.
+    const token = url.startsWith("https://api.github.com/") ? process.env.GITHUB_TOKEN : undefined;
+    const response = await fetch(url, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     return response.text();
   },
@@ -363,12 +421,24 @@ async function main(args: string[]) {
     for (const [tool, version] of Object.entries(bumper.current()).sort()) console.log(`${tool} ${version}`);
     return;
   }
+  if (name === "seeds") {
+    for (const [seed, before] of Object.entries(bumper.current()).filter(([entry]) => entry.startsWith("seed/"))) {
+      try {
+        const after = await bumper.bump(seed, { now: false });
+        console.log(before === after ? `${seed} stays at ${before}` : `${seed} ${before} -> ${after}`);
+      } catch (error) {
+        console.error(`[fail] ${seed}: ${error instanceof Error ? error.message : String(error)}`);
+        process.exitCode = 1;
+      }
+    }
+    return;
+  }
   if (name === "outdated") {
     const entries = await bumper.outdated();
     for (const { name: tool, current, ready, newest, error } of entries) {
       if (error) console.error(`[fail] ${tool}: ${error}`);
       else if (ready) console.log(`${tool} ${current} -> ${ready}${newest === ready ? "" : ` (--now: ${newest})`}`);
-      else console.log(`${tool} ${current} (${newest} is under ${MIN_AGE_DAYS} days old; --now takes it)`);
+      else console.log(`${tool} ${current} (${newest} was published too recently; --now takes it)`);
     }
     if (entries.length === 0) console.log("everything in nix/packages is at its newest version");
     if (entries.some((entry) => entry.error)) process.exitCode = 1;

@@ -3,9 +3,17 @@
 { config, lib, ... }:
 let
   brewfile = builtins.readFile ../../../.config/homebrew/Brewfile;
-  # Once tailscaled runs from Nix, Homebrew must not install a second one.
-  withoutTailscale = lib.concatStringsSep "\n" (
-    lib.filter (line: !lib.hasPrefix ''brew "tailscale"'' line) (lib.splitString "\n" brewfile)
+  inherit (config.dotfiles) stages;
+  # What Nix installs instead once a stage is on. Homebrew must not install a second one.
+  seeds = lib.importJSON ../../packages/seeds.json;
+  replaced =
+    lib.optional stages.tailscaled ''brew "tailscale"''
+    ++ lib.optionals stages.seedApps (
+      [ ''tap "stablyai/orca"'' ]
+      ++ lib.mapAttrsToList (name: seed: ''cask "${seed.cask or name}"'') seeds
+    );
+  remaining = lib.filter (line: !lib.any (entry: lib.hasPrefix entry line) replaced) (
+    lib.splitString "\n" brewfile
   );
 in
 {
@@ -19,6 +27,6 @@ in
       upgrade = false;
       cleanup = "none";
     };
-    extraConfig = if config.dotfiles.stages.tailscaled then withoutTailscale else brewfile;
+    extraConfig = lib.concatStringsSep "\n" remaining;
   };
 }
