@@ -62,11 +62,11 @@ verify() {
 build() {
   local name="$1" app="$2" team="$3" ids="$4" out id
   # The recipe checks signature, team, and version (nix/packages/apps.nix).
-  out="$(nix --extra-experimental-features nix-command build --max-jobs 1 --cores 2 --no-link --print-out-paths \
-    --file "$SEED_RECIPE" --argstr nixpkgs "$SEED_NIXPKGS" --argstr name "$name" 2> "$WORK_DIR/build")" || {
+  if ! out="$(nix --extra-experimental-features nix-command build --max-jobs 1 --cores 2 --no-link --print-out-paths \
+    --file "$SEED_RECIPE" --argstr nixpkgs "$SEED_NIXPKGS" --argstr name "$name" 2> "$WORK_DIR/build")"; then
     grep -E 'error|HTTP|curl:|hash mismatch|not version' "$WORK_DIR/build" | head -n 5 >&2
     return 1
-  }
+  fi
   id="$(bundle_id "$out/Applications/$app")"
   case ",$ids," in
     *",$id,"*) ;;
