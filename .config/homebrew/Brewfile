@@ -47,7 +47,6 @@ cask "stablyai/orca/orca", trusted: true
 cask "azookey"
 cask "blackhole-2ch"  # virtual audio driver for routing app audio
 cask "docker-desktop"
-cask "google-japanese-ime"
 cask "karabiner-elements"
 cask "logi-options+"
 

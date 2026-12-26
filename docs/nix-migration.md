@@ -84,6 +84,9 @@ Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作り�
 
 ### 1. 有効にする(PATHはまだmiseのまま)
 
+> [!NOTE]
+> このMacでは2026-12-27に完了しました。`just nix-switch`はエラーなく終わっています。次は手順2です。今後、設定を変えたときは`just nix-build && just nix-switch`だけを実行します。`sudo mv`をもう一度実行すると、元のファイルの控えが上書きされます。
+
 Macの画面の前にあるターミナルで、botやほかのNixビルドが動いていないときに行います。sudoのパスワードとアプリ管理の許可が要り、nix-daemonの入れ替えとDockの再起動が起きるためです。SSHやエージェントからは実行しないでください。
 
 ```sh
@@ -96,6 +99,7 @@ just nix-switch
 ```
 
 - 2つのファイルはこのMacで変更されていて、nix-darwinが中身を知りません。退避しないと、有効化は`/etc`とリンクに触らずに止まります(システムのプロファイルだけは新しい構成を指します)。中身(fishとsudoのTouch ID)は新しい設定に引き継いであります。
+- `just nix-switch`が途中で止まってやり直すときに、`sudo mv`が`No such file or directory`で失敗したら、ファイルはもう退避してあります。`just nix-switch`だけを実行します。
 - このブランチのworktreeで実行します。リンクはこれまでと同じcloneを指します。
 - 新しく開いたzsh、bash、fishは、受け継いだPATH、`rm`の保護、`EDITOR`をそのまま使います。`just nix-verify`が、有効化せずに前後を比べます。
 - リンクは1つずつ置き換えるので、無くなる時間はありません。`install.sh`のリンク以外のものがあれば、リンクは1つも変えずに止まります。このときほかの部分(`/etc`、nix-daemon、システム設定、Homebrew、アプリ)は適用済みです。表示されたファイルを直して、`just nix-switch`をもう一度実行します。
@@ -286,7 +290,7 @@ done
 | nixpkgs | 113 | 3 |
 | `nix/packages` | 27 | 8 |
 | llm-agents.nix | 0 | 0 |
-| Homebrew | 2(`tailscale`、`android-commandlinetools`) | 31 |
+| Homebrew | 2(`tailscale`、`android-commandlinetools`) | 30 |
 | App Store | 0 | 10 |
 | mise | 0 | 0 |
 
@@ -334,7 +338,6 @@ done
 | `grok-build-app` | 3.36.4 | Homebrew | - | 3.36.4 | 同上。中身はCursor。cask名が`cursor`から変わった。nixpkgs版は今より古い |
 | `stablyai/orca/orca` | 1.4.322 | Homebrew | - | - | 同上。開発元のtapだけで配布 |
 | `azookey` | 0.1.4 | Homebrew | - | 0.1.5 | 入力メソッド。pkgが`/Library/Input Methods`に入れる |
-| `google-japanese-ime` | 3.34.6260 | Homebrew | - | 3.34.6260 | 同上。チェックサムも公開されていない |
 | `blackhole-2ch` | 0.7.1 | Homebrew | - | 0.7.1 | オーディオドライバー。pkg |
 | `karabiner-elements` | 17.0.0 | Homebrew | - | 17.0.0 | ドライバー拡張。pkg。nixpkgsは15.7で、17系の設定と合わない |
 | `logi-options+` | 3.10.1050079 | Homebrew | - | 3.0.1033034 | 専用インストーラー |
