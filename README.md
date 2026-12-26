@@ -32,6 +32,7 @@ if ((Get-FileHash "$HOME\dotfiles-start.ps1").Hash -eq 'f97f12815036711afd740a73
 
 - くわしい説明: [Mac](docs/new-mac.md)、[LinuxとNixOS](docs/new-linux.md)、[Windows](docs/new-windows.md)
 - コマンドのあとに手で行うこと: [docs/manual-steps.md](docs/manual-steps.md)
+- 秘密情報の扱い: [docs/secrets.md](docs/secrets.md)
 - miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
 
 CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設定、サービスは`flake.nix`と`flake.lock`で決まります。Homebrewには、Nixに移せない理由があるアプリ、App Storeのアプリ、`tailscale`だけを残します。
