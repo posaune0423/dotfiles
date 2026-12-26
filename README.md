@@ -11,7 +11,7 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 
 ```sh
 just nix-build    # ビルドして差分を見る。Macは変わらない
-just nix-verify   # ツールの起動とアプリの署名を確かめる
+just nix-verify   # ツールの起動、アプリの署名とコピー、シェル、リンクを確かめる
 just nix-switch   # 有効にする(sudo)
 just nix-rollback # 1つ前に戻す(sudo)
 ```

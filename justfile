@@ -19,11 +19,12 @@ update:
 nix-build:
     nix run '.#build'
 
-# Check the tools, app signatures, shells, and links of the last `just nix-build` result
+# Check the tools, app signatures, shells, links, and app copy step of the last `just nix-build` result
 nix-verify:
     sh scripts/verify_nix_build.sh ./result
     sh scripts/verify_nix_shell_env.sh ./result
     sh scripts/verify_nix_links.sh ./result
+    sh scripts/verify_nix_apps.sh ./result
 
 # Activate the last `just nix-build` result (asks for the sudo password)
 nix-switch:

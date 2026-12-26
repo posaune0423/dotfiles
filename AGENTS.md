@@ -41,6 +41,8 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   inherited PATH and drop the guarded `rm` that Orca gives its agents.
 - Do not add a flake input or a binary cache without the owner's approval. A cache key means
   trusting that party's builds.
+- Keep `nix/modules/darwin/applications.nix` until nix-darwin stops copying the Nix store's
+  timestamps to apps. The build fails and says so when that changes upstream.
 - Point scripts and services at `/run/current-system/sw/bin`, never at a versioned path.
 - Keep a link target in both `nix/modules/home/programs/` and `install.sh`. `nix flake check` compares them.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
@@ -88,7 +90,7 @@ Run the checks that cover the change.
 | Shell command routing | `fish scripts/verify_fish_tool_routing.fish`, `sh scripts/verify_zsh_tool_routing.sh`, `sh scripts/verify_zsh_cloudsdk_python.sh` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just nix-check`, `just nix-build`, `just nix-verify`, `bun test scripts/nix-bump.test.ts` |
-| Shell environment or links of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh` |
+| Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
 | Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |

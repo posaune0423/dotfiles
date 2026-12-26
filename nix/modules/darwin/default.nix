@@ -11,6 +11,7 @@ let
 in
 {
   imports = [
+    ./applications.nix
     ./defaults.nix
     ./homebrew.nix
     ./network.nix

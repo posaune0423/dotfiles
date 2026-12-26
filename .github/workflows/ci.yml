@@ -159,6 +159,11 @@ jobs:
           sh scripts/verify_nix_shell_env.sh ./result
           sh scripts/verify_nix_links.sh ./result
 
+      - name: Check the step that copies the apps
+        run: |
+          sh scripts/verify_nix_apps.sh ./result
+          sudo sh scripts/verify_nix_apps.sh ./result
+
       - name: Build the system with every stage on
         run: nix build --keep-going --print-build-logs --out-link result-all '.#system-all-stages'
 

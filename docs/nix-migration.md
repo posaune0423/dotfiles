@@ -23,6 +23,7 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 
 - スクリプトやサービスからは`/run/current-system/sw/bin/<ツール>`を使います。版が変わってもパスは変わりません。
 - `/Applications/Nix Apps`のアプリは読み取り専用で、アプリ自身の自動更新は効きません。版は`flake.lock`で動きます。
+- アプリのコピーだけは、nix-darwinの処理を`nix/modules/darwin/copy-apps.sh`に置き換えています。nix-darwinはNix storeの日時(1970年)のままコピーするので、macOSが更新に気付かず、署名が正しいアプリの起動を拒むことがあります([nix-darwin#1842](https://github.com/nix-darwin/nix-darwin/issues/1842))。置き換えた処理はコピーした時刻を付け、1970年のまま残っているファイルも直します。中身が同じファイルはコピーし直しません。[nix-darwin#1964](https://github.com/nix-darwin/nix-darwin/pull/1964)が`flake.lock`に入ると、ビルドが止まって削除を促します。
 - リンク先はNix storeではなくcloneです。Neovim、Karabiner、VS Codeなどが自分の設定ファイルを書き換えるためです。
 - アプリがリンクを実ファイルに置き換えていると、次の`just nix-switch`は何も変えずに止まり、そのパスを表示します。内容をcloneの同じファイルに写し、実ファイルをどけてから、もう一度実行してください。
 - システム設定(27項目)とRaycastの設定(9項目)は、`just nix-switch`のたびに宣言の値に戻ります。画面で変えた値を残すには、`nix/modules/darwin/defaults.nix`か`.conf`にも書いてください。
@@ -101,6 +102,7 @@ just nix-switch
 - Homebrewは宣言済みで足りないものだけを入れます。更新と削除はしません。今のMacで足りないのは`granola`だけで、手で入れた今のアプリがHomebrewの管理に入ります。
 - システム設定は、今の値と同じものを書きます(2026-12-25に36項目すべてが一致)。
 - アプリは`/Applications/Nix Apps`に入り、`/Applications`の今のアプリもそのまま残ります。
+- `just nix-verify`は、アプリをコピーする処理も一時フォルダで動かし、日時、署名、2回目に何も変わらないことを確かめます。
 - 確認: `/run/current-system/sw/bin/node --version`、新しいターミナルでのログイン、`sudo -k; sudo true`でのTouch ID、`tailscale status`、別の端末からのSSH。
 - 2つの`sudo mv`のあとで切り替えをやめるときは、`just nix-switch`の前なら次の2行で元に戻します。`just nix-switch`を始めたあとなら、下の戻し方を使います。
 
@@ -166,6 +168,12 @@ grep -rl '\.local/bin/claude' ~/.orca/bots ~/Library/LaunchAgents
 1. アプリを終了し、`brew uninstall --cask <cask>`で前の版を外します。`--zap`は付けません。設定とデータが残ります。
 2. `/Applications/Nix Apps`から開き、データと権限を確認します。
 3. Dockとログイン項目に登録していたものは、登録し直します。
+
+アプリの版を上げて`just nix-switch`したあとは、そのアプリを一度開いて確認します。署名が正しいのに起動しないときは、macOSが前の版の記録を使っています。次を自分のユーザーで(sudoなしで)実行すると直る、とissueで報告されています(このMacでは試していません)。
+
+```sh
+/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R '/Applications/Nix Apps'
+```
 
 - 対象は、下の「Macアプリの移行先」で移行先がnixpkgsか`apps.json`のものです。フォントとコマンドのcaskも同じように外します。
 - `~/.local/bin/obsidian`は`/Applications/Obsidian.app`を指しています。Nixの`obsidian`コマンドが使えるので外します。
