@@ -1,12 +1,12 @@
 # VS Code and Cursor share one set of settings and rewrite it themselves.
-{ lib, ... }:
+{ lib, pkgs, ... }:
+let
+  appData = if pkgs.stdenv.hostPlatform.isDarwin then "Library/Application Support" else ".config";
+in
 {
   dotfiles.links = lib.listToAttrs (
     lib.mapCartesianProduct
-      (
-        { app, file }:
-        lib.nameValuePair "Library/Application Support/${app}/User/${file}" ".vscode/${file}"
-      )
+      ({ app, file }: lib.nameValuePair "${appData}/${app}/User/${file}" ".vscode/${file}")
       {
         app = [
           "Code"

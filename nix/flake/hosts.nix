@@ -8,10 +8,15 @@
 let
   mkDarwin =
     {
-      username,
+      username ? null,
+      homeDirectory ? null,
+      hostName ? null,
       stages ? { },
       modules ? [ ],
     }:
+    let
+      ownAccount = username == null;
+    in
     inputs.nix-darwin.lib.darwinSystem {
       modules = [
         inputs.home-manager.darwinModules.home-manager
@@ -19,15 +24,20 @@ let
         {
           nixpkgs.pkgs = withSystem "aarch64-darwin" ({ pkgs, ... }: pkgs);
           system.configurationRevision = self.rev or self.dirtyRev or null;
-          dotfiles = { inherit username stages; };
+          dotfiles = {
+            username = if ownAccount then localUser else username;
+            inherit stages;
+          }
+          // lib.filterAttrs (_: value: value != null) { inherit homeDirectory hostName; };
         }
       ]
+      ++ lib.optional (ownAccount && builtins.pathExists privateModule) privateModule
       ++ modules;
     };
 
   # The macOS account name and machine-private services stay out of this public
   # repository. `just build` evaluates with --impure, which lets these reads
-  # work; pure evaluation can only build the `ci` systems.
+  # work; pure evaluation can only build hosts that name their account.
   localUser =
     let
       user = builtins.getEnv "USER";
@@ -37,15 +47,16 @@ let
     else
       user;
   privateModule = /. + "${builtins.getEnv "HOME"}/.config/dotfiles-private/darwin.nix";
+
+  # One file per Mac in nix/hosts/darwin holds the arguments of mkDarwin.
+  macs = lib.mapAttrs' (
+    file: _:
+    lib.nameValuePair (lib.removeSuffix ".nix" file) (mkDarwin (import (../hosts/darwin + "/${file}")))
+  ) (builtins.readDir ../hosts/darwin);
 in
 {
-  flake.darwinConfigurations = {
-    # This Mac. Its stages are turned on one at a time (docs/nix-migration.md).
-    default = mkDarwin {
-      username = localUser;
-      modules = lib.optional (builtins.pathExists privateModule) privateModule;
-    };
-    # The same systems with the CI runner's account, for pure evaluation.
+  flake.darwinConfigurations = macs // {
+    # The system of `default` with the CI runner's account, for pure evaluation.
     ci = mkDarwin { username = "runner"; };
     ci-all-stages = mkDarwin {
       username = "runner";
