@@ -1,6 +1,6 @@
 # dotfiles
 
-macOS と Linux 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](https://github.com/nix-darwin/nix-darwin)とHome ManagerによるCLI・リンク・macOS設定の管理、Neovim（LazyVim）、WezTerm、Karabiner、Ghostty、Starship、VS Code / Cursor 設定をまとめています。
+macOS、Linux、Windows(WSL)向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](https://github.com/nix-darwin/nix-darwin)とHome ManagerによるCLI・リンク・macOS設定の管理、Neovim（LazyVim）、WezTerm、Karabiner、Ghostty、Starship、VS Code / Cursor 設定をまとめています。
 
 ## Quick start
 
@@ -20,10 +20,17 @@ curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfil
 echo "efab2ae266253d2ed5bfc405e49bb9814b8eb881a1afcfad31b075e3780c47ab  $HOME/dotfiles-start.sh" | sha256sum -c - && sh ~/dotfiles-start.sh
 ```
 
-> [!IMPORTANT]
-> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。その先でダウンロードするNixとHomebrewは、版を固定し、スクリプトの中のハッシュと比べてから使います。
+Windows 11(管理者ではないPowerShell):
 
-- くわしい説明: [Mac](docs/new-mac.md)、[LinuxとNixOS](docs/new-linux.md)
+```powershell
+curl.exe -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/windows.ps1 -o "$HOME\dotfiles-start.ps1"
+if ((Get-FileHash "$HOME\dotfiles-start.ps1").Hash -eq '8febdba6f72666d9b42eb154421a0e14aa7d6ac53587715dab21966e2dba5dcf') { powershell -ExecutionPolicy Bypass -File "$HOME\dotfiles-start.ps1" } else { 'ハッシュが違うので、動かしません' }
+```
+
+> [!IMPORTANT]
+> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。その先でダウンロードするNix、Homebrew、winget、WSL、Ubuntuは、版を固定し、スクリプトの中のハッシュと比べてから使います。
+
+- くわしい説明: [Mac](docs/new-mac.md)、[LinuxとNixOS](docs/new-linux.md)、[Windows](docs/new-windows.md)
 - コマンドのあとに手で行うこと: [docs/manual-steps.md](docs/manual-steps.md)
 - miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
 
