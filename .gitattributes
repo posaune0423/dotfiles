@@ -1,0 +1,2 @@
+# New machines check the hashes of these files, so Git must not change their line ends.
+start/* text eol=lf

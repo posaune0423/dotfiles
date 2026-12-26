@@ -17,26 +17,11 @@ x86_64とaarch64で使えます。NixOSではシステム全体を、それ以�
 
 ## NixOS以外
 
-1. `curl`、`git`、`xz`を、ディストリビューションの方法で入れます。
-2. Nixを入れます。systemdがないコンテナでは、`--daemon`の代わりに`--no-daemon`を使います。
+[README](../README.md#quick-start)のLinux用のコマンドを実行し、[手で行うこと](manual-steps.md#linux)を済ませます。
 
-   ```sh
-   curl -fsSL https://releases.nixos.org/nix/nix-2.34.6/install -o /tmp/install-nix
-   echo "bf6d12da4aeaae38ab509dc736df648597bcdee051046ea76d3d53d5b18fa54a  /tmp/install-nix" | sha256sum -c -
-   sh /tmp/install-nix --daemon
-   ```
+コマンドは、`curl`、`git`、`xz`のうち足りないものをディストリビューションの方法で入れ、版とハッシュを固定したNixを入れ、コミットを固定してcloneし、ビルドして有効にします。もう入っているものは飛ばします。sudoを使うのは、パッケージとNixを入れるときだけです。systemdがないコンテナでは、Nixをデーモンなしで入れます。
 
-3. 新しいターミナルを開き、ビルドして有効にします。cloneの場所は変えないでください。リンクがこの場所を指します。
-
-   ```sh
-   git clone --recurse-submodules https://github.com/posaune0423/dotfiles.git ~/ghq/github.com/posaune0423/dotfiles
-   cd ~/ghq/github.com/posaune0423/dotfiles
-   export NIX_CONFIG="experimental-features = nix-command flakes"
-   nix run '.#build'
-   nix run '.#apply'
-   ```
-
-リンクを置く場所に別のファイルがあると、何も変えずに止まり、そのパスを表示します。中身を移してからもう一度実行します。
+リンクを置く場所に別のファイルがあると、何も変えずに止まり、そのパスを表示します。中身を移してからもう一度実行します。cloneの場所は変えないでください。リンクがこの場所を指します。
 
 ## マシンごとに変えたいとき
 
@@ -79,14 +64,3 @@ Macと同じです。
 | `just apply` | 有効にする。NixOSだけsudoのパスワードを聞く |
 | `just rollback` | 1つ前の世代に戻す |
 | `just check-drift` | 有効な世代、マシン名、clone、npm・mise・cargo・uvで入れたツールを見る。システム設定、Homebrew、アプリの比較はMacだけ |
-
-## 手で行うこと
-
-- **ログインシェル(NixOS以外)**: fishにするなら、`echo ~/.nix-profile/bin/fish | sudo tee -a /etc/shells`のあとに`chsh -s ~/.nix-profile/bin/fish`を実行します。
-- **マシン名(NixOS以外)**: `sudo hostnamectl set-hostname <名前>`で決めます。
-- **ロケール(NixOS以外)**: ディストリビューションのコマンドが`cannot change locale`と警告したら、`sudo locale-gen en_US.UTF-8`を実行します。
-- **ファイアウォールとSSH(NixOS以外)**: ディストリビューションの方法で設定します。
-- **サインイン**: `gh auth login`、Claude Code、1Passwordなどは、マシンごとに行います。
-- **`~/.gitconfig.local`**: 必要なら置きます。
-- **Rust**: 使うなら`rustup default stable`を実行します。
-- **GUIのアプリとフォント**: ディストリビューションの方法で入れます。

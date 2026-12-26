@@ -4,8 +4,27 @@ macOS と Linux 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](h
 
 ## Quick start
 
-- 新しいMac: [docs/new-mac.md](docs/new-mac.md)
-- 新しいLinux(NixOSとそれ以外): [docs/new-linux.md](docs/new-linux.md)
+空のPCからは、OSごとに次のコマンドを1回貼り付けます。ファイルを保存し、ハッシュが合ったときだけ動かします。変えるものを先に一覧で出し、確認してから始めます。途中で止まっても、同じコマンドでやり直せます。
+
+Mac(Apple Silicon):
+
+```sh
+curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
+echo "57c3b7153272bac50cb801e4e1a11fe111f8fa3e2d8c46d728ab718b1d30b9cd  $HOME/dotfiles-start.sh" | shasum -a 256 -c - && sh ~/dotfiles-start.sh
+```
+
+Linux(x86_64とaarch64。`curl`がなければ先に入れる):
+
+```sh
+curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
+echo "57c3b7153272bac50cb801e4e1a11fe111f8fa3e2d8c46d728ab718b1d30b9cd  $HOME/dotfiles-start.sh" | sha256sum -c - && sh ~/dotfiles-start.sh
+```
+
+> [!IMPORTANT]
+> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。その先でダウンロードするNixとHomebrewは、版を固定し、スクリプトの中のハッシュと比べてから使います。
+
+- くわしい説明: [Mac](docs/new-mac.md)、[LinuxとNixOS](docs/new-linux.md)
+- コマンドのあとに手で行うこと: [docs/manual-steps.md](docs/manual-steps.md)
 - miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
 
 CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設定、サービスは`flake.nix`と`flake.lock`で決まります。Homebrewには、Nixに移せない理由があるアプリ、App Storeのアプリ、`tailscale`だけを残します。
@@ -39,7 +58,7 @@ Linuxで見るのは、有効な世代、マシン名、clone、npm、mise、car
 
 `apply`も最初に同じ一覧を出します。Nixの外で変えた値を上書きする場合は、止まって確認します。端末が無いときは止まり、`--overwrite`を付けたときだけ進みます。
 
-わざと管理しないものは、理由を付けて`nix/unmanaged.toml`に書きます。公開できない名前は`~/.config/dotfiles-private/unmanaged.toml`に同じ形で書きます。Nixではできない手順は[新しいMacのセットアップ](docs/new-mac.md#5-手で行うこと)にあります。システム設定の「ログイン項目」は、読むのに管理者権限が要るので対象外です。
+わざと管理しないものは、理由を付けて`nix/unmanaged.toml`に書きます。公開できない名前は`~/.config/dotfiles-private/unmanaged.toml`に同じ形で書きます。Nixではできない手順は[手で行うこと](docs/manual-steps.md)にあります。システム設定の「ログイン項目」は、読むのに管理者権限が要るので対象外です。
 
 ```text
 flake.nix            入力の一覧
@@ -292,7 +311,7 @@ Notes:
 Spotlight のショートカット、Web 検索、警告音の音量、ターミナルの安全なキー入力は `nix/modules/darwin/defaults.nix`、
 ディスプレイとスクリーンセーバの時間は `idle.nix`、ファイアウォールは `system.nix` にあります。
 同じキーを 2 か所に書くとビルドが失敗します。プログラムから変えられない設定は
-[新しいMacのセットアップ](docs/new-mac.md#5-手で行うこと)にまとめてあります。Dock に並べるアプリは管理しません。
+[手で行うこと](docs/manual-steps.md)にまとめてあります。Dock に並べるアプリは管理しません。
 Caps Lock → Control は `.config/karabiner/karabiner.json` です。キーリピートは次のファイルで管理し、
 flake も同じファイルを読みます。
 

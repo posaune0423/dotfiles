@@ -1,7 +1,7 @@
 #!/bin/bash
-# Set up a new Linux machine from the last commit, as docs/new-linux.md describes,
-# in a clean Ubuntu container and as a user without root: install Nix, build,
-# activate, open login shells, activate again, and roll back.
+# Set up a new Linux machine from the last commit with start/unix.sh, in a clean
+# Ubuntu container and as a user without root. Then open login shells, run the
+# start command again, and roll back.
 #   bash scripts/verify_linux_home.sh
 #
 # Needs Docker. Nothing outside the container changes. Prints how long each step
@@ -22,46 +22,29 @@ outside() {
   git clone --quiet --bare "$repo" "$work/repo.git"
   git -C "$work/repo.git" update-ref refs/heads/main "$(git -C "$repo" rev-parse HEAD)"
   git -C "$work/repo.git" symbolic-ref HEAD refs/heads/main
+  git -C "$work/repo.git" rev-parse refs/heads/main > "$work/commit"
   cp "$0" "$work/verify.sh"
+  cp "$repo/start/unix.sh" "$work/start.sh"
   docker run --rm --label dotfiles-linux-test --volume "$work:/setup:ro" "$IMAGE" bash /setup/verify.sh --as-root
 }
 
 as_root() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  apt-get install -y -qq --no-install-recommends ca-certificates curl git xz-utils > /dev/null
+  # A fresh Ubuntu has sudo; the container image does not. The rest is up to start.sh.
+  apt-get install -y -qq --no-install-recommends sudo > /dev/null
   # Another name than anyone uses, so nothing can depend on one.
   useradd --create-home --shell /bin/bash someone
-  # The installer does this with sudo. With systemd, use --daemon as in the docs.
-  install -d -o someone /nix
-  git config --system --add safe.directory /setup/repo.git
+  echo "someone ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/someone
+  printf '[safe]\n\tdirectory = /setup/repo.git\n' > /etc/gitconfig
   su - someone -c 'bash /setup/verify.sh --as-user'
 }
 
-step() {
-  local start=$SECONDS name="$1"
-  shift
-  echo "== $name"
-  "$@"
-  echo "[time] $name: $((SECONDS - start)) seconds"
-}
 # The later checks still run, so one run shows every failure.
 FAIL=0
 fail() {
   echo "[fail] $1" >&2
   FAIL=1
-}
-
-install_nix() {
-  local pins=.github/actions/install-nix/action.yml version sha256
-  version="$(sed -nE 's/^ *NIX_VERSION: *//p' "$pins")"
-  sha256="$(sed -nE 's/^ *INSTALLER_SHA256: *//p' "$pins")"
-  curl -fsSL "https://releases.nixos.org/nix/nix-$version/install" -o /tmp/install-nix
-  echo "$sha256  /tmp/install-nix" | sha256sum -c -
-  sh /tmp/install-nix --no-daemon --yes > /tmp/install-nix.log 2>&1 || {
-    cat /tmp/install-nix.log >&2
-    return 1
-  }
 }
 
 # A login shell as a terminal or SSH starts it: with nothing inherited.
@@ -143,16 +126,21 @@ snapshot() {
   find "$HOME" -path "$HOME/ghq" -prune -o -path "$HOME/.cache" -prune -o -type l -printf '%p -> %l\n' | sort
 }
 
+start() {
+  DOTFILES_REPOSITORY=file:///setup/repo.git sh /setup/start.sh --yes --revision "$(cat /setup/commit)" < /dev/null
+}
+
 same_again() {
   snapshot > /tmp/before
-  nix run '.#apply' > /tmp/second 2>&1 || {
+  start > /tmp/second 2>&1 || {
     cat /tmp/second >&2
-    fail "the second activation failed"
+    fail "the start command failed the second time"
   }
+  grep -E '^\[time\]' /tmp/second
   snapshot > /tmp/after
-  diff /tmp/before /tmp/after || fail "the second activation changed the links above"
-  git diff --exit-code || fail "the activation changed the clone"
-  echo "[ok] a second activation changes nothing"
+  diff /tmp/before /tmp/after || fail "the second run changed the links above"
+  git diff --exit-code || fail "the second run changed the clone"
+  echo "[ok] running the start command again changes nothing"
 }
 
 expect_drift() {
@@ -185,17 +173,14 @@ roll_back() {
 }
 
 as_user() {
-  local clone="$HOME/$CHECKOUT_BELOW_HOME"
   export USER=someone
-  git clone --quiet file:///setup/repo.git "$clone"
-  cd "$clone"
-  step "install Nix" install_nix
+  if sh /setup/start.sh --revision main < /dev/null; then fail "it took a name instead of a commit"; fi
+  start
+  cd "$HOME/$CHECKOUT_BELOW_HOME"
   # shellcheck source=/dev/null
   . "$HOME/.nix-profile/etc/profile.d/nix.sh"
   export NIX_CONFIG="experimental-features = nix-command flakes"
-  step "first build" nix run '.#build'
   du -sh /nix/store
-  step "first activation" nix run '.#apply'
   check_shells
   check_pins
   check_links

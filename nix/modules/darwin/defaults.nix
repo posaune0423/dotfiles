@@ -1,7 +1,7 @@
 # macOS and Raycast preferences. A setting has one place: key repeat and Raycast
 # are in the .conf files, which scripts/macos-defaults.sh and
 # scripts/raycast-defaults.sh read too, and everything else is here. What macOS
-# lets no program set is in docs/new-mac.md. Caps Lock to Control is Karabiner's.
+# lets no program set is in docs/manual-steps.md. Caps Lock to Control is Karabiner's.
 { config, lib, ... }:
 let
   parse =
