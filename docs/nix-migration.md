@@ -140,6 +140,14 @@ cd ~/ghq/github.com/posaune0423/dotfiles && sh ./install.sh --no-update
 
 ### 3. シェルをNixに切り替える(このPRをマージしてcloneでpull)
 
+先に、動いているチャット、worker、ジョブのためのリンクを作ります。pullする前から動いているものは、PATHに`/run/current-system/sw/bin`がありません。そのままpullすると、`bun`、`gh`、`uv`などのshimが`No version is set`で失敗します。`~/bin`は今のPATHの後ろのほうにあるので、ここをNixのツールへのリンクにすると、shimが見つけられるようになります。リポジトリが指定した版は、これまでどおり優先されます。
+
+```sh
+if [ -e ~/bin ] || [ -L ~/bin ]; then ls -ld ~/bin; else ln -s /run/current-system/sw/bin ~/bin; fi
+```
+
+何か表示されたら`~/bin`がすでにあり、リンクは作られていません。中身を確認するまでpullしないでください。
+
 cloneに未コミットの変更があると、`git pull`は止まります。`.zshenv`のように、このPRも変えるファイルが含まれるためです。先にコミットするか、次のように退避します。
 
 ```sh
@@ -152,8 +160,14 @@ git stash pop                         # 退避したときだけ
 
 2026-12-25の変更6ファイルは、このブランチの上にそのまま重なることを確認しました。競合したときは、退避した内容は`git stash list`に残っています。
 
-- 確認: 新しいターミナルで`node --version`と`command -v jq`、版指定のある仕事用リポジトリで`node --version`。
-- 戻し方: マージをrevertしてpullする。miseの宣言とPATHが元に戻ります。
+- 確認: 新しいターミナルで`node --version`と`command -v jq`、版指定のある仕事用リポジトリで`node --version`。pullの前から動いているチャットでも`gh --version`。
+- リンクを外す: Orcaを再起動し、新しいチャットの`echo $PATH`に`/run/current-system/sw/bin`が出ることを確認してから、次を実行します。リンクのときだけ消します。
+
+```sh
+[ -L ~/bin ] && rm ~/bin
+```
+
+- 戻し方: マージをrevertしてpullする。miseの宣言とPATHが元に戻ります。そのあとで、上のコマンドで`~/bin`のリンクも外します。
 
 ### 4. 重複したClaude Codeを外す
 
