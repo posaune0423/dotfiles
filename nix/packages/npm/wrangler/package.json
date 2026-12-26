@@ -1,8 +1,8 @@
 {
   "name": "dotfiles-wrangler",
-  "version": "4.151.3",
+  "version": "4.177.0",
   "private": true,
   "dependencies": {
-    "wrangler": "4.151.3"
+    "wrangler": "4.177.0"
   }
 }
