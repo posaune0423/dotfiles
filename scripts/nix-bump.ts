@@ -236,24 +236,6 @@ function createSources(deps: Deps): Source[] {
     },
   };
 
-  const mysqlFile = file("mysql-client.json");
-  const mysql: Source = {
-    current: () => ({ "mysql-client": read<{ version: string }>(mysqlFile).version }),
-    async published() {
-      const formula = await json<{ versions: { stable: string }; ruby_source_path: string }>(`${BREW_API}/formula/mysql-client.json`);
-      return [{ version: formula.versions.stable, publishedAt: await lastChange("homebrew-core", formula.ruby_source_path) }];
-    },
-    async lock(_, { version }) {
-      const before = read<{ version: string; url: string }>(mysqlFile);
-      const series = (value: string) => value.split(".").slice(0, 2).join(".");
-      const url = before.url
-        .replace(`MySQL-${series(before.version)}/`, `MySQL-${series(version)}/`)
-        .replace(`mysql-${before.version}-`, `mysql-${version}-`);
-      const { hash } = JSON.parse(deps.run(["nix", "store", "prefetch-file", "--json", url], deps.packages)) as { hash: string };
-      write(mysqlFile, { version, url, hash });
-    },
-  };
-
   // HashiCorp publishes neither on GitHub nor with a digest in its API.
   const terraformFile = file("terraform.json");
   const HASHICORP = "https://api.releases.hashicorp.com/v1/releases/terraform";
@@ -297,7 +279,7 @@ function createSources(deps: Deps): Source[] {
     },
   };
 
-  return [npm, releases, git, claude, mysql, terraform, apps];
+  return [npm, releases, git, claude, terraform, apps];
 }
 
 /** What apps.nix needs from a cask, or an error when Nix cannot pin it. */

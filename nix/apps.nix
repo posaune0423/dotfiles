@@ -9,7 +9,6 @@
 pkgs: {
   nixpkgs = with pkgs; [
     appcleaner
-    beekeeper-studio
     ghostty-bin
 
     android-tools
@@ -26,12 +25,10 @@ pkgs: {
   # The vendor's own build, pinned in nix/packages/apps.json.
   vendor = with pkgs.dotfilesApps; [
     activitywatch # nixpkgs: Linux only
-    audacity # nixpkgs: ad-hoc signed, records audio
     blender # nixpkgs: not in the binary cache, hours to build
     drawio # nixpkgs: rebuilt, older than the installed version
     monitorcontrol # nixpkgs: older, ad-hoc signed, needs accessibility access
     obsidian # nixpkgs: wrapping the app breaks its signature
-    raspberry-pi-imager # nixpkgs: Linux only
     superwhisper
   ];
 
@@ -41,8 +38,6 @@ pkgs: {
     "android-platform-tools"
     "antigravity-cli"
     "appcleaner"
-    "audacity"
-    "beekeeper-studio"
     "blender"
     "drawio"
     "font-symbols-only-nerd-font"
@@ -51,7 +46,6 @@ pkgs: {
     "monitorcontrol"
     "ngrok"
     "obsidian"
-    "raspberry-pi-imager"
     "session-manager-plugin"
     "superwhisper"
   ];
