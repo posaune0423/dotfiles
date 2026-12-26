@@ -1,5 +1,5 @@
 #!/bin/sh
-# Decide which Mac jobs of ci.yml are needed. Prints `<job>=true` or `<job>=false`
+# Decide which Mac and Linux jobs of ci.yml are needed. Prints `<job>=true` or `<job>=false`
 # for each of them, for $GITHUB_OUTPUT.
 #   sh scripts/ci-changed.sh <base commit>   what changed since then
 #   sh scripts/ci-changed.sh --main          on main, where system.yml builds everything
@@ -31,20 +31,30 @@ needs shortcuts true '^(scripts/macos-app-shortcuts|\.config/macos/app-shortcuts
 
 if [ -z "$base" ]; then
   echo "packages=false"
+  echo "linux=false"
   exit 0
 fi
-names() {
-  nix eval --impure --json --file nix/changed.nix --argstr checkout "$PWD" --argstr head "$head" "$@" names
+
+# packages <job> <system>: needed when a tool or app of that system changed.
+# When the base cannot be evaluated, every package counts as changed, and the
+# job gets no base.
+packages() {
+  job="$1"
+  set -- --argstr checkout "$PWD" --argstr head "$head" --argstr system "$2"
+  against="$base"
+  if ! changed="$(nix eval --impure --json --file nix/changed.nix "$@" --argstr base "$base" names)"; then
+    echo "The base cannot be evaluated, so every package counts as changed." >&2
+    against=
+    changed="$(nix eval --impure --json --file nix/changed.nix "$@" names)"
+  fi
+  printf '%s\n' "$changed" | jq -r --arg job "$job" '$job + ": " + .[]' >&2
+  if [ "$changed" = '[]' ]; then
+    echo "$job=false"
+  else
+    echo "$job=true"
+    echo "$job-base=$against"
+  fi
 }
-if ! changed="$(names --argstr base "$base")"; then
-  echo "The base cannot be evaluated, so every package counts as changed." >&2
-  base=
-  changed="$(names)"
-fi
-printf '%s\n' "$changed" | jq -r '.[]' >&2
-if [ "$changed" = '[]' ]; then
-  echo "packages=false"
-else
-  echo "packages=true"
-  echo "base=$base"
-fi
+packages packages aarch64-darwin
+# The two Linux systems have the same tools, so one stands for both.
+packages linux x86_64-linux

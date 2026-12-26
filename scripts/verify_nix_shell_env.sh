@@ -11,6 +11,10 @@ set -eu
 
 REPO_ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 SYSTEM="$(CDPATH='' cd -- "${1:-./result}" && pwd -P)"
+if [ ! -e "$SYSTEM/darwin-version.json" ]; then
+  echo "[skip] only a Mac has nix-darwin's shell files"
+  exit 0
+fi
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-shell-env.XXXXXX")"
 trap 'rm -rf "$TEST_ROOT"' EXIT HUP INT TERM
 TEST_HOME="$TEST_ROOT/home"
