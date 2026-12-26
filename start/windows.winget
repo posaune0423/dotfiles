@@ -1,0 +1,194 @@
+# Apps and settings of a Windows PC, for `winget configure`. start/windows.ps1
+# applies it. After a change, run `bun scripts/start-files.ts --write`.
+#
+# Apps are not pinned to a version, because they update themselves. winget checks
+# each installer against the hash in its own index. Every ID here was compared with
+# its publisher and its download host. Entries with `elevated` need administrator
+# rights; Windows asks once for all of them.
+#
+# Settings are small scripts, because winget cannot use Microsoft.Windows/Registry
+# with DSC 3.3 (https://github.com/microsoft/winget-cli/issues/6770).
+$schema: https://raw.githubusercontent.com/PowerShell/DSC/main/schemas/2023/08/config/document.json
+metadata:
+  winget:
+    processor: dscv3
+resources:
+  - name: Show hidden files and file extensions
+    type: Microsoft.DSC.Transitional/WindowsPowerShellScript
+    properties:
+      testScript: |
+        [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'Hidden', $null) -eq 1 -and
+        [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'HideFileExt', $null) -eq 0
+      setScript: |
+        reg.exe add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' /v 'Hidden' /t REG_DWORD /d 1 /f
+        reg.exe add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced' /v 'HideFileExt' /t REG_DWORD /d 0 /f
+  - name: Dark mode
+    type: Microsoft.DSC.Transitional/WindowsPowerShellScript
+    properties:
+      testScript: |
+        [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize', 'AppsUseLightTheme', $null) -eq 0 -and
+        [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize', 'SystemUsesLightTheme', $null) -eq 0
+      setScript: |
+        reg.exe add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' /v 'AppsUseLightTheme' /t REG_DWORD /d 0 /f
+        reg.exe add 'HKCU\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize' /v 'SystemUsesLightTheme' /t REG_DWORD /d 0 /f
+  - name: Fastest key repeat, after the shortest wait
+    type: Microsoft.DSC.Transitional/WindowsPowerShellScript
+    properties:
+      testScript: |
+        [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Control Panel\Keyboard', 'KeyboardDelay', $null) -eq '0' -and
+        [Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\Control Panel\Keyboard', 'KeyboardSpeed', $null) -eq '31'
+      setScript: |
+        reg.exe add 'HKCU\Control Panel\Keyboard' /v 'KeyboardDelay' /t REG_SZ /d 0 /f
+        reg.exe add 'HKCU\Control Panel\Keyboard' /v 'KeyboardSpeed' /t REG_SZ /d 31 /f
+  - name: Caps Lock is Control
+    type: Microsoft.DSC.Transitional/WindowsPowerShellScript
+    metadata: { winget: { securityContext: elevated } }
+    properties:
+      testScript: |
+        $map = [Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Keyboard Layout', 'Scancode Map', $null)
+        [BitConverter]::ToString([byte[]]@($map)) -eq '00-00-00-00-00-00-00-00-02-00-00-00-1D-00-3A-00-00-00-00-00'
+      setScript: |
+        reg.exe add 'HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layout' /v 'Scancode Map' /t REG_BINARY /d 0000000000000000020000001D003A0000000000 /f
+  - name: Taskbar hides itself
+    type: Microsoft.DSC.Transitional/WindowsPowerShellScript
+    properties:
+      testScript: |
+        Add-Type -Namespace Win32 -Name Taskbar -MemberDefinition @'
+        [StructLayout(LayoutKind.Sequential)] public struct Data { public uint size; public IntPtr window; public uint message; public uint edge; public int left, top, right, bottom; public IntPtr param; }
+        [DllImport("shell32.dll")] public static extern UIntPtr SHAppBarMessage(uint message, ref Data data);
+        '@
+        $data = New-Object Win32.Taskbar+Data
+        $data.size = [Runtime.InteropServices.Marshal]::SizeOf($data)
+        # 4 asks for the state; 1 is "hides itself".
+        ([Win32.Taskbar]::SHAppBarMessage(4, [ref]$data).ToUInt64() -band 1) -eq 1
+      setScript: |
+        Add-Type -Namespace Win32 -Name Taskbar -MemberDefinition @'
+        [StructLayout(LayoutKind.Sequential)] public struct Data { public uint size; public IntPtr window; public uint message; public uint edge; public int left, top, right, bottom; public IntPtr param; }
+        [DllImport("shell32.dll")] public static extern UIntPtr SHAppBarMessage(uint message, ref Data data);
+        '@
+        $data = New-Object Win32.Taskbar+Data
+        $data.size = [Runtime.InteropServices.Marshal]::SizeOf($data)
+        $data.param = [IntPtr]1
+        $null = [Win32.Taskbar]::SHAppBarMessage(10, [ref]$data)
+  - name: Display turns off after 30 minutes at most
+    type: Microsoft.DSC.Transitional/WindowsPowerShellScript
+    metadata: { winget: { securityContext: elevated } }
+    properties:
+      testScript: |
+        # Seconds, on power and on battery. 0 is never. A shorter time stays.
+        $values = powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE | Select-String '0x[0-9a-f]{8}$' | Select-Object -Last 2 | ForEach-Object { [Convert]::ToInt32($_.Matches[0].Value, 16) }
+        @($values | Where-Object { $_ -eq 0 -or $_ -gt 1800 }).Count -eq 0
+      setScript: |
+        $values = powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE | Select-String '0x[0-9a-f]{8}$' | Select-Object -Last 2 | ForEach-Object { [Convert]::ToInt32($_.Matches[0].Value, 16) }
+        if ($values[0] -eq 0 -or $values[0] -gt 1800) { powercfg /change monitor-timeout-ac 30 }
+        if ($values[1] -eq 0 -or $values[1] -gt 1800) { powercfg /change monitor-timeout-dc 30 }
+  - name: Locks after 20 minutes at most
+    type: Microsoft.DSC.Transitional/WindowsPowerShellScript
+    properties:
+      testScript: |
+        # Through the screen saver that asks for the password. A shorter time stays.
+        $desktop = Get-ItemProperty 'HKCU:\Control Panel\Desktop'
+        $seconds = [int]$desktop.ScreenSaveTimeOut
+        $desktop.ScreenSaveActive -eq '1' -and $desktop.ScreenSaverIsSecure -eq '1' -and [bool]$desktop.'SCRNSAVE.EXE' -and $seconds -gt 0 -and $seconds -le 1200
+      setScript: |
+        $key = 'HKCU:\Control Panel\Desktop'
+        $desktop = Get-ItemProperty $key
+        $seconds = [int]$desktop.ScreenSaveTimeOut
+        if ($seconds -le 0 -or $seconds -gt 1200) { Set-ItemProperty $key ScreenSaveTimeOut '1200' }
+        if (-not $desktop.'SCRNSAVE.EXE') { Set-ItemProperty $key SCRNSAVE.EXE "$env:SystemRoot\System32\scrnsave.scr" }
+        Set-ItemProperty $key ScreenSaverIsSecure '1'
+        Set-ItemProperty $key ScreenSaveActive '1'
+  - name: Firewall on for every network
+    type: Microsoft.DSC.Transitional/WindowsPowerShellScript
+    metadata: { winget: { securityContext: elevated } }
+    properties:
+      testScript: |
+        @(Get-NetFirewallProfile | Where-Object { $_.Enabled -ne 'True' }).Count -eq 0
+      setScript: |
+        Set-NetFirewallProfile -All -Enabled True
+  - name: ActivityWatch.ActivityWatch
+    type: Microsoft.WinGet/Package
+    properties: { id: ActivityWatch.ActivityWatch, source: winget }
+  - name: AgileBits.1Password
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: AgileBits.1Password, source: winget }
+  - name: AgileBits.1Password.CLI
+    type: Microsoft.WinGet/Package
+    properties: { id: AgileBits.1Password.CLI, source: winget }
+  - name: Anthropic.Claude
+    type: Microsoft.WinGet/Package
+    properties: { id: Anthropic.Claude, source: winget }
+  - name: Anysphere.Cursor
+    type: Microsoft.WinGet/Package
+    properties: { id: Anysphere.Cursor, source: winget }
+  - name: Bitwarden.Bitwarden
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: Bitwarden.Bitwarden, source: winget }
+  - name: BlenderFoundation.Blender
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: BlenderFoundation.Blender, source: winget }
+  - name: Discord.Discord
+    type: Microsoft.WinGet/Package
+    properties: { id: Discord.Discord, source: winget }
+  - name: Figma.Figma
+    type: Microsoft.WinGet/Package
+    properties: { id: Figma.Figma, source: winget }
+  - name: Git.Git
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: Git.Git, source: winget }
+  - name: Google.Chrome
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: Google.Chrome, source: winget }
+  - name: JGraph.Draw
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: JGraph.Draw, source: winget }
+  - name: Microsoft.WindowsTerminal
+    type: Microsoft.WinGet/Package
+    properties: { id: Microsoft.WindowsTerminal, source: winget }
+  - name: Mozilla.Firefox
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: Mozilla.Firefox, source: winget }
+  - name: NordSecurity.NordVPN
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: NordSecurity.NordVPN, source: winget }
+  - name: Notion.Notion
+    type: Microsoft.WinGet/Package
+    properties: { id: Notion.Notion, source: winget }
+  - name: Obsidian.Obsidian
+    type: Microsoft.WinGet/Package
+    properties: { id: Obsidian.Obsidian, source: winget }
+  - name: OBSProject.OBSStudio
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: OBSProject.OBSStudio, source: winget }
+  - name: OpenAI.ChatGPT
+    type: Microsoft.WinGet/Package
+    properties: { id: OpenAI.ChatGPT, source: winget }
+  - name: OpenWhisperSystems.Signal
+    type: Microsoft.WinGet/Package
+    properties: { id: OpenWhisperSystems.Signal, source: winget }
+  - name: Readdle.Spark
+    type: Microsoft.WinGet/Package
+    properties: { id: Readdle.Spark, source: winget }
+  - name: SlackTechnologies.Slack
+    type: Microsoft.WinGet/Package
+    properties: { id: SlackTechnologies.Slack, source: winget }
+  - name: Tailscale.Tailscale
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: Tailscale.Tailscale, source: winget }
+  - name: Telegram.TelegramDesktop
+    type: Microsoft.WinGet/Package
+    properties: { id: Telegram.TelegramDesktop, source: winget }
+  - name: Zoom.Zoom
+    type: Microsoft.WinGet/Package
+    metadata: { winget: { securityContext: elevated } }
+    properties: { id: Zoom.Zoom, source: winget }
