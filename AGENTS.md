@@ -49,7 +49,11 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   `nix/modules/home/darwin/`, and what differs between machines goes in one file in `nix/hosts/`.
   Read the account, home folder, machine name, and clone path from `nix/modules/host.nix`.
   The `shared-home` and `example-mac` checks fail on a hard-coded one.
-- Give a package in `nix/packages/` that runs on some systems only its `meta.platforms`.
+- Give a package in `nix/packages/` that runs on some systems only its `meta.platforms`. For a
+  release binary, add every system the publisher offers to `releases.json`, which sets them. A tool
+  that can never run on Linux needs its reason in `nix/linux-tools.nix`, or `nix flake check` fails.
+- Keep the NixOS modules safe by default: firewall on, SSH off, no password sign-in over SSH, and no
+  default password. Disks and hardware go in the machine's file in `nix/hosts/linux/`.
 - `just check-drift` reads the real Mac, so keep it out of CI and out of `check`. Its tests use fake
   command output. Fix a false alarm in `scripts/check-drift/`. List in `nix/unmanaged.toml` only what
   is deliberately not managed, with a reason, and keep private or work-related names in
@@ -104,6 +108,8 @@ Run the checks that cover the change.
 | Git hooks | `sh scripts/verify_git_hooks.sh` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
+| Linux home, tools, or shells | `bash scripts/verify_linux_home.sh` (Docker, downloads several GB). `system.yml` runs it after the merge and boots NixOS in a VM. |
+| HTTPS from every shell, on a machine that is set up | `sh scripts/verify_https.sh` |
 | Drift check | `bun test scripts/check-drift.test.ts`, then `just check-drift` on the Mac |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
