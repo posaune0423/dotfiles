@@ -28,3 +28,7 @@ fish_variables
 .config/karabiner/automatic_backups/
 
 node_modules/
+
+# `nix build` output links
+result
+result-*

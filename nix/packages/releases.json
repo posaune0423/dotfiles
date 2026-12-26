@@ -1,0 +1,66 @@
+{
+  "duckdb": {
+    "repo": "duckdb/duckdb",
+    "tag": "v2.0.1",
+    "asset": "duckdb-cli-osx-arm64.tar.gz",
+    "sha256": "7809dc1ea9215db53f76bdd539e38186c2310b6a3b5800581bf65876048556aa",
+    "bins": {
+      "duckdb": "duckdb"
+    }
+  },
+  "quicknode-cli": {
+    "repo": "quicknode/cli",
+    "tag": "v0.8.0",
+    "asset": "quicknode-cli-aarch64-apple-darwin.tar.xz",
+    "sha256": "0540c16a2ef6a7ad5df1bc8513db81f71939005a99da9aec7183dc11210d0a6c",
+    "bins": {
+      "qn": "quicknode-cli-aarch64-apple-darwin/qn"
+    }
+  },
+  "dune-cli": {
+    "repo": "duneanalytics/cli",
+    "tag": "v0.1.23",
+    "asset": "dune-cli_{version}_darwin_arm64.tar.gz",
+    "sha256": "82413a1fc33b9391b3488d60160f311bcc3d039df042cbf79fe618ba0c180a69",
+    "bins": {
+      "dune": "dune"
+    }
+  },
+  "higgsfield-cli": {
+    "repo": "higgsfield-ai/cli",
+    "tag": "v1.2.2",
+    "asset": "hf_{version}_darwin_arm64.tar.gz",
+    "sha256": "daef55b69b48d75f63f94e71379d66da737782a58a70be30441c9aa8213d8297",
+    "bins": {
+      "higgsfield": "hf",
+      "higgs": "hf"
+    }
+  },
+  "remindctl": {
+    "repo": "openclaw/remindctl",
+    "tag": "v0.4.0",
+    "asset": "remindctl-macos.zip",
+    "sha256": "d6c9119ac002e65acc24446f17e3ab125357ec8c5c44a5f0c23a3208608396e4",
+    "bins": {
+      "remindctl": "remindctl"
+    }
+  },
+  "substreams": {
+    "repo": "streamingfast/substreams",
+    "tag": "v1.28.0",
+    "asset": "substreams_darwin_arm64.tar.gz",
+    "sha256": "2e2c7061537a6b47fa47f62a1951a358213e469a8302d7fa7672edfa56ffffe7",
+    "bins": {
+      "substreams": "substreams"
+    }
+  },
+  "apm": {
+    "repo": "microsoft/apm",
+    "tag": "v0.40.3",
+    "asset": "apm-darwin-arm64.tar.gz",
+    "sha256": "c87f763239ce4aae50a8e46903dd667e50ad7a5fcc9c4828dbee66c8de32f092",
+    "bins": {
+      "apm": "apm-darwin-arm64/apm"
+    }
+  }
+}

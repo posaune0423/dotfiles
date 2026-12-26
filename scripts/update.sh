@@ -1,6 +1,7 @@
 #!/bin/sh
 # Update every package manager this repository owns in one pass:
-# Homebrew (formulae + casks), Mac App Store, and mise.
+# Homebrew (formulae + casks) and Mac App Store apps. CLI tools move with
+# `just nix-update` and `just nix-bump`, which change tracked lock files.
 # A failing step does not stop later ones; the exit status reports any failure.
 set -u
 
@@ -27,8 +28,6 @@ step "brew lock pin" "$REPO_ROOT/scripts/brew-lock.sh" pin
 # an update never drops unsaved work; the new build loads on relaunch.
 step "brew upgrade" brew upgrade --greedy --no-quit
 step "mas upgrade" mas upgrade
-# Keeps each range in mise config ("latest" moves, exact pins stay).
-step "mise upgrade" mise upgrade
 step "brew cleanup" brew cleanup
 
 # `type "name"` lines, without trailing options or comments.

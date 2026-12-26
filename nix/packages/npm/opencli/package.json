@@ -1,0 +1,8 @@
+{
+  "name": "dotfiles-opencli",
+  "version": "2.1.0",
+  "private": true,
+  "dependencies": {
+    "@jackwener/opencli": "2.1.0"
+  }
+}

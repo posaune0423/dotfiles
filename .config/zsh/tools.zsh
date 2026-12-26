@@ -17,6 +17,5 @@ if command -v fzf &> /dev/null; then
   source <(fzf --zsh)
 fi
 
-# Note: Version management (Node/Python/Ruby/Go/Java/Bun/Deno) is now handled by mise.
-# PATH (brew, mise shims, pnpm, bun, lm-studio, etc.) is built in ~/.config/zsh/path-exports.zsh
+# PATH (brew, Nix, mise shims, bun, lm-studio, etc.) is built in ~/.config/zsh/path-exports.zsh
 # and sourced from ~/.zshenv.

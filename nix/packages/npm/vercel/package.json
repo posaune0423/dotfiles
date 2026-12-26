@@ -1,0 +1,8 @@
+{
+  "name": "dotfiles-vercel",
+  "version": "48.12.1",
+  "private": true,
+  "dependencies": {
+    "vercel": "48.12.1"
+  }
+}

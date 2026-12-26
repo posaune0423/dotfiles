@@ -1,0 +1,8 @@
+{
+  "name": "dotfiles-playwright-cli",
+  "version": "0.1.22",
+  "private": true,
+  "dependencies": {
+    "@playwright/cli": "0.1.22"
+  }
+}

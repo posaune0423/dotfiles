@@ -1,0 +1,8 @@
+{
+  "name": "dotfiles-cdktf-cli",
+  "version": "0.21.0",
+  "private": true,
+  "dependencies": {
+    "cdktf-cli": "0.21.0"
+  }
+}

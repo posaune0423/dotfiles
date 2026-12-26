@@ -34,12 +34,6 @@ __add_path_if_exists /opt/homebrew/bin /opt/homebrew/sbin /usr/local/bin
 __add_path_if_exists $HOME/bin $HOME/.local/bin
 
 #---------------------------
-# mise (Version Manager) Shims
-#---------------------------
-set -l mise_data_dir (set -q MISE_DATA_DIR; and echo $MISE_DATA_DIR; or echo $HOME/.local/share/mise)
-__add_path_if_exists $mise_data_dir/shims $mise_data_dir/bin
-
-#---------------------------
 # Language Runtime Paths
 #---------------------------
 # Go binaries

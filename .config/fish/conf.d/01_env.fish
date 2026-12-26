@@ -46,11 +46,6 @@ set -gx HOMEBREW_CASK_OPTS --appdir=/Applications
 set -gx HOMEBREW_FORBIDDEN_FORMULAE "node python python3 pip npm pnpm yarn claude ruby go openjdk bun deno"
 
 #---------------------------
-# Starknet RPC (Optional)
-#---------------------------
-set -gx STARKNET_RPC_URL https://starknet-mainnet.public.blastapi.io
-
-#---------------------------
 # Local secrets (API keys)
 #---------------------------
 # See conf.d/99_local_secrets.fish (gitignored). Copy from
