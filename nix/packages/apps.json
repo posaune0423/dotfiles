@@ -57,5 +57,72 @@
     "sha256": "203f3e8491146cedc85e5a6264a98d6c24d93cbd49a9a9a03d4243d0451e7559",
     "app": "superwhisper.app",
     "team": "XDP69BYUP9"
+  },
+  "comfy": {
+    "version": "1.4.0,2612235e8f4sqz4",
+    "url": "https://download.todesktop.com/241012ess7yxs0e/Comfy%20Desktop%201.4.0%20-%20Build%202612235e8f4sqz4-arm64-mac.zip",
+    "sha256": "63275401f65ccf82d181f12c5d1590041bef59ddab6aa9909e9c9b6b0876dbca",
+    "app": "Comfy Desktop.app",
+    "team": "6FXBT88W8J"
+  },
+  "discord": {
+    "version": "0.0.429",
+    "url": "https://stable.dl2.discordapp.net/distro/app/stable/osx/universal/0.0.429/Discord.dmg",
+    "sha256": "7372306e80395be681a387b18c6d41d6ee27e631d7172081a455ce7688fdf576",
+    "app": "Discord.app",
+    "team": "53Q6R32WPB"
+  },
+  "figma": {
+    "version": "126.13.7",
+    "url": "https://desktop.figma.com/mac-arm/Figma-126.13.7.zip",
+    "sha256": "1a79d5ba9ee81b4a5c0be6c0df990804f6b73a93e338b9eb305d55b357fb4f44",
+    "app": "Figma.app",
+    "team": "T8RA8NE3B7"
+  },
+  "loom": {
+    "version": "2.0.88",
+    "url": "https://packages.loom.com/mac/Loom-2.0.88.zip",
+    "sha256": "a3cedb92858ae784c6a7cda72079a94b108c420ae6f445be7aa0e2db7b8c8919",
+    "app": "Loom.app",
+    "team": "QGD2ZPXZZG"
+  },
+  "notion": {
+    "version": "7.48.0",
+    "url": "https://desktop-release.notion-static.com/Notion-7.48.0-arm64.dmg",
+    "sha256": "d9138909b74e7c40666f714e0d7cd79e11129e77260c1246ae40b4314d871c8b",
+    "app": "Notion.app",
+    "team": "LBQJ96FQ8D"
+  },
+  "slack": {
+    "version": "4.53.304",
+    "url": "https://downloads.slack-edge.com/desktop-releases/mac/arm64/4.53.304/Slack-4.53.304-macOS.dmg",
+    "sha256": "70da5cd541b5f7843f496e152c5e18e9f00dbc7a49bd192262e8c39c26710ba3",
+    "app": "Slack.app",
+    "team": "BQR82RBBHL"
+  },
+  "telegram": {
+    "version": "13.5.0,283726",
+    "url": "https://osx.telegram.org/updates/Telegram-13.5.0.283726.app.zip",
+    "sha256": "22d3f1f6af7a04841829d4dc6ee3b05731d20d7d6d2bb412c9e58c4ba650e75a",
+    "app": "Telegram.app",
+    "team": "6N38VWS5BX"
+  },
+  "visual-studio-code": {
+    "version": "1.151.1",
+    "url": "https://update.code.visualstudio.com/1.151.1/darwin-arm64/stable",
+    "sha256": "c802ae7f615d363eb5c1b7e69618b8abf5d7423be6cf513966054431a018e643",
+    "app": "Visual Studio Code.app",
+    "bins": {
+      "code": "Contents/Resources/app/bin/code",
+      "code-tunnel": "Contents/Resources/app/bin/code-tunnel"
+    },
+    "team": "UBF8T346G9"
+  },
+  "zoom": {
+    "version": "7.3.0.93366",
+    "url": "https://cdn.zoom.us/prod/7.3.0.93366/arm64/zoomusInstallerFull.pkg",
+    "sha256": "af3b334d0c3f31c2d9eae9cf146ca1ec638257ab336eb17be359e5d67d09459e",
+    "app": "zoom.us.app",
+    "team": "BJ4HAAB9B3"
   }
 }

@@ -34,9 +34,15 @@
               in
               if name == null then [ ] else name
             ) (lib.splitString "\n" (builtins.readFile ../../.config/homebrew/Brewfile));
-            twice = lib.intersectLists casks (import ../apps.nix pkgs).casks;
+            apps = import ../apps.nix pkgs;
+            twice =
+              lib.intersectLists casks (apps.casks ++ apps.user) ++ lib.intersectLists apps.casks apps.user;
+            unknown = lib.subtractLists (lib.attrNames pkgs.dotfilesApps) apps.user;
           in
-          assert lib.assertMsg (twice == [ ]) "in both Brewfile and nix/apps.nix: ${toString twice}";
+          assert lib.assertMsg (
+            unknown == [ ]
+          ) "in `user` of nix/apps.nix but not in apps.json: ${toString unknown}";
+          assert lib.assertMsg (twice == [ ]) "installed twice (Brewfile, nix/apps.nix): ${toString twice}";
           pkgs.emptyFile;
       };
     };

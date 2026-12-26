@@ -35,6 +35,11 @@ pkgs: {
     superwhisper
   ];
 
+  # Names in apps.json that `dotfiles-apps` puts into ~/Applications/Nix Apps and
+  # keeps current without sudo (docs/app-updates.md). The other names in apps.json
+  # that are in no list here are recipes for apps the Brewfile still installs.
+  user = [ ];
+
   # Homebrew's names for everything above; the Brewfile must not repeat them.
   casks = [
     "activitywatch"

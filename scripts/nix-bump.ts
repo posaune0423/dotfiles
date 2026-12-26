@@ -3,10 +3,11 @@
 //   bun scripts/nix-bump.ts list
 //   bun scripts/nix-bump.ts outdated
 //   bun scripts/nix-bump.ts <name> [--now | --version <version>]
-//   bun scripts/nix-bump.ts <Homebrew cask> --team <Apple team ID>   (add an app)
+//   bun scripts/nix-bump.ts apps      (only the names in apps.json)
+//   bun scripts/nix-bump.ts <Homebrew cask> --team <Apple team ID> [--app <name.app>]   (add an app)
 //
 // By default only versions published at least MIN_AGE_DAYS ago are taken, so a
-// hijacked release has time to be noticed and pulled. `--now` takes the newest
+// hijacked release has time to be noticed and pulled. Apps wait APP_MIN_AGE_DAYS. `--now` takes the newest
 // version for a same-day security fix. Both only ever move up; `--version`
 // takes exactly that version, also a lower one.
 // The script changes lock files only; `just nix-switch` installs the result.
@@ -14,6 +15,14 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const MIN_AGE_DAYS = 3;
+/**
+ * Six hours, only for apps.json. A hijacked download or cask does not build
+ * there: the app needs the vendor's own Developer ID signature. What is left is
+ * a vendor whose release process was taken over, and the self-updating copy of
+ * the same app would have no delay at all. The hours skip releases that are
+ * replaced on the same day. Nothing else in nix/packages has that check.
+ */
+export const APP_MIN_AGE_DAYS = 0.25;
 const DAY = 86_400_000;
 const CLAUDE_URL = "https://downloads.claude.ai/claude-code-releases";
 const BREW_API = "https://formulae.brew.sh/api";
@@ -30,13 +39,14 @@ export type Deps = {
   now: Date;
 };
 type Source = {
+  minAgeDays: number;
   current: () => Record<string, string>;
   published: (name: string, choice: Choice) => Promise<Published[]>;
   lock: (name: string, target: Published, choice: Choice) => Promise<void>;
 };
 type Release = { repo: string; tag: string; asset: string; sha256: string; bins: Record<string, string> };
 type GitSource = { repo: string; tag: string; hash: string };
-type App = { version: string; url: string; sha256: string; team: string; app: string; bins?: Record<string, string> };
+export type App = { version: string; url: string; sha256: string; team: string; app: string; bins?: Record<string, string> };
 type GithubRelease = {
   tag_name: string;
   published_at: string;
@@ -64,13 +74,13 @@ export function compareVersions(a: string, b: string): number {
  * this is the highest version above the current one that is old enough. The
  * highest and not the latest by date: projects also publish fixes for old series.
  */
-export function pick(published: Published[], current: string | undefined, choice: Choice, now: Date): Published | undefined {
+export function pick(published: Published[], current: string | undefined, choice: Choice, now: Date, minAgeDays = MIN_AGE_DAYS): Published | undefined {
   if (choice.version) {
     const exact = published.find((entry) => entry.version === choice.version);
     if (!exact) throw new Error(`version ${choice.version} was not published, or its source only offers the newest one`);
     return exact;
   }
-  const newestAllowed = now.getTime() - (choice.now ? 0 : MIN_AGE_DAYS * DAY);
+  const newestAllowed = now.getTime() - (choice.now ? 0 : minAgeDays * DAY);
   return published
     .filter((entry) => Date.parse(entry.publishedAt) <= newestAllowed)
     .filter((entry) => current === undefined || compareVersions(entry.version, current) > 0)
@@ -112,6 +122,7 @@ function createSources(deps: Deps): Source[] {
 
   const npmFolder = file("npm");
   const npm: Source = {
+    minAgeDays: MIN_AGE_DAYS,
     current: () =>
       Object.fromEntries(
         readdirSync(npmFolder).map((name) => [name, read<{ version: string }>(join(npmFolder, name, "package.json")).version]),
@@ -168,6 +179,7 @@ function createSources(deps: Deps): Source[] {
 
   const releasesFile = file("releases.json");
   const releases: Source = {
+    minAgeDays: MIN_AGE_DAYS,
     current: () => Object.fromEntries(Object.entries(read<Record<string, Release>>(releasesFile)).map(([name, { tag }]) => [name, untag(tag)])),
     published: (name) => releaseVersions(read<Record<string, Release>>(releasesFile)[name]!.repo),
     async lock(name, { version }) {
@@ -183,6 +195,7 @@ function createSources(deps: Deps): Source[] {
 
   const gitFile = file("sources.json");
   const git: Source = {
+    minAgeDays: MIN_AGE_DAYS,
     current: () => Object.fromEntries(Object.entries(read<Record<string, GitSource>>(gitFile)).map(([name, { tag }]) => [name, untag(tag)])),
     published: (name) => releaseVersions(read<Record<string, GitSource>>(gitFile)[name]!.repo),
     async lock(name, { version }) {
@@ -203,6 +216,7 @@ function createSources(deps: Deps): Source[] {
     return json<ClaudeManifest>(`${CLAUDE_URL}/${version}/manifest.zst.json`);
   };
   const claude: Source = {
+    minAgeDays: MIN_AGE_DAYS,
     current: () => ({ "claude-code": read<ClaudeManifest>(claudeFile).version }),
     async published(_, choice) {
       const versions = choice.version
@@ -218,6 +232,7 @@ function createSources(deps: Deps): Source[] {
 
   const mysqlFile = file("mysql-client.json");
   const mysql: Source = {
+    minAgeDays: MIN_AGE_DAYS,
     current: () => ({ "mysql-client": read<{ version: string }>(mysqlFile).version }),
     async published() {
       const formula = await json<{ versions: { stable: string }; ruby_source_path: string }>(`${BREW_API}/formula/mysql-client.json`);
@@ -238,6 +253,7 @@ function createSources(deps: Deps): Source[] {
   type Cask = { version: string; url: string; sha256: string; ruby_source_path: string; artifacts: Record<string, unknown>[] };
   const cask = (name: string) => json<Cask>(`${BREW_API}/cask/${encodeURIComponent(name)}.json`);
   const apps: Source = {
+    minAgeDays: APP_MIN_AGE_DAYS,
     current: () => Object.fromEntries(Object.entries(read<Record<string, App>>(appsFile)).map(([name, { version }]) => [name, version])),
     async published(name) {
       const { version, ruby_source_path } = await cask(name);
@@ -247,7 +263,7 @@ function createSources(deps: Deps): Source[] {
       const all = read<Record<string, App>>(appsFile);
       const found = await cask(name);
       if (found.version !== version) throw new Error(`${name} changed to ${found.version} while it was read; run this again`);
-      write(appsFile, { ...all, [name]: { ...lockCask(name, found), team: all[name]!.team } });
+      write(appsFile, { ...all, [name]: { ...lockCask(name, found, all[name]!.app), team: all[name]!.team } });
     },
   };
 
@@ -258,10 +274,15 @@ function createSources(deps: Deps): Source[] {
 export function lockCask(
   name: string,
   cask: { version: string; url: string; sha256: string; artifacts: Record<string, unknown>[] },
+  /** For a cask that is an installer package: the app in it, which the cask does not name. */
+  packagedApp?: string,
 ): Omit<App, "team"> {
   if (!/^[0-9a-f]{64}$/.test(cask.sha256)) throw new Error(`${name} has no checksum, so it has to stay in the Brewfile`);
   if (!cask.url.startsWith("https://")) throw new Error(`${name} is not downloaded over https`);
   const names = cask.artifacts.flatMap((artifact) => (Array.isArray(artifact.app) ? [artifact.app[0] as unknown] : []));
+  if (packagedApp && names.length === 0 && cask.artifacts.filter((artifact) => Array.isArray(artifact.pkg)).length === 1) {
+    names.push(packagedApp);
+  }
   const [app] = names;
   if (names.length !== 1 || typeof app !== "string" || !/^[\w .+-]+\.app$/.test(app)) {
     throw new Error(`${name} does not install exactly one app, so it has to stay in the Brewfile`);
@@ -297,25 +318,26 @@ export function createBumper(deps: Deps) {
 
   return {
     current,
+    apps: () => Object.keys(read<Record<string, App>>(join(deps.packages, "apps.json"))),
 
     /** Moves one entry and returns its version afterwards. */
     async bump(name: string, choice: Choice): Promise<string> {
       const source = sources.find((entry) => name in entry.current());
       if (!source) throw new Error(`${name} is not pinned in nix/packages; nixpkgs tools move with \`just nix-update\``);
       const before = source.current()[name]!;
-      const target = pick(await source.published(name, choice), before, choice, deps.now);
+      const target = pick(await source.published(name, choice), before, choice, deps.now, source.minAgeDays);
       if (!target) return before;
       await source.lock(name, target, choice);
       return target.version;
     },
 
     /** Pins a cask that is not in apps.json yet. */
-    async addApp(name: string, team: string): Promise<string> {
+    async addApp(name: string, team: string, packagedApp?: string): Promise<string> {
       if (!/^[A-Z0-9]{10}$/.test(team)) throw new Error("--team needs the 10-character ID from `codesign -dv <app>`");
       if (name in current()) throw new Error(`${name} is already pinned; change its team in nix/packages/apps.json by hand`);
       const found = JSON.parse(await deps.fetchText(`${BREW_API}/cask/${encodeURIComponent(name)}.json`)) as Parameters<typeof lockCask>[1];
       const path = join(deps.packages, "apps.json");
-      write(path, { ...read<Record<string, App>>(path), [name]: { ...lockCask(name, found), team } });
+      write(path, { ...read<Record<string, App>>(path), [name]: { ...lockCask(name, found, packagedApp), team } });
       return found.version;
     },
 
@@ -328,7 +350,7 @@ export function createBumper(deps: Deps) {
             return {
               name,
               current: version,
-              ready: pick(published, version, { now: false }, deps.now)?.version,
+              ready: pick(published, version, { now: false }, deps.now, source.minAgeDays)?.version,
               newest: pick(published, version, { now: true }, deps.now)?.version,
             };
           } catch (error) {
@@ -344,7 +366,9 @@ export function createBumper(deps: Deps) {
 const realDeps = (): Deps => ({
   packages: join(import.meta.dir, "..", "nix", "packages"),
   async fetchText(url) {
-    const response = await fetch(url);
+    // CI runners share an address, and GitHub allows it few requests without a token.
+    const token = url.startsWith("https://api.github.com/") ? process.env.GITHUB_TOKEN : undefined;
+    const response = await fetch(url, token ? { headers: { Authorization: `Bearer ${token}` } } : {});
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     return response.text();
   },
@@ -363,12 +387,16 @@ async function main(args: string[]) {
     for (const [tool, version] of Object.entries(bumper.current()).sort()) console.log(`${tool} ${version}`);
     return;
   }
+  if (name === "apps") {
+    for (const app of bumper.apps()) console.log(app);
+    return;
+  }
   if (name === "outdated") {
     const entries = await bumper.outdated();
     for (const { name: tool, current, ready, newest, error } of entries) {
       if (error) console.error(`[fail] ${tool}: ${error}`);
       else if (ready) console.log(`${tool} ${current} -> ${ready}${newest === ready ? "" : ` (--now: ${newest})`}`);
-      else console.log(`${tool} ${current} (${newest} is under ${MIN_AGE_DAYS} days old; --now takes it)`);
+      else console.log(`${tool} ${current} (${newest} was published too recently; --now takes it)`);
     }
     if (entries.length === 0) console.log("everything in nix/packages is at its newest version");
     if (entries.some((entry) => entry.error)) process.exitCode = 1;
@@ -382,7 +410,7 @@ async function main(args: string[]) {
   };
   const team = value("--team");
   if (team) {
-    console.log(`${name} ${await bumper.addApp(name, team)} added to apps.json; list it in nix/apps.nix`);
+    console.log(`${name} ${await bumper.addApp(name, team, value("--app"))} added to apps.json; list it in nix/apps.nix`);
     return;
   }
   const before = bumper.current()[name];

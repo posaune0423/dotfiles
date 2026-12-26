@@ -33,6 +33,10 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
 - Add CLI tools to `nix/tools.nix`. Use `nix/packages/` for tools nixpkgs lacks or updates too
   slowly, and move them with `just nix-bump`. mise serves only repositories that pin their own
   versions.
+- Keep `scripts/app-update-check.ts` strict and fail closed. It decides which app updates merge
+  without a person, and `dotfiles-apps` applies the same rules on the Mac. Setting the repository
+  variables `APP_UPDATES` and `APP_UPDATES_MERGE`, or `stages.appUpdates`, is the owner's decision
+  (`docs/app-updates.md`).
 - Add Mac apps to `nix/apps.nix`, from nixpkgs first and `nix/packages/apps.json` second. Add an
   entry there with `just nix-bump <cask> --team <ID>`, and read the team ID from an app you already
   trust. Use a Brewfile cask only when a read-only copy in `/Applications/Nix Apps` would not do,
@@ -88,6 +92,7 @@ Run the checks that cover the change.
 | Shell command routing | `fish scripts/verify_fish_tool_routing.fish`, `sh scripts/verify_zsh_tool_routing.sh`, `sh scripts/verify_zsh_cloudsdk_python.sh` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just nix-check`, `just nix-build`, `just nix-verify`, `bun test scripts/nix-bump.test.ts` |
+| App update check, apply step, or workflow | `bun test scripts/app-update-check.test.ts scripts/app-apply.test.ts`, `sh scripts/verify_app_apply.sh` |
 | Shell environment or links of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
 | Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |
