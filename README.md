@@ -212,6 +212,8 @@ just update codex --now  # 当日中のセキュリティ修正を入れる
 just build && just apply
 ```
 
+`nix/packages/apps.json`のアプリは、公開から6時間で上げられます。人がコマンドを打たずに更新する仕組みは[docs/app-updates.md](docs/app-updates.md)にあります(まだ有効にしていません)。
+
 どちらも変わるのはlockファイルだけなので、gitで戻せます。
 
 #### Homebrew formula の版を固定する
