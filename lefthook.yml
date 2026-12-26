@@ -1,0 +1,26 @@
+# The checks before a commit and before a push. Both only look: they change no
+# file, stage nothing, and need no network. Skip them once with --no-verify.
+#
+# The groups are not called pre-commit and pre-push on purpose. lefthook gives
+# `pre-commit` a special step: it takes unstaged changes out of partly staged
+# files and puts them back later. The scripts read the staged version instead.
+# scripts/install-git-hooks.sh writes the git hooks that start these groups.
+min_version: 2.0.0
+output: [failure, execution_out]
+
+before-commit:
+  parallel: true
+  jobs:
+    - name: format and shellcheck
+      run: sh scripts/check-staged.sh
+      fail_text: "Run `just format`, then stage the result."
+    - name: secrets
+      run: gitleaks git --staged --no-banner --redact --log-level warn --verbose .
+      fail_text: "The staged changes look like they hold a secret. Take it out of the commit."
+
+before-push:
+  jobs:
+    - name: just check
+      run: sh scripts/check-push.sh
+      use_stdin: true
+      fail_text: "A check failed, see above. `just check` runs them again."

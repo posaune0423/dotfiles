@@ -51,7 +51,7 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、27個のツールも8個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは`package-lock.json`のハッシュで取得し、インストールスクリプトは実行しません。例外は`openclaw`で、自分のフォルダを片付けるだけのスクリプトを1つ、名前を挙げて実行します。Claude Codeは自動更新が止まるので、更新は`just update claude-code`で行います。
+`nix/packages`のものは、28個のツールも8個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。例外は`openclaw`で、自分のフォルダを片付けるだけのスクリプトを1つ、名前を挙げて実行します。Claude Codeは自動更新が止まるので、更新は`just update claude-code`で行います。
 
 Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作ります。`just update`のあとに`claude-code`の評価で失敗したら、nixpkgs側の引数の名前が変わっています。`nix/packages/default.nix`を直すか、`flake.lock`を戻してください。
 
@@ -407,7 +407,7 @@ done
 | mise | `sheldon` | 0.8.5 | `sheldon` | 0.8.6 |
 | mise | `gcloud` | 590.0.1 | `google-cloud-sdk` | 594.0.0 |
 | mise | `aws` | 2.38.5 | `awscli2` | 2.36.31 |
-| mise | `terraform` | 1.17.0 | `terraform` | 1.17.3 |
+| mise | `terraform` | 1.17.0 | `dotfiles.terraform` | 1.17.3 |
 | mise | `act` | 0.2.89 | `act` | 0.2.99 |
 | mise | `railway` | 5.71.0 | `railway` | 5.77.1 |
 | mise | `supabase` | 2.122.0 | `supabase-cli` | 2.111.0 |

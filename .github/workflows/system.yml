@@ -1,0 +1,110 @@
+# The whole system on a clean Mac: after each merge, and once a day. No pull
+# request waits for it. `just build` runs the same tests on the real Mac, and
+# `just apply` refuses a build that did not pass them.
+name: System
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 19 * * *" # 04:17 in Japan
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One run at a time. A newer one takes the place of the one that waits.
+concurrency:
+  group: system
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Nix system build
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Take packages from earlier runs
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/nix-cache
+          key: nix-${{ hashFiles('flake.lock', 'nix/packages/**') }}
+          restore-keys: nix-
+
+      - name: Let Nix use them
+        run: sh scripts/ci-nix-cache.sh use "$HOME/nix-cache"
+
+      # `default` is what `just apply` activates. Only it uses the account that
+      # runs the build, here the runner's. The account is a placeholder and
+      # nothing is activated.
+      - name: Build the system
+        run: |
+          df -h /nix
+          nix build --impure --keep-going --max-jobs 3 --print-build-logs --out-link result '.#darwinConfigurations.default.system'
+          nix path-info -Sh ./result
+          df -h /nix
+
+      # Before the tests, so a failed test does not cost the next run its packages.
+      - name: Collect the packages for later runs
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sh scripts/ci-nix-cache.sh save "$HOME/nix-cache"
+
+      - name: Keep them
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/nix-cache
+          key: nix-${{ hashFiles('flake.lock', 'nix/packages/**') }}
+
+      - name: Run the tools and check the app signatures
+        run: sh scripts/verify_nix_build.sh ./result
+
+      - name: Check that shells and links survive a switch
+        run: |
+          sh scripts/verify_nix_shell_env.sh ./result
+          sh scripts/verify_nix_links.sh ./result
+
+      - name: Check the step that copies the apps
+        run: |
+          sh scripts/verify_nix_apps.sh ./result
+          sudo sh scripts/verify_nix_apps.sh ./result
+
+      - name: Build the system with every stage on
+        run: nix build --keep-going --max-jobs 3 --print-build-logs --out-link result-all '.#system-all-stages'
+
+  # Nobody watches this workflow, so its result goes into one issue.
+  report:
+    name: Report the result
+    needs: build
+    if: "!cancelled() && github.ref_name == github.event.repository.default_branch"
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TITLE: mainのシステム全体のビルドが失敗しています
+      RESULT: ${{ needs.build.result }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - name: Open, update, or close the issue
+        run: |
+          issue="$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title \
+            --jq '[.[] | select(.title == env.TITLE)][0].number // empty')"
+          text="$RESULT: $GITHUB_SHA $RUN_URL"
+          if [ "$RESULT" = success ]; then
+            [ -z "$issue" ] || gh issue close "$issue" --comment "直りました。$text"
+          elif [ -n "$issue" ]; then
+            gh issue comment "$issue" --body "$text"
+          else
+            gh issue create --title "$TITLE" --body "\`just apply\`の前に直してください。$text"
+          fi

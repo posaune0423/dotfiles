@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { compareVersions, createBumper, flakeInputs, lockCask, pick, stableNpmVersions } from "./nix-bump";
@@ -99,7 +99,8 @@ describe("bumping", () => {
 
   const put = (path: string, value: unknown) => writeFileSync(join(packages, path), JSON.stringify(value));
   const get = (path: string) => JSON.parse(readFileSync(join(packages, path), "utf8"));
-  const bumper = (run: (command: string[]) => string = () => "") =>
+  const HASH = `sha256-${"A".repeat(43)}=`;
+  const bumper = (run: (command: string[]) => string = () => HASH) =>
     createBumper({
       packages,
       now,
@@ -135,6 +136,7 @@ describe("bumping", () => {
       url: "https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0-macos15-arm64.tar.gz",
       hash: "sha256-old",
     });
+    put("terraform.json", { version: "1.0.0", url: "https://example.com/terraform_1.0.0_darwin_arm64.zip", sha256: "0" });
     put("apps.json", {
       app: { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345" },
     });
@@ -159,6 +161,18 @@ describe("bumping", () => {
         ruby_source_path: "Casks/a/app.rb",
         artifacts: [{ app: ["App.app"] }],
       },
+      "releases/terraform?limit": [
+        { version: "1.2.0-rc1", timestamp_created: OLD, is_prerelease: true },
+        { version: "1.1.0", timestamp_created: OLD, is_prerelease: false },
+      ],
+      "releases/terraform/1.1.0": {
+        builds: [
+          { os: "linux", arch: "arm64", url: "https://example.com/terraform_1.1.0_linux_arm64.zip" },
+          { os: "darwin", arch: "arm64", url: "https://example.com/terraform_1.1.0_darwin_arm64.zip" },
+        ],
+        url_shasums: "https://example.com/terraform_1.1.0_SHA256SUMS",
+      },
+      terraform_1: `${"d".repeat(64)}  terraform_1.1.0_linux_arm64.zip\n${"e".repeat(64)}  terraform_1.1.0_darwin_arm64.zip\n`,
       "homebrew-cask/commits": [{ commit: { committer: { date: OLD } } }],
     };
   });
@@ -171,6 +185,26 @@ describe("bumping", () => {
     expect(get("npm/web/package.json")).toMatchObject({ version: "1.1.0", dependencies: { "@acme/web": "1.1.0" } });
     expect(commands[0]).toContain("--ignore-scripts");
     expect(before()).toBe("--before=2026-12-22T00:00:00.000Z");
+    expect(readFileSync(join(packages, "npm/web/tarballs.hash"), "utf8")).toBe(`${HASH}\n`);
+  });
+
+  test("npm: a tarball that does not match the lock changes nothing", async () => {
+    const failing = bumper((command) => {
+      if (command.some((argument) => argument.endsWith("npm-tarballs.mjs"))) throw new Error("wrong content");
+      return "";
+    });
+    await expect(failing.bump("web", { now: false })).rejects.toThrow("nothing was changed");
+    expect(get("npm/web/package.json").version).toBe("1.0.0");
+    expect(existsSync(join(packages, "npm/web/tarballs.hash"))).toBe(false);
+  });
+
+  test("terraform: takes the checksum of the build for this Mac", async () => {
+    expect(await bumper().bump("terraform", { now: false })).toBe("1.1.0");
+    expect(get("terraform.json")).toEqual({
+      version: "1.1.0",
+      url: "https://example.com/terraform_1.1.0_darwin_arm64.zip",
+      sha256: "e".repeat(64),
+    });
   });
 
   test("npm: --now lifts the age rule, --version keeps it for dependencies", async () => {
@@ -274,7 +308,7 @@ test("every package and app in nix/packages can be bumped", () => {
   expect(own.filter((name) => !(name in known))).toEqual([]);
   // A lock file that no source reads would silently stop getting updates.
   const locks = readdirSync(real).filter((name) => name.endsWith(".json"));
-  expect(locks.sort()).toEqual(["apps.json", "claude-code.json", "mysql-client.json", "releases.json", "sources.json"]);
+  expect(locks.sort()).toEqual(["apps.json", "claude-code.json", "mysql-client.json", "releases.json", "sources.json", "terraform.json"]);
 });
 
 test("no pinned entry has the name of a flake input, so `just update <name>` is clear", () => {

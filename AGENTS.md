@@ -78,7 +78,9 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
 ## Validation
 
 Run `just lint` while you work, and `just check` and `git diff --check` before you commit, from the
-repository root. Add a new check as one line in `scripts/checks.txt`. Use the existing `just` recipes
+repository root. The git hooks (`lefthook.yml`) check staged files at each commit and run `just check`
+before a push. They only look. Fix what they report instead of using `--no-verify`. Add a new check
+as one line in `scripts/checks.txt`, and to `ci.yml` when nobody may skip it. Use the existing `just` recipes
 for ordinary changes. For shell routing, installer, or privacy regressions, add or update an
 isolated check under `scripts/`. Use a temporary `HOME` or `ZDOTDIR` and check command
 resolution, output, or exit status.
@@ -89,8 +91,9 @@ Run the checks that cover the change.
 | --- | --- |
 | Git configuration and privacy | `sh scripts/verify_gitconfig_privacy.sh` |
 | Shell command routing | `fish scripts/verify_fish_tool_routing.fish`, `sh scripts/verify_zsh_tool_routing.sh`, `sh scripts/verify_zsh_cloudsdk_python.sh` |
+| Git hooks | `sh scripts/verify_git_hooks.sh` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
-| Flake, tools, or packages | `just check`, `just build` |
+| Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
 | Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |

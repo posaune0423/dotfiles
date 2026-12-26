@@ -501,11 +501,23 @@ Superwhisper はモードと設定を `~/Documents/superwhisper/` 配下の JSON
 
 ### CI
 
+検査は、早く分かる場所から順に動きます。`git commit`と`git push`の検査は[lefthook](https://github.com/evilmartians/lefthook)が動かし、ファイルもステージも変えません。1回だけ飛ばすときは`--no-verify`を付けます。
+
+| いつ | 何を | 定義 |
+|---|---|---|
+| `git commit` | ステージした内容だけの書式と`shellcheck`、秘密情報の検査(`gitleaks`) | `lefthook.yml`, `scripts/check-staged.sh` |
+| `git push` | `just check` | `lefthook.yml`, `scripts/checks.txt`（1行に1つ） |
+| `just build` | システム全体のビルドと、ツール、署名、シェル、リンクの検査。通らないと`just apply`できない | `scripts/build.sh` |
+| すべてのPR | 書式、lint、シェルと設定の検査、Nixの構成の評価(Linux) | `.github/workflows/ci.yml` |
+| パッケージが変わるPR | 変わったツールとアプリだけのビルドと検査(Mac) | `.github/workflows/ci.yml`, `nix/changed.nix` |
+| マージのあとと、1日1回 | システム全体のビルドと検査を、何も入っていないMacで行う。失敗するとIssueが1つ開き、直ると閉じる | `.github/workflows/system.yml` |
+
+gitのhookは`just apply`がcloneに書き込み、すべてのworktreeで働きます。今すぐ入れるときは`sh scripts/install-git-hooks.sh`を実行します。ほかの人が書いたhookは置き換えません。
+
 | area | tool | config |
 |---|---|---|
 | Format check | `scripts/format.sh --check` | `justfile`, `scripts/format/*.sh` |
 | Lint check | `just lint` (`scripts/format.sh --check` + `shellcheck`) | `justfile` |
-| All local checks | `just check` | `scripts/checks.txt`（1行に1つ） |
-| GitHub Actions | `CI` workflow (`format` / `lint` / `verify`) | `.github/workflows/ci.yml` |
+| Git hooks | `sh scripts/verify_git_hooks.sh` | `lefthook.yml`, `scripts/install-git-hooks.sh` |
 | Brewfile ownership | `sh scripts/verify_brewfile.sh` | `.config/homebrew/Brewfile`, `.config/homebrew/Brewfile.lock`, `.config/mise/config.toml` |
 | Homebrew version lock | `sh scripts/verify_brew_lock.sh` | `scripts/brew-lock.sh` |
