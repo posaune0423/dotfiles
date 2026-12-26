@@ -35,7 +35,7 @@ jobs:
           tool: just,shfmt,shellcheck,stylua,taplo-cli
 
       - name: Run format check
-        run: just format
+        run: ./scripts/format.sh --check
 
   lint:
     name: Lint Check (just lint)
@@ -97,6 +97,11 @@ jobs:
       - name: Verify Homebrew version lock
         run: sh scripts/verify_brew_lock.sh
 
+      - name: Verify that a failed check stops a build
+        run: |
+          sh scripts/verify_run_checks.sh
+          sh scripts/verify_build_apply.sh
+
   nix:
     name: Nix configuration
     runs-on: macos-latest
@@ -124,7 +129,7 @@ jobs:
         run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.links' '.#checks.aarch64-darwin.apps'
 
   # The whole system with a placeholder account. Nothing is activated.
-  nix-build:
+  nix-system:
     name: Nix system build
     if: github.event_name != 'push' || github.ref == 'refs/heads/main'
     runs-on: macos-latest
@@ -138,7 +143,7 @@ jobs:
       - name: Install Nix
         uses: ./.github/actions/install-nix
 
-      # `default` is what `just nix-switch` activates. Only it uses the account
+      # `default` is what `just apply` activates. Only it uses the account
       # that runs the build, here the runner's.
       # Packages compiled here fail first, before the long downloads.
       - name: Build the packages compiled from source

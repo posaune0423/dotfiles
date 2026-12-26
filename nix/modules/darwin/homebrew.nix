@@ -13,7 +13,7 @@ in
     enable = true;
     onActivation = {
       # A switch installs what is missing and nothing else. Upgrades stay in
-      # `just update`; undeclared packages are removed by hand after review,
+      # `just update-homebrew`; undeclared packages are removed by hand after review,
       # because `brew bundle cleanup` also rewrites Homebrew's trust store.
       autoUpdate = false;
       upgrade = false;

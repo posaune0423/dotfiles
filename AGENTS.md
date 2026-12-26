@@ -12,12 +12,12 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   without `--dry-run`, `scripts/macos-network.sh` with `use`, `apply`, or `export-defaults`,
   `scripts/raycast-defaults.sh apply`, or `scripts/macos-defaults.sh apply`.
   Preserve the installer's backup and dry-run behavior when changing target replacement.
-- Get explicit authorization before `just nix-switch`, `just nix-rollback`, `darwin-rebuild switch`,
-  or `nix-collect-garbage`. `just nix-build` changes nothing on the Mac. Follow the order in
+- Get explicit authorization before `just apply`, `just rollback`, `darwin-rebuild switch`,
+  or `nix-collect-garbage`. `just build` changes nothing on the Mac. Follow the order in
   `docs/nix-migration.md`: pulling the emptied mise config before activation removes every tool.
-- Keep `brew bundle cleanup` out of `just update`. It uninstalls packages and resets Homebrew's
-  trust store. Use `just brew-lock bump <formula>` to change a locked version. It upgrades the
-  live install and updates the lock and pin together.
+- Keep `brew bundle cleanup` out of `just update-homebrew`. It uninstalls packages and resets
+  Homebrew's trust store. Use `just pin-homebrew bump <formula>` to change a locked version. It
+  upgrades the live install and updates the lock and pin together.
 - Update the matching `README.md` section when changing the installer link table, the tool
   inventory, or another documented configuration contract.
 - Follow the submodule's own instructions for edits in `dotagents/`. Initialize missing content with
@@ -31,10 +31,10 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   startup with `status is-interactive`. Keep `zz_mise_path.fish` last so installer-added paths
   cannot shadow Nix tools or the mise shims in front of them. Preserve Zsh's environment-only, login, and interactive boundaries.
 - Add CLI tools to `nix/tools.nix`. Use `nix/packages/` for tools nixpkgs lacks or updates too
-  slowly, and move them with `just nix-bump`. mise serves only repositories that pin their own
+  slowly, and move them with `just update`. mise serves only repositories that pin their own
   versions.
 - Add Mac apps to `nix/apps.nix`, from nixpkgs first and `nix/packages/apps.json` second. Add an
-  entry there with `just nix-bump <cask> --team <ID>`, and read the team ID from an app you already
+  entry there with `just update <cask> --team <ID>`, and read the team ID from an app you already
   trust. Use a Brewfile cask only when a read-only copy in `/Applications/Nix Apps` would not do,
   and put it in the group that says why. Use `mas` for App Store apps.
 - Keep `programs.zsh` and `programs.bash` off in nix-darwin. Their `/etc` files replace the
@@ -77,7 +77,8 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
 
 ## Validation
 
-Run `just lint` and `git diff --check` from the repository root. Use the existing `just` recipes
+Run `just lint` while you work, and `just check` and `git diff --check` before you commit, from the
+repository root. Add a new check as one line in `scripts/checks.txt`. Use the existing `just` recipes
 for ordinary changes. For shell routing, installer, or privacy regressions, add or update an
 isolated check under `scripts/`. Use a temporary `HOME` or `ZDOTDIR` and check command
 resolution, output, or exit status.
@@ -89,14 +90,14 @@ Run the checks that cover the change.
 | Git configuration and privacy | `sh scripts/verify_gitconfig_privacy.sh` |
 | Shell command routing | `fish scripts/verify_fish_tool_routing.fish`, `sh scripts/verify_zsh_tool_routing.sh`, `sh scripts/verify_zsh_cloudsdk_python.sh` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
-| Flake, tools, or packages | `just nix-check`, `just nix-build`, `just nix-verify`, `bun test scripts/nix-bump.test.ts` |
+| Flake, tools, or packages | `just check`, `just build` |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
 | Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |
 | Raycast defaults on macOS | `sh scripts/verify_raycast_defaults.sh` |
 | macOS defaults | `sh scripts/verify_macos_defaults.sh` |
-| macOS app shortcuts | `just test-macos-app-shortcuts` |
+| macOS app shortcuts | `bun test scripts/macos-app-shortcuts.test.ts` |
 | Superwhisper settings | `sh scripts/verify_superwhisper_settings.sh` |
 
 Check changed behavior directly. Report local checks, CI, and live login-shell or app smoke

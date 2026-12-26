@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compareVersions, createBumper, lockCask, pick, stableNpmVersions } from "./nix-bump";
+import { compareVersions, createBumper, flakeInputs, lockCask, pick, stableNpmVersions } from "./nix-bump";
 
 const now = new Date("2026-12-25T00:00:00Z");
 const OLD = "2026-12-01T00:00:00Z";
@@ -248,7 +248,7 @@ describe("bumping", () => {
   test("stays put when there is nothing newer, and names an unknown tool", async () => {
     pages["repos/acme/tool/releases"] = [release("v0.9.9", OLD)];
     expect(await bumper().bump("tool", { now: true })).toBe("1.0.0");
-    await expect(bumper().bump("ripgrep", { now: false })).rejects.toThrow("nix-update");
+    await expect(bumper().bump("ripgrep", { now: false })).rejects.toThrow("just update nixpkgs");
   });
 
   test("outdated: tells apart what is ready and what is too young, and keeps going after an error", async () => {
@@ -275,4 +275,17 @@ test("every package and app in nix/packages can be bumped", () => {
   // A lock file that no source reads would silently stop getting updates.
   const locks = readdirSync(real).filter((name) => name.endsWith(".json"));
   expect(locks.sort()).toEqual(["apps.json", "claude-code.json", "mysql-client.json", "releases.json", "sources.json"]);
+});
+
+test("no pinned entry has the name of a flake input, so `just update <name>` is clear", () => {
+  const root = join(import.meta.dir, "..");
+  const inputs = flakeInputs(readFileSync(join(root, "flake.lock"), "utf8"));
+  const { current } = createBumper({
+    packages: join(root, "nix/packages"),
+    fetchText: () => Promise.reject(new Error("no network")),
+    run: () => "",
+    now: new Date(),
+  });
+  expect(inputs).toContain("nixpkgs");
+  expect(Object.keys(current()).filter((name) => inputs.includes(name))).toEqual([]);
 });

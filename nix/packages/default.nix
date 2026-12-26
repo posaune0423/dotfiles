@@ -151,7 +151,7 @@ in
 npmClis
 // lib.mapAttrs releaseBinary (lib.importJSON ./releases.json)
 // {
-  # `manifest` is nixpkgs' own argument. If `just nix-update` brings a nixpkgs
+  # `manifest` is nixpkgs' own argument. If `just update` brings a nixpkgs
   # that renamed it, evaluation fails here, before anything is built.
   claude-code = pkgs.claude-code.override { manifest = lib.importJSON ./claude-code.json; };
 

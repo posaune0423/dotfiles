@@ -38,13 +38,13 @@ git clone --recurse-submodules https://github.com/posaune0423/dotfiles.git ~/ghq
 cd ~/ghq/github.com/posaune0423/dotfiles
 export NIX_CONFIG="experimental-features = nix-command flakes"
 nix run '.#build'
-nix run '.#switch'
+nix run '.#apply'
 ```
 
 - cloneの場所は変えないでください。リンクがこの場所を指します。
-- `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、もう一度`nix run '.#switch'`を実行します。
+- `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、もう一度`nix run '.#apply'`を実行します。
 - アプリの管理を許可するか聞かれたら、ターミナルに許可します。
-- 次からは`just nix-build`と`just nix-switch`が使えます。
+- 次からは`just build`と`just apply`が使えます。
 
 ここまでで、CLIツール、アプリ、フォント、リンク、システム設定が揃います。sudoのTouch ID、ダークモード、キーリピート、トラックパッド、Finder、Dock、スクリーンショットの形式も含みます。
 

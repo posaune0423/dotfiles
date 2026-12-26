@@ -16,7 +16,7 @@ if [ "${1:-}" = "--dry-run" ]; then
 fi
 RESULT="${1:-./result}"
 if ! SYSTEM="$(CDPATH='' cd -- "$RESULT" 2> /dev/null && pwd -P)"; then
-  echo "[fail] $RESULT is not a build; run this where you ran just nix-build" >&2
+  echo "[fail] $RESULT is not a build; run this where you ran just build" >&2
   exit 1
 fi
 TABLE="$(nix-store --query --requisites "$SYSTEM" | grep -e '-dotfiles-links\.tsv$' || true)"

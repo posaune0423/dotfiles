@@ -1,5 +1,7 @@
 // Move the packages and apps that nix/packages pins, without waiting for nixpkgs.
 //
+//   bun scripts/nix-bump.ts                    (every flake input and every entry here)
+//   bun scripts/nix-bump.ts <flake input>
 //   bun scripts/nix-bump.ts list
 //   bun scripts/nix-bump.ts outdated
 //   bun scripts/nix-bump.ts <name> [--now | --version <version>]
@@ -9,7 +11,7 @@
 // hijacked release has time to be noticed and pulled. `--now` takes the newest
 // version for a same-day security fix. Both only ever move up; `--version`
 // takes exactly that version, also a lower one.
-// The script changes lock files only; `just nix-switch` installs the result.
+// The script changes lock files only; `just apply` installs the result.
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -289,6 +291,12 @@ export function lockCask(
   };
 }
 
+/** The flake inputs that `nix flake update` can move by name. */
+export function flakeInputs(lock: string): string[] {
+  const { nodes, root } = JSON.parse(lock) as { nodes: Record<string, { inputs?: Record<string, unknown> }>; root: string };
+  return Object.keys(nodes[root]?.inputs ?? {});
+}
+
 export type Outdated = { name: string; current: string; ready?: string; newest?: string; error?: string };
 
 export function createBumper(deps: Deps) {
@@ -301,7 +309,7 @@ export function createBumper(deps: Deps) {
     /** Moves one entry and returns its version afterwards. */
     async bump(name: string, choice: Choice): Promise<string> {
       const source = sources.find((entry) => name in entry.current());
-      if (!source) throw new Error(`${name} is not pinned in nix/packages; nixpkgs tools move with \`just nix-update\``);
+      if (!source) throw new Error(`${name} is not pinned in nix/packages; nixpkgs tools move with \`just update nixpkgs\``);
       const before = source.current()[name]!;
       const target = pick(await source.published(name, choice), before, choice, deps.now);
       if (!target) return before;
@@ -358,8 +366,33 @@ const realDeps = (): Deps => ({
 
 async function main(args: string[]) {
   const [name, ...flags] = args;
-  const bumper = createBumper(realDeps());
-  if (!name || name === "list") {
+  const deps = realDeps();
+  const bumper = createBumper(deps);
+  const flake = join(deps.packages, "..", "..");
+  const updateInputs = (...inputs: string[]) =>
+    deps.run(["nix", "--extra-experimental-features", "nix-command flakes", "flake", "update", ...inputs], flake);
+  if (!name) {
+    updateInputs();
+    const entries = await bumper.outdated();
+    for (const { name: tool, current, ready, error } of entries) {
+      try {
+        if (error) throw new Error(error);
+        if (ready) console.log(`${tool} ${current} -> ${await bumper.bump(tool, { now: false })}`);
+      } catch (failure) {
+        // One vendor that is down must not hold back the others.
+        console.error(`[fail] ${tool}: ${failure instanceof Error ? failure.message : String(failure)}`);
+        process.exitCode = 1;
+      }
+    }
+    return;
+  }
+  if (flakeInputs(readFileSync(join(flake, "flake.lock"), "utf8")).includes(name)) {
+    if (flags.length > 0) throw new Error(`${name} is a flake input; it takes no options`);
+    updateInputs(name);
+    return;
+  }
+  if (name.startsWith("-")) throw new Error(`name one tool or app before ${name}`);
+  if (name === "list") {
     for (const [tool, version] of Object.entries(bumper.current()).sort()) console.log(`${tool} ${version}`);
     return;
   }
