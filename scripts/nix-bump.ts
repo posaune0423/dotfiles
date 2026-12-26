@@ -37,7 +37,16 @@ type Source = {
   published: (name: string, choice: Choice) => Promise<Published[]>;
   lock: (name: string, target: Published, choice: Choice) => Promise<void>;
 };
-type Release = { repo: string; tag: string; asset: string; sha256: string; bins: Record<string, string> };
+type Release = {
+  repo: string;
+  tag: string;
+  /** {version} and {target} stand for the version and the publisher's name of the system. */
+  asset: string;
+  /** The publisher's own checksum file, where there is one; {asset} stands for the download. */
+  checksums?: string;
+  bins: Record<string, string>;
+  systems: Record<string, { target: string; sha256: string }>;
+};
 type GitSource = { repo: string; tag: string; hash: string };
 type App = { version: string; url: string; sha256: string; team: string; app: string; bins?: Record<string, string> };
 type GithubRelease = {
@@ -92,13 +101,23 @@ const read = <T>(path: string) => JSON.parse(readFileSync(path, "utf8")) as T;
 const write = (path: string, value: unknown) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 const untag = (tag: string) => tag.replace(/^v/, "");
 
-/** The hash of all tarballs in one lock, as nix/packages/npm-cli.nix downloads them. */
-export function tarballsHash(deps: Pick<Deps, "run">, lockPath: string): string {
+/** The systems of flake.nix, with the names that npm uses for them. */
+const NPM_SYSTEMS = {
+  "aarch64-darwin": ["darwin", "arm64"],
+  "aarch64-linux": ["linux", "arm64"],
+  "x86_64-linux": ["linux", "x64"],
+} as const;
+
+/** The hash of all tarballs in one lock for each system, as nix/packages/npm-cli.nix downloads them. */
+export const tarballsHashes = (deps: Pick<Deps, "run">, lockPath: string): Record<string, string> =>
+  Object.fromEntries(Object.entries(NPM_SYSTEMS).map(([system, platform]) => [system, tarballsHash(deps, lockPath, platform)]));
+
+function tarballsHash(deps: Pick<Deps, "run">, lockPath: string, platform: readonly [os: string, cpu: string]): string {
   const work = mkdtempSync(join(tmpdir(), "npm-tarballs-"));
   try {
     const folder = join(work, "tarballs");
     const script = join(import.meta.dir, "..", "nix", "packages", "npm-tarballs.mjs");
-    deps.run([process.execPath, "--no-env-file", "--no-install", script, lockPath, folder, "darwin", "arm64"], work);
+    deps.run([process.execPath, "--no-env-file", "--no-install", script, lockPath, folder, ...platform], work);
     const hash = deps.run(["nix", "--extra-experimental-features", "nix-command", "hash", "path", folder], work).trim();
     if (!/^sha256-[A-Za-z0-9+/]{43}=$/.test(hash)) throw new Error("nix did not report the hash of the tarballs");
     return hash;
@@ -152,7 +171,7 @@ function createSources(deps: Deps): Source[] {
     async lock(name, { version, publishedAt }, choice) {
       const folder = join(npmFolder, name);
       const [manifestPath, lockPath] = [join(folder, "package.json"), join(folder, "package-lock.json")];
-      const hashPath = join(folder, "tarballs.hash");
+      const hashesPath = join(folder, "tarballs.json");
       const before = { manifest: readFileSync(manifestPath), lock: readFileSync(lockPath) };
       const manifest = read<{ dependencies: Record<string, string> }>(manifestPath);
       const packageName = Object.keys(manifest.dependencies)[0]!;
@@ -177,7 +196,7 @@ function createSources(deps: Deps): Source[] {
           ],
           folder,
         );
-        writeFileSync(hashPath, `${tarballsHash(deps, lockPath)}\n`);
+        write(hashesPath, tarballsHashes(deps, lockPath));
       } catch (error) {
         writeFileSync(manifestPath, before.manifest);
         writeFileSync(lockPath, before.lock);
@@ -194,10 +213,24 @@ function createSources(deps: Deps): Source[] {
       const all = read<Record<string, Release>>(releasesFile);
       const entry = all[name]!;
       const release = await releaseOf(entry.repo, version);
-      const assetName = entry.asset.replace("{version}", version);
-      const digest = release.assets.find((asset) => asset.name === assetName)?.digest;
-      if (!digest?.startsWith("sha256:")) throw new Error(`${entry.repo} ${release.tag_name} has no SHA-256 for ${assetName}`);
-      write(releasesFile, { ...all, [name]: { ...entry, tag: release.tag_name, sha256: digest.slice("sha256:".length) } });
+      // Every system moves together; one missing download keeps the old version.
+      const systems = await Promise.all(
+        Object.entries(entry.systems).map(async ([system, { target }]) => {
+          const assetName = entry.asset.replace("{version}", version).replace("{target}", target);
+          const digest = release.assets.find((asset) => asset.name === assetName)?.digest;
+          if (!digest?.startsWith("sha256:")) throw new Error(`${entry.repo} ${release.tag_name} has no SHA-256 for ${assetName}`);
+          const sha256 = digest.slice("sha256:".length);
+          if (entry.checksums) {
+            const sums = `https://github.com/${entry.repo}/releases/download/${release.tag_name}/${entry.checksums.replace("{asset}", assetName)}`;
+            const lines = (await deps.fetchText(sums)).split("\n").map((line) => line.trim().split(/\s+\*?/));
+            if (!lines.some(([sum, file]) => sum === sha256 && file === assetName)) {
+              throw new Error(`${sums} does not confirm the SHA-256 of ${assetName}`);
+            }
+          }
+          return [system, { target, sha256 }] as const;
+        }),
+      );
+      write(releasesFile, { ...all, [name]: { ...entry, tag: release.tag_name, systems: Object.fromEntries(systems) } });
     },
   };
 
@@ -239,6 +272,11 @@ function createSources(deps: Deps): Source[] {
   // HashiCorp publishes neither on GitHub nor with a digest in its API.
   const terraformFile = file("terraform.json");
   const HASHICORP = "https://api.releases.hashicorp.com/v1/releases/terraform";
+  const TERRAFORM_SYSTEMS = {
+    "aarch64-darwin": ["darwin", "arm64"],
+    "aarch64-linux": ["linux", "arm64"],
+    "x86_64-linux": ["linux", "amd64"],
+  } as const;
   type HashicorpRelease = {
     version: string;
     timestamp_created: string;
@@ -254,11 +292,16 @@ function createSources(deps: Deps): Source[] {
         .map((release) => ({ version: release.version, publishedAt: release.timestamp_created })),
     async lock(_, { version }) {
       const release = await json<HashicorpRelease>(`${HASHICORP}/${version}`);
-      const url = release.builds.find((build) => build.os === "darwin" && build.arch === "arm64")?.url;
-      const sums = await deps.fetchText(release.url_shasums);
-      const sha256 = sums.split("\n").map((line) => line.split(/\s+/)).find(([, name]) => name && url?.endsWith(`/${name}`))?.[0];
-      if (!url || !/^[0-9a-f]{64}$/.test(sha256 ?? "")) throw new Error(`terraform ${version} has no SHA-256 for this Mac`);
-      write(terraformFile, { version, url, sha256 });
+      const sums = (await deps.fetchText(release.url_shasums)).split("\n").map((line) => line.split(/\s+/));
+      const systems = Object.fromEntries(
+        Object.entries(TERRAFORM_SYSTEMS).map(([system, [os, arch]]) => {
+          const url = release.builds.find((build) => build.os === os && build.arch === arch)?.url;
+          const sha256 = sums.find(([, name]) => name && url?.endsWith(`/${name}`))?.[0];
+          if (!url || !/^[0-9a-f]{64}$/.test(sha256 ?? "")) throw new Error(`terraform ${version} has no SHA-256 for ${system}`);
+          return [system, { url, sha256 }];
+        }),
+      );
+      write(terraformFile, { version, systems });
     },
   };
 
