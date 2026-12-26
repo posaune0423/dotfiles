@@ -1,4 +1,5 @@
-# Every command line tool on this Mac. `pkgs.dotfiles` holds the packages from
+# Every command line tool, for every system: a package that some system lacks
+# says so in its `meta.platforms`. `pkgs.dotfiles` holds the packages from
 # nix/packages; everything else comes from the nixpkgs revision in flake.lock.
 pkgs: with pkgs; [
   # Files

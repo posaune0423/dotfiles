@@ -21,6 +21,7 @@
   bins,
   nodejs' ? nodejs,
   postInstall ? "",
+  platforms ? lib.platforms.all,
 }:
 let
   npmRoot = ./npm + "/${name}";
@@ -122,6 +123,9 @@ stdenvNoCC.mkDerivation (
         lib.match "\\(?(MIT|Apache-2\\.0|ISC|MPL-2\\.0)( OR .*)?"
           lock.packages."node_modules/${package}".license or "" != null;
     };
-    meta.mainProgram = lib.head bins;
+    meta = {
+      inherit platforms;
+      mainProgram = lib.head bins;
+    };
   }
 )
