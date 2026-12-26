@@ -47,18 +47,21 @@
         '';
         check-drift = app "Compare this Mac with the config; changes nothing" ''
           ${pickHost}
-          exec ${checkDrift} --host "$host" "$@"
+          exec ${checkDrift} --config "darwinConfigurations.$host" "$@"
         '';
         # The drift check stops when a value changed outside Nix would be lost
         # (--overwrite goes on).
         apply = app "Show the drift, then activate the tested ./result (asks for the sudo password)" ''
           ${pickHost}
-          exec /bin/sh scripts/apply.sh ${checkDrift} --host "$host" "$@"
+          exec /bin/sh scripts/apply.sh ${checkDrift} --config "darwinConfigurations.$host" "$@"
         '';
         rollback = app "Return to the previous generation (asks for the sudo password)" ''
           sudo nix-env -p /nix/var/nix/profiles/system --rollback
           sudo /nix/var/nix/profiles/system/activate
         '';
-      };
+      }
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
+        import ./linux-apps.nix { inherit app checkDrift; }
+      );
     };
 }

@@ -2,8 +2,11 @@
 { inputs, ... }:
 {
   perSystem =
-    { system, ... }:
+    { pkgs, system, ... }:
     {
+      # So that a check on one system can look at the packages of another.
+      legacyPackages = pkgs;
+
       _module.args.pkgs = import inputs.nixpkgs {
         inherit system;
         config = import ./unfree.nix inputs.nixpkgs.lib;

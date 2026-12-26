@@ -1,15 +1,17 @@
 { self, ... }:
 {
   perSystem =
-    { pkgs, ... }:
+    { lib, pkgs, ... }:
     {
       packages =
-        pkgs.dotfiles
-        // pkgs.dotfilesApps
-        // {
-          system = self.darwinConfigurations.ci.system;
-          system-all-stages = self.darwinConfigurations.ci-all-stages.system;
-        };
+        lib.filterAttrs (_: lib.meta.availableOn pkgs.stdenv.hostPlatform) pkgs.dotfiles
+        // lib.optionalAttrs pkgs.stdenv.hostPlatform.isDarwin (
+          pkgs.dotfilesApps
+          // {
+            system = self.darwinConfigurations.ci.system;
+            system-all-stages = self.darwinConfigurations.ci-all-stages.system;
+          }
+        );
 
       devShells.default = pkgs.mkShellNoCC {
         packages = with pkgs; [

@@ -18,13 +18,15 @@ in
 {
   inherit (config.dotfiles) checkout;
   system = text sameCommit.system.outPath;
-  activation = text config.system.activationScripts.script.text;
-  brewfile = text config.homebrew.brewfile;
-  agents =
-    labels config.launchd.agents
-    ++ labels config.launchd.daemons
-    ++ labels config.launchd.user.agents
-    ++ map (name: home.launchd.agents.${name}.config.Label) (
-      builtins.filter (name: home.launchd.agents.${name}.enable) (builtins.attrNames home.launchd.agents)
-    );
+  macos = {
+    activation = text config.system.activationScripts.script.text;
+    brewfile = text config.homebrew.brewfile;
+    agents =
+      labels config.launchd.agents
+      ++ labels config.launchd.daemons
+      ++ labels config.launchd.user.agents
+      ++ map (name: home.launchd.agents.${name}.config.Label) (
+        builtins.filter (name: home.launchd.agents.${name}.enable) (builtins.attrNames home.launchd.agents)
+      );
+  };
 }
