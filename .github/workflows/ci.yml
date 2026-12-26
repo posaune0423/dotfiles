@@ -112,6 +112,9 @@ jobs:
       - name: Verify version selection
         run: bun test scripts/nix-bump.test.ts
 
+      - name: Verify the update check and the apply step
+        run: bun test scripts/app-update-check.test.ts scripts/app-apply.test.ts
+
       - name: Install Nix
         uses: ./.github/actions/install-nix
 
@@ -122,6 +125,30 @@ jobs:
 
       - name: Run the flake's checks
         run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.links' '.#checks.aarch64-darwin.apps'
+
+  # Recipes that no configuration installs yet, so `nix-build` would miss them.
+  nix-apps:
+    name: Nix app recipes and updates
+    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Build every app and ask Gatekeeper
+        run: sh scripts/app-updates.sh build
+
+      - name: Install, update, and roll back an app in a throwaway HOME
+        run: sh scripts/verify_app_apply.sh
 
   # The whole system with a placeholder account. Nothing is activated.
   nix-build:

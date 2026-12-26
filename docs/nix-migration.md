@@ -42,7 +42,7 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 |---|---|
 | すべての入力を更新 | `just nix-update` |
 | `nix/packages`で新しい版が出ているものを見る | `just nix-bump outdated` |
-| `nix/packages`のツールやアプリを1つ更新(公開から3日以上たった版) | `just nix-bump codex` |
+| `nix/packages`のツールやアプリを1つ更新(ツールは公開から3日、アプリは6時間以上たった版) | `just nix-bump codex` |
 | 当日中のセキュリティ修正を入れる | `just nix-bump codex --now` |
 | 版を指定する、古い版に戻す | `just nix-bump codex --version 0.177.4` |
 | ビルドして差分を見る | `just nix-build` |
@@ -50,7 +50,7 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする | `just nix-switch` |
 | 1つ前に戻す | `just nix-rollback` |
 
-`nix/packages`のものは、27個のツールも8個のアプリもすべて`just nix-bump`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just nix-bump outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは`package-lock.json`のハッシュで取得し、インストールスクリプトは実行しません。例外は`openclaw`で、自分のフォルダを片付けるだけのスクリプトを1つ、名前を挙げて実行します。Claude Codeは自動更新が止まるので、更新は`just nix-bump claude-code`で行います。
+`nix/packages`のものは、27個のツールも17個のアプリも(うち9個は定義だけで、入れるのはまだHomebrew)すべて`just nix-bump`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just nix-bump outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは`package-lock.json`のハッシュで取得し、インストールスクリプトは実行しません。例外は`openclaw`で、自分のフォルダを片付けるだけのスクリプトを1つ、名前を挙げて実行します。Claude Codeは自動更新が止まるので、更新は`just nix-bump claude-code`で行います。
 
 Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作ります。`just nix-update`のあとに`claude-code`の評価で失敗したら、nixpkgs側の引数の名前が変わっています。`nix/packages/default.nix`を直すか、`flake.lock`を戻してください。
 
@@ -265,7 +265,7 @@ done
 ## オーナーが決めること
 
 1. `just nix-bump outdated`と`just nix-update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。codexやClaude Codeのように更新の早いものがあるので、週1回を勧めます。
-2. Homebrewに残した9個のアプリ(Comfy、Discord、Figma、Loom、Notion、Slack、Telegram、VS Code、Zoom)のうち、Nixで版を固定したいものがあるか。`Brewfile`の各行に移し方があります。固定すると、更新は上のコマンドを実行したときだけになります。
+2. Homebrewに残した9個のアプリ(Comfy、Discord、Figma、Loom、Notion、Slack、Telegram、VS Code、Zoom)を、いつNixに移すか。人が操作しなくても新しい版が入る仕組みと、9個の定義は用意してあります。有効にする順番は[app-updates.md](app-updates.md)にあります。
 
 ## プロジェクトの道具
 
@@ -305,15 +305,15 @@ done
 | `obsidian` | 1.14.5 | `apps.json` | `obsidian` | 1.16.2 | nixpkgs版は包み直しで開発元の署名が壊れる |
 | `raspberry-pi-imager` | v2.0.12 | `apps.json` | `raspberry-pi-imager` | 2.1.0 | nixpkgsはLinux用だけ |
 | `superwhisper` | 3.4.0 | `apps.json` | `superwhisper` | 3.9.1 | nixpkgsに無い |
-| `discord` | 0.0.427 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`discord`(nixpkgs) |
-| `slack` | 4.53.304 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`slack`(nixpkgs) |
-| `visual-studio-code` | 1.143.1 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`vscode`(nixpkgs) |
-| `comfy` | 1.1.8 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `figma` | 126.13.7 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `loom` | 0.382.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `notion` | 7.48.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `telegram` | 13.5.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `zoom` | 7.2.5 (90525) | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
+| `discord` | 0.0.427 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `slack` | 4.53.304 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `visual-studio-code` | 1.143.1 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `comfy` | 1.1.8 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `figma` | 126.13.7 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `loom` | 0.382.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `notion` | 7.48.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `telegram` | 13.5.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `zoom` | 7.2.5 (90525) | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
 | `1password` | 8.12.50 | Homebrew | - | 8.12.50 | パスワード管理。自動更新を止めない。ブラウザ連携が`/Applications`を前提にする |
 | `arc` | - | 外した | - | - | Homebrewに記録だけが残り、アプリ本体がない |
 | `aside` | 1.0.1022.1 | Homebrew | - | 2.0.2651.161 | ブラウザ。セキュリティ修正の自動更新を止めない |

@@ -7,6 +7,7 @@
         pkgs.dotfiles
         // pkgs.dotfilesApps
         // {
+          inherit (pkgs) dotfiles-apps;
           system = self.darwinConfigurations.ci.system;
           system-all-stages = self.darwinConfigurations.ci-all-stages.system;
         };

@@ -50,6 +50,7 @@ in
     ci-all-stages = mkDarwin {
       username = "runner";
       stages = {
+        appUpdates = true;
         openclaw = true;
         tailscaled = true;
         networkProfile = true;
