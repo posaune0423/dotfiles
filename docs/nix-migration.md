@@ -274,6 +274,7 @@ done
 
 1. `just nix-bump outdated`と`just nix-update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。codexやClaude Codeのように更新の早いものがあるので、週1回を勧めます。
 2. Homebrewに残した9個のアプリ(Comfy、Discord、Figma、Loom、Notion、Slack、Telegram、VS Code、Zoom)のうち、Nixで版を固定したいものがあるか。`Brewfile`の各行に移し方があります。固定すると、更新は上のコマンドを実行したときだけになります。
+3. Homebrewのcaskのうち、自分で更新する23個を、Nixが1回だけ置く方法に替えるか([自分で更新するアプリを、Nixで1回だけ置く](seed-apps.md))。`stages.seedApps`を`true`にすると替わります。
 
 ## プロジェクトの道具
 

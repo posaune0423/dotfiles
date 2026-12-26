@@ -37,6 +37,9 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   entry there with `just nix-bump <cask> --team <ID>`, and read the team ID from an app you already
   trust. Use a Brewfile cask only when a read-only copy in `/Applications/Nix Apps` would not do,
   and put it in the group that says why. Use `mas` for App Store apps.
+- Seeds in `nix/packages/seeds.json` are placed in `/Applications` once and then update themselves
+  (`docs/seed-apps.md`). Keep `scripts/seed-apps.sh` from ever changing an app that is already
+  there. Setting `stages.seedApps` is the owner's decision.
 - Keep `programs.zsh` and `programs.bash` off in nix-darwin. Their `/etc` files replace the
   inherited PATH and drop the guarded `rm` that Orca gives its agents.
 - Do not add a flake input or a binary cache without the owner's approval. A cache key means
@@ -90,6 +93,7 @@ Run the checks that cover the change.
 | Shell command routing | `fish scripts/verify_fish_tool_routing.fish`, `sh scripts/verify_zsh_tool_routing.sh`, `sh scripts/verify_zsh_cloudsdk_python.sh` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just nix-check`, `just nix-build`, `just nix-verify`, `bun test scripts/nix-bump.test.ts` |
+| Seeds or their script | `bun test scripts/nix-bump.test.ts`, `sh scripts/verify_seed_apps.sh`, `nix run '.#dotfiles-seed' -- check <name>` |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
 | Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |
