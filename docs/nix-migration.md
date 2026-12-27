@@ -54,14 +54,14 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | flakeの入力と、`nix/packages`のツールとアプリをすべて更新 | `just update` |
 | flakeの入力を1つ更新 | `just update nixpkgs` |
 | `nix/packages`で新しい版が出ているものを見る | `just update outdated` |
-| `nix/packages`のツールやアプリを1つ更新(公開から3日以上たった版) | `just update wrangler` |
+| `nix/packages`のツールやアプリを1つ更新(ツールは公開から3日、アプリは6時間以上たった版) | `just update wrangler` |
 | 当日中のセキュリティ修正を入れる | `just update wrangler --now` |
 | 版を指定する、古い版に戻す | `just update wrangler --version 4.177.0` |
 | ビルドして差分を見て、ツールの起動、アプリの署名、シェル、リンクを確かめる | `just build` |
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、18個のツールも6個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。
+`nix/packages`のものは、18個のツールも12個のアプリも(うち6個は定義だけで、入れるのはまだHomebrew)すべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。
 
 Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公式インストールに切り替える)を使います。
 
@@ -314,7 +314,7 @@ done
 ## オーナーが決めること
 
 1. `just update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。更新の早いものがあるので、週1回を勧めます。
-2. Homebrewに残した6個のアプリ(Discord、Figma、Notion、Slack、Telegram、Zoom)のうち、Nixで版を固定したいものがあるか。`Brewfile`の各行に移し方があります。固定すると、更新は上のコマンドを実行したときだけになります。
+2. Homebrewに残した6個のアプリ(Discord、Figma、Notion、Slack、Telegram、Zoom)を、いつNixに移すか。人が操作しなくても新しい版が入る仕組みと、6個の定義は用意してあります。有効にする順番は[app-updates.md](app-updates.md)にあります。
 
 ## プロジェクトの道具
 
@@ -352,12 +352,12 @@ done
 | `monitorcontrol` | 4.4.0 | `apps.json` | `monitorcontrol` | 4.4.0 | nixpkgs版は古く、開発元の署名がないのでアクセシビリティの許可が外れる |
 | `obsidian` | 1.14.5 | `apps.json` | `obsidian` | 1.16.2 | nixpkgs版は包み直しで開発元の署名が壊れる |
 | `superwhisper` | 3.4.0 | `apps.json` | `superwhisper` | 3.9.1 | nixpkgsに無い |
-| `discord` | 0.0.427 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`discord`(nixpkgs) |
-| `slack` | 4.53.304 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`slack`(nixpkgs) |
-| `figma` | 126.13.7 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `notion` | 7.48.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `telegram` | 13.5.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `zoom` | 7.2.5 (90525) | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
+| `discord` | 0.0.427 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `slack` | 4.53.304 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `figma` | 126.13.7 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `notion` | 7.48.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `telegram` | 13.5.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `zoom` | 7.2.5 (90525) | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
 | `1password` | 8.12.50 | Homebrew | - | 8.12.50 | パスワード管理。自動更新を止めない。ブラウザ連携が`/Applications`を前提にする |
 | `arc` | - | 外した | - | - | Homebrewに記録だけが残り、アプリ本体がない |
 | `firefox` | 158.0.1 | Homebrew | - | 162.0.2 | ブラウザ。セキュリティ修正の自動更新を止めない |

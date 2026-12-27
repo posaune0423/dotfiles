@@ -236,6 +236,8 @@ just update wrangler --now # 当日中のセキュリティ修正を入れる
 just build && just apply
 ```
 
+`nix/packages/apps.json`のアプリは、公開から6時間で上げられます。人がコマンドを打たずに更新する仕組みは[docs/app-updates.md](docs/app-updates.md)にあります(まだ有効にしていません)。
+
 どちらも変わるのはlockファイルだけなので、gitで戻せます。
 
 Claude CodeとCodexは各社のインストーラーで入れます。Claude Codeはバックグラウンドで更新し、CodexはTUIの更新案内か`codex update`で更新します。初回は[Nixの適用前に両方を準備](docs/nix-migration.md#4-claude-codeとcodexを公式インストールに切り替える)してください。
