@@ -24,7 +24,7 @@ macOSのGoogle Chrome向けに、Chrome Web Store拡張をIDで登録します�
 
 Home Managerは`~/Library/Application Support/Google/Chrome/External Extensions/<ID>.json`に、Chrome Web Storeの更新URLを持つJSONへのリンクを作ります。両方のリストが空の初回適用では、拡張用のファイルは生成されません。`package = null`により、この設定によるChrome本体の追加や置換はありません。
 
-Home Managerが扱うのは登録IDのJSONリンクです。Chromeのプロファイルや管理外の拡張は残ります。同じパスに内容の異なる管理外ファイルがある場合、既定ではHome Managerの衝突チェックで止まります。IDを削除すると、Home Managerが作った対応するリンクが次の適用で消えます。Chromeは起動時に登録を読み直すため、その登録から導入された拡張はChrome側でも削除される場合があります。 [Chromeの外部拡張に関する仕様](https://developer.chrome.com/docs/extensions/how-to/distribute/install-extensions#updating-and-uninstalling)
+Home Managerが扱うのは登録IDのJSONリンクです。Chromeのプロファイルや管理外の拡張は残ります。同じパスに内容の異なる管理外ファイルがある場合、既定ではHome Managerの衝突チェックで止まります。IDを削除すると、Home Managerが作った対応するリンクが次の適用で消えます。Chromeは起動時に登録を読み直すため、その登録から導入された拡張はChrome側でも削除される場合があります。Chromeの画面から拡張を削除すると、管理リストにIDが残っていても、Chromeの再起動時にその拡張は自動で再インストールされません。 [Chromeの外部拡張に関する仕様](https://developer.chrome.com/docs/extensions/how-to/distribute/install-extensions#updating-and-uninstalling)
 
 固定したHome Managerは`46141248e1f027240150fe3c140c25ec66523efa`です。DarwinでのパスとJSONの生成、パッケージ登録の条件、不要になったリンクの削除は固定版の実装を参照してください。 [DarwinのパスとJSON](https://github.com/nix-community/home-manager/blob/46141248e1f027240150fe3c140c25ec66523efa/modules/programs/chromium.nix#L229-L269) [`package = null`とファイル生成](https://github.com/nix-community/home-manager/blob/46141248e1f027240150fe3c140c25ec66523efa/modules/programs/chromium.nix#L290-L340) [リンク削除](https://github.com/nix-community/home-manager/blob/46141248e1f027240150fe3c140c25ec66523efa/modules/files.nix#L381-L415)
 
