@@ -14,11 +14,14 @@ fail() {
 }
 
 mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/repo/scripts" "$TEST_ROOT/one" "$TEST_ROOT/two"
+export HOME="$TEST_ROOT/home"
+unset MISE_DATA_DIR
 for build in one two; do
   printf '#!/bin/sh\n' > "$TEST_ROOT/$build/activate"
   chmod +x "$TEST_ROOT/$build/activate"
 done
-cp "$REPO_ROOT/scripts/build.sh" "$REPO_ROOT/scripts/apply.sh" "$REPO_ROOT/scripts/run-checks.sh" "$TEST_ROOT/repo/scripts/"
+cp "$REPO_ROOT/scripts/build.sh" "$REPO_ROOT/scripts/apply.sh" "$REPO_ROOT/scripts/run-checks.sh" \
+  "$REPO_ROOT/scripts/agent-clis.sh" "$TEST_ROOT/repo/scripts/"
 # Each test passes unless its name is in $TEST_ROOT/broken.
 for check in build shell_env links apps; do
   printf '#!/bin/sh\n! grep -qx %s "$TEST_ROOT/broken"\n' "$check" > "$TEST_ROOT/repo/scripts/verify_nix_$check.sh"
@@ -39,9 +42,11 @@ cd "$TEST_ROOT/repo"
 
 build() { sh scripts/build.sh > /dev/null 2>&1; }
 refused() {
+  description="$1"
+  shift
   : > "$TEST_ROOT/sudo"
-  if sh scripts/apply.sh > /dev/null 2>&1; then fail "applied $1"; fi
-  [ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran for $1"
+  if sh scripts/apply.sh "$@" > /dev/null 2>&1; then fail "applied $description"; fi
+  [ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran for $description"
 }
 
 : > "$TEST_ROOT/broken"
@@ -49,6 +54,28 @@ refused "a missing build"
 
 echo "$TEST_ROOT/one" > "$TEST_ROOT/next"
 build || fail "a good build failed"
+refused "a tested build with no native agent CLIs"
+
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share" "$TEST_ROOT/cli-data/claude/versions" \
+  "$TEST_ROOT/cli-data/codex/packages/standalone/releases/sample/bin"
+ln -s "$TEST_ROOT/cli-data/claude" "$HOME/.local/share/claude"
+ln -s "$TEST_ROOT/cli-data/codex" "$HOME/.codex"
+claude="$HOME/.local/share/claude/versions/sample"
+codex="$HOME/.codex/packages/standalone/releases/sample/bin/codex"
+ln -s "$claude" "$HOME/.local/bin/claude"
+ln -s "$codex" "$HOME/.local/bin/codex"
+printf '#!/bin/sh\nexit 0\n' > "$claude"
+printf '#!/bin/sh\nexit 1\n' > "$codex"
+chmod +x "$claude" "$codex"
+refused "a native Codex that cannot start"
+refused "a native Codex that cannot start even with a passing pre-apply check" true
+printf '#!/bin/sh\nexit 0\n' > "$codex"
+sh scripts/agent-clis.sh --install > /dev/null || fail "a working CLI under a symlinked directory was refused"
+
+mkdir -p "$HOME/.local/share/mise/shims"
+ln -s /nonexistent/mise "$HOME/.local/share/mise/shims/codex"
+refused "an obsolete Codex shim"
+mv "$HOME/.local/share/mise/shims/codex" "$TEST_ROOT/saved-shim"
 : > "$TEST_ROOT/sudo"
 sh scripts/apply.sh > /dev/null || fail "a tested build was refused"
 one="$(readlink -f "$TEST_ROOT/one")"
@@ -83,4 +110,4 @@ refused "a build that was not tested"
 : > "$TEST_ROOT/next"
 if build; then fail "build passed although nix failed"; fi
 refused "the old result after a failed build"
-echo "[ok] only a build that passed all four tests can be applied"
+echo "[ok] only a tested build with working, unshadowed native agent CLIs can be applied"

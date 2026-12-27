@@ -26,6 +26,7 @@ in
     # Each of these can cut a running service or remote access, so each moves
     # to Nix in its own switch with its own rollback.
     stages = {
+      loginApps = stage "Open the apps in nix/login-apps.nix at login.";
       tailscaled = stage "Run tailscaled from Nix instead of Homebrew.";
       networkProfile = stage "Apply the active TCP sysctl profile at boot.";
     };

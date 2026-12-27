@@ -16,5 +16,6 @@ if [ ! -e ./result-checked ] || [ "$(readlink -f ./result-checked)" != "$build" 
   exit 1
 fi
 [ "$#" -eq 0 ] || "$@" --before-apply "$build"
+sh scripts/agent-clis.sh --check
 sudo nix-env -p /nix/var/nix/profiles/system --set "$build"
 sudo "$build/activate"

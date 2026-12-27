@@ -59,6 +59,8 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
 - Keep the deliberately fast macOS key repeat in `.config/macos/defaults.conf`. System Settings
   cannot express those values.
+- Put login app names in `nix/login-apps.nix` and keep `stages.loginApps` opt-in. Disable the
+  corresponding existing login items before enabling it (`docs/login-apps.md`).
 - For Raycast, track only defaults-domain keys and script commands. Keep the encrypted database,
   export archives, and access-token config local.
 - Keep private Superwhisper vocabulary in `.config/superwhisper/settings.local.json`. Use
@@ -111,6 +113,7 @@ Run the checks that cover the change.
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |
 | Raycast defaults on macOS | `sh scripts/verify_raycast_defaults.sh` |
 | macOS defaults | `sh scripts/verify_macos_defaults.sh` |
+| macOS login apps | `sh scripts/verify_login_apps.sh` |
 | macOS app shortcuts | `bun test scripts/macos-app-shortcuts.test.ts` |
 | Superwhisper settings | `sh scripts/verify_superwhisper_settings.sh` |
 
