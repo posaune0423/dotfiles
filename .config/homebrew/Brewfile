@@ -59,12 +59,9 @@ cask "readdle-spark"  # Spark Desktop, the mail app; `spark-app` is a shortcut m
 
 # [Mac App Store]
 mas "Bitwarden", id: 1352778147
-mas "GarageBand", id: 682658836
-mas "iMovie", id: 408981434
 mas "Keynote", id: 409183694
 mas "LINE", id: 539883307
 mas "Numbers", id: 409203825
 mas "Numbers Creator Studio", id: 361304891
 mas "Pages", id: 409201541
-mas "Remote Mouse", id: 403195710
 mas "Xcode", id: 497799835

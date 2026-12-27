@@ -291,7 +291,7 @@ done
 | `nix/packages` | 18 | 6 |
 | llm-agents.nix | 0 | 0 |
 | Homebrew | 1(`tailscale`) | 25 |
-| App Store | 0 | 10 |
+| App Store | 0 | 7 |
 | mise | 0 | 0 |
 
 ## Macアプリの移行先
