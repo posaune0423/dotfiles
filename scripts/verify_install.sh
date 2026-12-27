@@ -77,4 +77,14 @@ set -- "$BACKUPS"/*
 require "a second install creates no more backups" test "$#" -eq 1
 require "the fallback never calls network, Nix or package tools" test ! -e "$TEST_ROOT/bootstrap.log"
 
+TEST_HOME="$TEST_ROOT/linked-home"
+mkdir "$TEST_HOME"
+ln -s "$CHECKOUT/.config" "$TEST_HOME/.config"
+printf 'checkout config\n' > "$CHECKOUT/.config/git/ignore"
+installer --yes > /dev/null
+require "an equivalent directory through a symlinked parent stays a directory" test ! -L "$CHECKOUT/.config/git/1password"
+require "an equivalent file through a symlinked parent stays readable" test -f "$TEST_HOME/.config/git/ignore"
+require "the checkout file keeps its contents" test "$(cat "$CHECKOUT/.config/git/ignore")" = "checkout config"
+require "equivalent targets need no backup" test ! -e "$TEST_HOME/.dotfiles-backup"
+
 printf '[ok] installer previews, backs up and links a checkout without bootstrapping\n'

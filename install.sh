@@ -92,8 +92,8 @@ link_item() {
     return 0
   fi
 
-  # Home Manager links through the Nix store to the same file in the clone.
-  if [ -L "$target" ] && [ "$target" -ef "$source" ]; then
+  # A link at the target or in a parent can already lead to the source.
+  if [ "$target" -ef "$source" ]; then
     printf '[ok] %s\n' "$target"
     return 0
   fi
@@ -193,8 +193,10 @@ install_superwhisper() {
   fi
 
   install_superwhisper_modes
-  run sh "$DOTFILES_DIR/scripts/superwhisper-settings.sh" build ||
-    printf '[warn] Superwhisper settings were not rebuilt\n' >&2
+  if ! run sh "$DOTFILES_DIR/scripts/superwhisper-settings.sh" build; then
+    printf '[skip] kept %s/settings because the rebuild failed\n' "$SUPERWHISPER_DIR" >&2
+    return 0
+  fi
 
   if [ "$DRY_RUN" -eq 1 ] || jq -e 'type == "object"' "$DOTFILES_DIR/.config/superwhisper/settings/settings.json" > /dev/null 2>&1; then
     link_item "$DOTFILES_DIR/.config/superwhisper/settings" "$SUPERWHISPER_DIR/settings" generated

@@ -347,6 +347,15 @@ expect "a failed build leaves the app settings folder in place" \
   "$([ -L "$APP_DIR/settings" ] && echo link || echo folder)" "folder"
 expect "a failed build keeps the app's settings readable" \
   "$(jq -c '.vocabulary' "$APP_DIR/settings/settings.json")" '["Existing"]'
+
+# A valid output from an earlier build must not be linked after a failed rebuild.
+echo '{"vocabulary":["Stale"]}' > "$DOTFILES/.config/superwhisper/settings/settings.json"
+install
+expect "a failed rebuild leaves the app settings folder in place" \
+  "$([ -L "$APP_DIR/settings" ] && echo link || echo folder)" "folder"
+expect "a failed rebuild keeps the app's own settings" \
+  "$(jq -c '.vocabulary' "$APP_DIR/settings/settings.json")" '["Existing"]'
+rm "$DOTFILES/.config/superwhisper/settings/settings.json"
 cp "$TEST_ROOT/settings.good.json" "$DOTFILES/.config/superwhisper/settings.json"
 rmdir "$DOTFILES/.config/superwhisper/settings"
 rm -rf "$APP_DIR/modes" "$TEST_HOME/.dotfiles-backup"
