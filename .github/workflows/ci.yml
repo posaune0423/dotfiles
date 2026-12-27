@@ -85,6 +85,9 @@ jobs:
       - name: Verify opt-in and unattended Git with 1Password
         run: bun test scripts/1password.test.ts
 
+      - name: Verify resource controls with synthetic files
+        run: bun --no-env-file --no-install test scripts/mac-resource-controls.test.ts
+
       - name: Verify Fish tool routing
         run: fish scripts/verify_fish_tool_routing.fish
 

@@ -85,6 +85,7 @@ Nixを外した後のリンクの向け直しと、既存のmise・Homebrew環�
 
 - [OrcaのmacOS標準ショートカット](docs/orca-shortcuts.md)
 - [Chrome拡張の設定](docs/chrome-extensions.md)
+- [Macの生成物の出力先・整理とChromeメモリセーバー](docs/mac-resource-controls.md)
 - [アプリ更新の手順](docs/app-updates.md)
 - ログイン時に開くアプリは[ログインアプリの手順](docs/login-apps.md)を参照してください。
 - Blender MCPはBlenderとMCPクライアントを閉じて`just setup-blender-mcp`を実行します。セットアップ後は`codex --profile dotfiles-blender`または`claude --mcp-config "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/.dotfiles-mcp/blender.json"`で使います。既存登録の移行は`just setup-blender-mcp migrate --dry-run`で確認できます。

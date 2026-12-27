@@ -18,6 +18,7 @@ in
     ./idle.nix
     ./network.nix
     ./packages.nix
+    ./resource-controls.nix
     ./system.nix
     ./tailscale.nix
   ];
