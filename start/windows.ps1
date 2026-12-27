@@ -192,7 +192,7 @@ function Install-Distribution {
 function Add-LinuxUser {
     $name = $env:USERNAME.ToLowerInvariant() -replace '[^a-z0-9_-]', ''
     if ($name -notmatch '^[a-z_][a-z0-9_-]{0,31}$' -or $name -eq 'root') { $name = 'me' }
-    wsl.exe --distribution $Distribution --user root -- sh -c "id -u $name > /dev/null 2>&1 || { useradd --create-home --shell /bin/bash --groups sudo $name && echo '$name ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/dotfiles-start && chmod 440 /etc/sudoers.d/dotfiles-start; }"
+    wsl.exe --distribution $Distribution --user root -- sh -c "{ id -u $name > /dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups sudo $name; } && echo '$name ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/dotfiles-start && chmod 440 /etc/sudoers.d/dotfiles-start"
     if ($LASTEXITCODE -ne 0) { Stop-Setup "the Linux user $name was not made" }
     wsl.exe --manage $Distribution --set-default-user $name
     if ($LASTEXITCODE -ne 0) { Stop-Setup "$name is not the default Linux user" }
