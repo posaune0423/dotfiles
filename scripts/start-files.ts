@@ -91,8 +91,18 @@ sh -c '
   const hashFor = (file: string) => sha256(pinnedFile(revision, file));
   if (windowsWithHashes(windowsScript, hashFor) !== windowsScript) throw new Error("Windows pin has stale dependency hashes");
   const files = [windows, ...windowsDependencies].map((file) => `        '${file.split("/").at(-1)}' = '${hashFor(file)}'`).join("\n");
+  const osLabels: Record<OS, string> = { mac: "Mac", linux: "Linux", windows: "Windows・WSL" };
+  const systemRuns = new Map<number, string[]>();
+  for (const os of Object.keys(osLabels) as OS[]) {
+    const { run } = pins[os];
+    systemRuns.set(run, [...(systemRuns.get(run) ?? []), osLabels[os]]);
+  }
+  const verificationLinks = [...systemRuns].map(([run, labels]) =>
+    `[${labels.join(" / ")}](https://github.com/${repository}/actions/runs/${run})`).join(" · ");
   return `<details>
 <summary>Mac(Apple Silicon)</summary>
+
+App Storeにサインインして一度開き、ソフトウェアアップデートを済ませます。[Macの詳細](docs/new-mac.md)
 
 ${unixCommand(pins.mac, "shasum -a 256")}
 
@@ -101,12 +111,16 @@ ${unixCommand(pins.mac, "shasum -a 256")}
 <details>
 <summary>Linux(x86_64・aarch64)</summary>
 
+\`curl\`と\`sha256sum\`を用意します。パッケージやNixの導入にsudoを使います。[Linux・NixOSの詳細](docs/new-linux.md)
+
 ${unixCommand(pins.linux, "sha256sum")}
 
 </details>
 
 <details>
-<summary>Windows 11(管理者ではないPowerShell)</summary>
+<summary>Windows 11</summary>
+
+Windows Updateを済ませ、Microsoft Storeを一度開き、空き容量を35GB以上にします。管理者ではないPowerShellで実行します。[Windows・WSLの詳細](docs/new-windows.md)
 
 \`\`\`powershell
 & {
@@ -134,7 +148,7 @@ ${files}
 
 </details>
 
-確認済みのSystem実行 [Mac](https://github.com/${repository}/actions/runs/${pins.mac.run}) · [Linux](https://github.com/${repository}/actions/runs/${pins.linux.run}) · [Windows・WSL](https://github.com/${repository}/actions/runs/${pins.windows.run})`;
+検証済みのSystem実行 · ${verificationLinks}`;
 }
 
 function readmeWithPins(readme: string, pins: Pins): string {

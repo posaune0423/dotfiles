@@ -6,6 +6,7 @@ const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const quoted = (line: string) => `\`${line}\``;
 const list = (items: string[]) => items.length ? items.map(quoted).join("、") : "空";
+const examples = (items: string[], selected: string[]) => list(items.filter((item) => selected.includes(item)));
 const captures = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((match) => match[1]);
 const required = (text: string, pattern: RegExp) => {
   const value = pattern.exec(text)?.[1];
@@ -139,83 +140,77 @@ const ghostty = read(".config/ghostty/config");
 const ghosttyFonts = captures(ghostty, /^font-family = (\S.*)$/gm);
 const agentGroup = groups.find((line) => line.startsWith("- エージェント ·"));
 const defaultText = (value: string) => value === "true" ? "オン" : "オフ";
+const macApps = [...nixApps.filter((id) => id in nixGuiNames).map((id) => nixGuiNames[id]), ...vendorGui];
+const cli = toolGroups.flatMap(([, , entries]) => toolNames(entries));
+const appearance = assignment(mac, "AppleInterfaceStyle");
+const keyRepeatInterval = Number(keyRepeat("KeyRepeat")) * 15;
+const raycastShortcut = raycastKey === "Control-49" ? "Control+Space" : quoted(raycastKey);
+const macFonts = nixList(appNix, "fonts");
+const windowsAppNames: Record<string, string> = { "Google.Chrome": "Chrome", "Microsoft.WindowsTerminal": "Windows Terminal" };
+const windowsExamples = windowsApps.filter((id) => id in windowsAppNames).map((id) => windowsAppNames[id]);
+const runtimeExamples = runtimes.filter((name) => name.startsWith("nodejs_") || name === "python3 + pip");
 
-const inventory = `### Macアプリ
+const inventory = `| 項目 | 既定の構成・同梱設定 |
+| --- | --- |
+| アプリ | Macは${examples([...macApps, ...brewApps], ["Ghostty", "Obsidian", "Raycast"])}、Windowsは${list(windowsExamples)} |
+| CLI・言語 | Mac・Linux・WSLに${examples(cli, ["ripgrep", "git", "mise"])}、${list(runtimeExamples)} |
+| エディタ・シェル | ${examples(cli, ["fish", "neovim"])}、${list(editors)}の共通設定 |
+| OS設定 | Macは${quoted(appearance)}とキーリピート${keyRepeatInterval}ms、Windowsは${windowsSettings.includes("Show hidden files and file extensions") ? windowsLabels["Show hidden files and file extensions"] : "wingetで設定"} |
+| キー | MacのRaycastは${raycastShortcut}、Caps Lockは${list(capsLock)} |
+| フォント | Macに${list(macFonts)} |
+| Chrome拡張 | 共有一覧は${extensionIds.length === 0 ? "空(0件)" : `${extensionIds.length}件`} |
+| AI連携 | Claude Code、Codex、${examples(cli, ["apm", "playwright-cli"])} |
 
-- 既定のNixアプリ · ${list([...nixApps.filter((id) => id in nixGuiNames).map((id) => nixGuiNames[id]), ...vendorGui])}。配置先は${quoted("/Applications/Nix Apps")}。
-- 既定のHomebrewアプリ · ${list(brewApps.filter((app) => ["Google Chrome", "Dia", "Orca", "Raycast"].includes(app)))}など。App Store分はサインイン後に入ります。
-- 任意 · Nixからの初回配置、ユーザー領域への配布と自動更新、ログイン時の起動。[初回配置](docs/seed-apps.md) · [アプリ更新](docs/app-updates.md) · [ログインアプリ](docs/login-apps.md)
+Macはnix-darwinとHome Manager、Linux・WSLはHome Manager、Windows側はwingetで構成します。任意の機能と設定値は以下で確認できます。
 
-${details("Macアプリと関連パッケージの一覧", [
+${details("アプリの一覧と任意の配置・起動", [
+  `- Nix · ${list(macApps)}。配置先は${quoted("/Applications/Nix Apps")}。`,
   `- Homebrew · ${list(brewApps)}`,
   `- App Store · ${list(storeApps)}`,
   `- その他のMac向けパッケージ · ${list(nixApps.filter((id) => !(id in nixGuiNames)))}、${list(captures(brew, /^brew "([^"]+)"/gm))}`,
-  `- 任意のNix初回配置 · ${list(seeds)}`,
-  `- 任意のユーザー領域へのNix配布 · ${list(nixList(appNix, "user"))}`,
-  `- 任意のログイン時起動 · ${list(loginApps)}`,
+  `- WindowsのwingetパッケージID · ${list(windowsApps)}`,
+  `- [任意のNix初回配置](docs/seed-apps.md) · ${list(seeds)}`,
+  `- [任意のユーザー領域へのNix配布・自動更新](docs/app-updates.md) · ${list(nixList(appNix, "user"))}`,
+  `- [任意のログイン時起動](docs/login-apps.md) · ${list(loginApps)}`,
 ])}
 
-### Windowsアプリ
+${details("CLI・言語・miseの一覧", [
+  `- Mac専用 · ${list(macOnly)}。Linux・WSLには${list(linuxExtra)}も入ります。WSL ${wslVersion}はUbuntu ${ubuntuVersion}を使います。`,
+  `- Nixの既定ランタイム · ${list(runtimes)}`,
+  `- miseのプロジェクト別の版指定 · ${list(mise.settings.idiomatic_version_file_enable_tools)}。自動導入は${defaultText(String(mise.settings.auto_install))}。無効なバックエンドは${list(mise.settings.disable_backends)}。`,
+  `- Rustのツールチェーン導入は任意です。Vite+を別途入れた場合は${quoted("vp env off")}を使います。[JavaScriptとPythonの版管理](docs/js-python-toolchain.md)`,
+  ...groups,
+])}
 
-Windows側にはwingetでChrome、Windows Terminal、Blenderなどが入ります。WSL ${wslVersion}のUbuntu ${ubuntuVersion}にはLinux共通のCLIとシェルが入ります。
-
-${details("wingetパッケージID一覧", [list(windowsApps)])}
-
-### CLIとシェル
-
-- Mac・Linux・WSL共通 · ${list(toolGroups.flatMap(([, , entries]) => toolNames(entries)).filter((name) => ["git", "gh", "fish", "starship", "ripgrep", "fzf", "atuin", "tmux", "just", "docker-client"].includes(name)))}。
-- MacはOS同梱のzshを使います。Linux・WSLでは${list(linuxExtra)}もNixで導入します。共通一覧のうち${list(macOnly)}はMac専用です。
-- NixOSではfishがログインシェルです。Mac、NixOS以外のLinux、WSLでは任意で切り替えます。
-
-${details("CLIの一覧(ランタイムは次の項目)", groups)}
-
-### 言語とmise
-
-- Nixの既定ツール · ${list(runtimes)}
-- miseのプロジェクト別の版指定 · ${list(mise.settings.idiomatic_version_file_enable_tools)}。自動導入は${defaultText(String(mise.settings.auto_install))}。無効なバックエンドは${list(mise.settings.disable_backends)}。
-- Rustのツールチェーン導入は任意です。Vite+を別途入れた場合は${quoted("vp env off")}を使います。[JavaScriptとPythonの版管理](docs/js-python-toolchain.md)
-
-### OS設定
-
-- Mac · 外観は${quoted(assignment(mac, "AppleInterfaceStyle"))}、アイコンは${quoted(assignment(mac, "AppleIconAppearanceTheme"))}。キーリピートの間隔は${Number(keyRepeat("KeyRepeat")) * 15}ms、開始まで${Number(keyRepeat("InitialKeyRepeat")) * 15}ms。Dockは${quoted(assignment(mac, "orientation"))}、自動非表示は${defaultText(assignment(mac, "autohide"))}。ファイアウォールは${defaultText(assignment(macSystem, "networking.applicationFirewall.enable"))}、sudoのTouch IDは${defaultText(assignment(macSystem, "security.pam.services.sudo_local.touchIdAuth"))}。画面オフ${display}分、スクリーンセーバー${saver}分。
-- Windows · ${windowsSettings.filter((setting) => setting in windowsLabels).map((setting) => windowsLabels[setting]).join("、")}。画面オフは最長${windowsDisplay}分、ロックは最長${windowsLock}分。
-- Linux · NixOSのロケールは${quoted(assignment(nixos, "i18n.defaultLocale"))}、ファイアウォールは${defaultText(assignment(nixos, "networking.firewall.enable"))}、SSH受け付けは既定オフ。UbuntuなどのLinuxとWSLにはホームの設定を適用します。
+${details("エディタ・シェル・ターミナルの設定", [
+  `- NeovimはLazyVimを使います。インデントは${nvimValue("shiftwidth")}、タブ幅は${nvimValue("tabstop")}。`,
+  `- ${list(editors)}は共通設定。エディタ文字サイズは${vsSetting("editor.fontSize")}、内蔵ターミナルは${vsSetting("terminal.integrated.fontSize")}。Macでの既定ターミナルプロファイルは${quoted(vsSetting("terminal.integrated.defaultProfile.osx"))}。`,
+  `- Ghosttyのテーマは${quoted(required(ghostty, /^theme = (.+)$/m))}、文字サイズは${required(ghostty, /^font-size = (\d+)$/m)}。WezTerm設定も同梱します。`,
+  "- MacはOS同梱のzshを使います。NixOSではfishがログインシェルです。Mac、NixOS以外のLinux、WSLでは任意で切り替えます。",
+])}
 
 ${details("OS設定の詳細", [
+  `- Mac · 外観は${quoted(appearance)}、アイコンは${quoted(assignment(mac, "AppleIconAppearanceTheme"))}。キーリピートの開始まで${Number(keyRepeat("InitialKeyRepeat")) * 15}ms。Dockは${quoted(assignment(mac, "orientation"))}、自動非表示は${defaultText(assignment(mac, "autohide"))}。ファイアウォールは${defaultText(assignment(macSystem, "networking.applicationFirewall.enable"))}、sudoのTouch IDは${defaultText(assignment(macSystem, "security.pam.services.sudo_local.touchIdAuth"))}。画面オフ${display}分、スクリーンセーバー${saver}分。`,
+  `- Windows · ${windowsSettings.filter((setting) => setting in windowsLabels).map((setting) => windowsLabels[setting]).join("、")}。画面オフは最長${windowsDisplay}分、ロックは最長${windowsLock}分。`,
+  `- Linux · NixOSのロケールは${quoted(assignment(nixos, "i18n.defaultLocale"))}、ファイアウォールは${defaultText(assignment(nixos, "networking.firewall.enable"))}、SSH受け付けは既定オフ。UbuntuなどのLinuxとWSLにはホームの設定を適用します。`,
   `- Mac · Finderは隠しファイル、パスバー、ステータスバーを表示。新規ウィンドウは${quoted(assignment(mac, "NewWindowTarget"))}。スクリーンショットは${quoted(assignment(mac, "screencapture.type"))}。トラックパッドの速度は${quoted(assignment(mac, '"com.apple.trackpad.scaling"'))}、マウスの速度は${quoted(required(mac, /"com\.apple\.mouse\.scaling" = ([^;]+);/))}。`,
   `- MacのNixストアの自動整理 · ${defaultText(assignment(gc, "automatic"))}。${["日", "月", "火", "水", "木", "金", "土"][Number(assignment(gc, "Weekday"))]}曜${assignment(gc, "Hour")}:${assignment(gc, "Minute").padStart(2, "0")}、対象は${quoted(assignment(gc, "options"))}。`,
   `- WindowsのDSCリソース · ${windowsSettings.join(" · ")}`,
   `- Macの任意機能 · ${list(stages)}。ネットワークの宣言済みプロファイルは${quoted(networkProfile)}。`,
 ])}
 
-### エディタとターミナル
+${details("ショートカット・フォント・Chrome拡張の設定", [
+  `- Karabiner · ${list(karabinerRules)}`,
+  `- [任意のMacアプリ切り替え](docs/orca-shortcuts.md) · Control+Option+Shift+Command+割り当てキー(${shortcut.apps.map(({ name, key }) => `${quoted(key)} ${name}`).join(" · ")})`,
+  `- Ghosttyのフォント指定 · ${list(ghosttyFonts)}。必要なフォントは別途導入します。`,
+  `- [Chrome拡張の設定](docs/chrome-extensions.md) · ${list(extensionIds)}`,
+])}
 
-- NeovimはLazyVimを使います。インデントは${nvimValue("shiftwidth")}、タブ幅は${nvimValue("tabstop")}。
-- ${list(editors)}は共通設定。エディタ文字サイズは${vsSetting("editor.fontSize")}、内蔵ターミナルは${vsSetting("terminal.integrated.fontSize")}。Macでの既定ターミナルプロファイルは${quoted(vsSetting("terminal.integrated.defaultProfile.osx"))}。
-- Ghosttyのテーマは${quoted(required(ghostty, /^theme = (.+)$/m))}、文字サイズは${required(ghostty, /^font-size = (\d+)$/m)}。WezTerm設定も同梱します。
-
-### Chrome拡張
-
-共有のChrome拡張一覧は${list(extensionIds)}です。[Chrome拡張の設定](docs/chrome-extensions.md)
-
-### ショートカット
-
-- MacのRaycast呼び出しは${raycastKey === "Control-49" ? "Control+Space" : quoted(raycastKey)}。KarabinerではCaps Lockを${list(capsLock)}に割り当てます。ほかに${list(karabinerRules)}を宣言しています。
-- 任意のMacアプリ切り替えはControl+Option+Shift+Command+割り当てキー。[Macのアプリ切り替え](docs/orca-shortcuts.md)
-
-${details("Macのアプリ切り替えキー", [shortcut.apps.map(({ name, key }) => `${quoted(key)} ${name}`).join(" · ")])}
-
-### フォント
-
-- Macに導入 · ${list(nixList(appNix, "fonts"))}
-- Ghosttyのフォント指定 · ${list(ghosttyFonts)}。必要なフォントは別途導入します。
-
-### AI連携
-
-- MacはClaude CodeとCodexを公式版で導入。Linux・WSLはNixの起動コマンドがユーザー領域の公式版を呼びます。サインインは手動です。
-${agentGroup}
-- 任意 · [Blender MCP](docs/blender-mcp.md)、Superwhisperのローカル語彙とモードの同期。[アプリの手動設定](docs/manual-steps.md)
-- 1PasswordのSSH・Git連携は任意で、対話端末から明示して使います。[SSHとGitのスイッチ](docs/secrets.md#sshとgitのスイッチ)`;
+${details("AIツールと任意の連携", [
+  "- MacはClaude CodeとCodexを公式版で導入。Linux・WSLはNixの起動コマンドがユーザー領域の公式版を呼びます。",
+  agentGroup,
+  "- 任意 · [Blender MCP](docs/blender-mcp.md)、Superwhisperのローカル語彙とモードの同期、[1PasswordのSSH・Git連携](docs/secrets.md#sshとgitのスイッチ)",
+].filter((line) => line !== undefined))}`;
 
 const readme = read("README.md");
 const expected = generatedSection(readme, "INVENTORY", inventory);
