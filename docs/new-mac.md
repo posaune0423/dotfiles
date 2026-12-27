@@ -56,7 +56,6 @@ nix run '.#apply'
 {
   hostName = "<名前>"; # マシン名をこの名前にする
   homeDirectory = "/Volumes/Data/me"; # /Users/<ユーザー名>と違うときだけ
-  stages.tailscaled = true;
   modules = [ { system.defaults.dock.orientation = "left"; } ];
 }
 ```

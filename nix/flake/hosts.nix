@@ -55,7 +55,7 @@ let
   ) (builtins.readDir ../hosts/darwin);
 in
 {
-  flake.darwinConfigurations = macs // {
+  flake.darwinConfigurations = lib.attrsets.unionOfDisjoint macs {
     # The system of `default` with the CI runner's account, for pure evaluation.
     ci = mkDarwin { username = "runner"; };
     ci-all-stages = mkDarwin {

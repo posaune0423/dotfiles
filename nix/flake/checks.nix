@@ -60,7 +60,15 @@
             {
               darwin = example.system.build.toplevel;
               generation = exampleHome.home.activationPackage;
-              inherit (example.dotfiles) username homeDirectory hostName;
+              inherit (example.dotfiles)
+                username
+                homeDirectory
+                hostName
+                checkout
+                ;
+              links = lib.concatStrings (
+                lib.mapAttrsToList (target: source: "${target}\t${source}\n") exampleHome.dotfiles.links
+              );
             }
             ''
               grep -qF -- "--set LocalHostName $hostName" "$darwin/activate"
@@ -72,13 +80,15 @@
                 echo "the lines above name another account or home folder" >&2
                 exit 1
               fi
-              find "$generation/home-files/" -type l | while IFS= read -r link; do
-                target="$(readlink "$(readlink "$link")" || true)"
-                case "$target" in
-                  "$homeDirectory"/*) echo "$target" >> "$out" ;;
-                esac
+              printf '%s' "$links" | while IFS=$'\t' read -r target source; do
+                found="$(readlink "$(readlink "$generation/home-files/$target")" || true)"
+                if [ "$found" != "$checkout/$source" ]; then
+                  echo "$target leads to $found, not to $checkout/$source" >&2
+                  exit 1
+                fi
+                echo "$found" >> "$out"
               done
-              [ "$(wc -l < "$out")" -eq ${toString (lib.length (lib.attrNames exampleHome.dotfiles.links))} ]
+              [ -s "$out" ]
             '';
 
         # The shared home modules must also evaluate for Linux, without a macOS path.
