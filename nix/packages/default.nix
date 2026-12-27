@@ -24,10 +24,6 @@ let
         "cloudflare"
       ];
     };
-    codex = {
-      package = "@openai/codex";
-      bins = [ "codex" ];
-    };
     dbml-renderer = {
       package = "@softwaretechnik/dbml-renderer";
       bins = [ "dbml-renderer" ];
@@ -151,10 +147,6 @@ in
 npmClis
 // lib.mapAttrs releaseBinary (lib.importJSON ./releases.json)
 // {
-  # `manifest` is nixpkgs' own argument. If `just update` brings a nixpkgs
-  # that renamed it, evaluation fails here, before anything is built.
-  claude-code = pkgs.claude-code.override { manifest = lib.importJSON ./claude-code.json; };
-
   mysql-client = pkgs.callPackage ./mysql-client.nix { };
 
   # HashiCorp's own build. cache.nixos.org has none because of the licence, and

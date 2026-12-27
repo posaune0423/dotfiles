@@ -15,7 +15,7 @@ mkdir -p "$TEST_HOME/.config" "$TEST_HOME/.local/bin" "$MISE_SHIMS" "$NIX_BIN" "
 ln -s "$REPO_ROOT/.config/zsh" "$TEST_HOME/.config/zsh"
 ln -s "$REPO_ROOT/.zshenv" "$TEST_ZDOTDIR/.zshenv"
 ln -s "$REPO_ROOT/.zprofile" "$TEST_ZDOTDIR/.zprofile"
-for tool in "$MISE_SHIMS/node" "$NIX_BIN/node" "$NIX_BIN/claude" "$NIX_BIN/python3" "$TEST_HOME/.local/bin/claude"; do
+for tool in "$MISE_SHIMS/node" "$NIX_BIN/node" "$NIX_BIN/python3" "$NIX_BIN/launchctl" "$TEST_HOME/.local/bin/example"; do
   printf '%s\n' '#!/bin/sh' 'exit 0' > "$tool"
   chmod +x "$tool"
 done
@@ -37,6 +37,6 @@ expect() {
 
 expect node "$MISE_SHIMS/node" "mise shim ahead of Nix"
 expect python3 "$NIX_BIN/python3" "Nix ahead of the system"
-expect claude "$NIX_BIN/claude" "Nix ahead of ~/.local/bin"
+expect example "$TEST_HOME/.local/bin/example" "user tools are reachable"
 
 exit "$FAIL"
