@@ -5,7 +5,7 @@
 # ~/.config/dotfiles-private/unmanaged.toml. Do not list a difference to hide it:
 # add it to the config, remove it from the Mac, or leave it reported.
 #
-# What Nix cannot do is in docs/new-mac.md.
+# What Nix cannot do is in docs/manual-steps.md.
 
 [[ignore]]
 kind = "agent"

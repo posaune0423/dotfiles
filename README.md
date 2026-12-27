@@ -4,8 +4,35 @@ macOS と Linux 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](h
 
 ## Quick start
 
-- 新しいMac: [docs/new-mac.md](docs/new-mac.md)
-- 新しいLinux(NixOSとそれ以外): [docs/new-linux.md](docs/new-linux.md)
+空のPCで使う既定のコミットは準備中です。既定値の公開までは、このセットアップ手順と対象OSの構成が入った`main`上の40桁のコミットを、[Systemの成功した実行](https://github.com/posaune0423/dotfiles/actions/workflows/system.yml)から選びます。下のコマンドが聞くコミットにその値を入力してください。スクリプトを保存し、ハッシュが合ったときだけ動かします。変更予定を表示してから確認を求めます。既存のcloneをそのまま使う場合は、保存済みでハッシュを確認したスクリプトを`--revision`なしで実行します。
+
+Mac(Apple Silicon):
+
+```sh
+printf 'Systemが成功したコミット(40桁): '
+read -r dotfiles_revision &&
+  printf '%s' "$dotfiles_revision" | grep -qxE '[0-9a-f]{40}' &&
+  curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh &&
+  echo "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624  $HOME/dotfiles-start.sh" | shasum -a 256 -c - &&
+  sh ~/dotfiles-start.sh --revision "$dotfiles_revision"
+```
+
+Linux(x86_64とaarch64。`curl`がなければ先に入れる):
+
+```sh
+printf 'Systemが成功したコミット(40桁): '
+read -r dotfiles_revision &&
+  printf '%s' "$dotfiles_revision" | grep -qxE '[0-9a-f]{40}' &&
+  curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh &&
+  echo "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624  $HOME/dotfiles-start.sh" | sha256sum -c - &&
+  sh ~/dotfiles-start.sh --revision "$dotfiles_revision"
+```
+
+> [!IMPORTANT]
+> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。NixとHomebrewのインストーラー、およびMacで初回に用意するClaude CodeとCodexのインストーラーは、固定のハッシュを確かめてから使います。
+
+- くわしい説明: [Mac](docs/new-mac.md)、[LinuxとNixOS](docs/new-linux.md)
+- コマンドのあとに手で行うこと: [docs/manual-steps.md](docs/manual-steps.md)
 - miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
 
 CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設定、サービスは`flake.nix`と`flake.lock`で決まります。Homebrewには、Nixに移せない理由があるアプリ、App Storeのアプリ、`tailscale`だけを残します。
@@ -51,7 +78,7 @@ Linuxで見るのは、有効な世代、マシン名、clone、npm、mise、car
 
 `apply`も最初に同じ一覧を出します。Nixの外で変えた値を上書きする場合は、止まって確認します。端末が無いときは止まり、`--overwrite`を付けたときだけ進みます。
 
-わざと管理しないものは、理由を付けて`nix/unmanaged.toml`に書きます。公開できない名前は`~/.config/dotfiles-private/unmanaged.toml`に同じ形で書きます。Nixではできない手順は[新しいMacのセットアップ](docs/new-mac.md#5-手で行うこと)にあります。システム設定の「ログイン項目」は、読むのに管理者権限が要るので対象外です。
+わざと管理しないものは、理由を付けて`nix/unmanaged.toml`に書きます。公開できない名前は`~/.config/dotfiles-private/unmanaged.toml`に同じ形で書きます。Nixではできない手順は[手で行うこと](docs/manual-steps.md)にあります。システム設定の「ログイン項目」は、読むのに管理者権限が要るので対象外です。
 
 ```text
 flake.nix            入力の一覧
@@ -312,7 +339,7 @@ Notes:
 Spotlight のショートカット、Web 検索、警告音の音量、ターミナルの安全なキー入力は `nix/modules/darwin/defaults.nix`、
 ディスプレイとスクリーンセーバの時間は `idle.nix`、ファイアウォールは `system.nix` にあります。
 同じキーを 2 か所に書くとビルドが失敗します。プログラムから変えられない設定は
-[新しいMacのセットアップ](docs/new-mac.md#5-手で行うこと)にまとめてあります。Dock に並べるアプリは管理しません。
+[手で行うこと](docs/manual-steps.md)にまとめてあります。Dock に並べるアプリは管理しません。
 Caps Lock → Control は `.config/karabiner/karabiner.json` です。キーリピートは次のファイルで管理し、
 flake も同じファイルを読みます。
 
