@@ -18,6 +18,7 @@ import {
 } from "node:fs"
 import { createHash } from "node:crypto"
 import { join, resolve } from "node:path"
+import { checkPrivateAccess } from "./macos-private-access"
 
 export type Settings = {
   home: string
@@ -57,20 +58,6 @@ function directory(path: string, owned = false) {
     throw new Error("Expected a real directory owned by the current user")
   }
   return stat
-}
-
-function checkPrivateAccess(path: string) {
-  if (process.platform !== "darwin") return
-  const result = Bun.spawnSync(["/bin/ls", "-blde", "--", path], {
-    env: { PATH: "/usr/bin:/bin", LC_ALL: "C" },
-    stdout: "pipe",
-    stderr: "pipe",
-    timeout: 5000,
-  })
-  // Darwin ls -e prints a separate line for each ACL entry.
-  if (!result.success || result.stderr.length !== 0 || result.stdout.toString().trimEnd().includes("\n")) {
-    throw new Error("Could not verify exclusive access to the output directory")
-  }
 }
 
 function sameFile(first: Stats, second: Stats) {
@@ -175,8 +162,8 @@ export async function generated(
     throw new Error("Output directories must be on the same filesystem")
   }
   if (command === "init" || command === "path") return work + "\n"
-  checkPrivateAccess(root)
-  checkPrivateAccess(bundles)
+  checkPrivateAccess(root, "the output directory", rootStat)
+  checkPrivateAccess(bundles, "the bundle directory", bundleDir)
   const lock = join(root, ".lock")
   try {
     mkdirSync(lock, { mode: 0o700 })
@@ -240,37 +227,40 @@ export async function generated(
         files.push({ name, stat })
       }
     }
-    let bytes = files.reduce((total, file) => total + file.stat.size, 0)
+    const bytes = files.reduce((total, file) => total + file.stat.size, 0)
     if (!Number.isSafeInteger(bytes)) throw new Error("Bundle size is unknown")
     const lines = [`Bundle bytes: ${bytes}; limit: ${settings.maxBytes}; retention days: ${settings.retentionDays}`]
     const cutoff = Date.now() - settings.retentionDays * dayMs
-    const candidates: Bundle[] = []
+    const pruning = command === "prune"
+    let projectedBytes = bytes
+    let remainingBytes = bytes
     files.sort((a, b) => a.stat.mtimeMs - b.stat.mtimeMs)
     for (const file of files) {
-      if (bytes <= settings.maxBytes) break
+      if ((pruning ? remainingBytes : projectedBytes) <= settings.maxBytes) break
       if (file.stat.mtimeMs >= cutoff) continue
       const path = join(bundles, file.name)
       if (usage(path) !== "idle" || !matchesBundle(path, file.name, file.stat)) {
         lines.push(`kept: ${file.name} (busy, unknown, or invalid)`)
         continue
       }
-      candidates.push(file)
-      bytes -= file.stat.size
-    }
-    for (const file of candidates) {
-      const path = join(bundles, file.name)
       const state = usage(path)
       checkRoot()
-      const current = lstatSync(path)
+      const current = lstatSync(path, { throwIfNoEntry: false })
       if (
-        state !== "idle" || !sameFile(file.stat, current) ||
+        state !== "idle" || !current || !sameFile(file.stat, current) ||
         current.ctimeMs !== file.stat.ctimeMs || current.nlink !== 1
       ) {
         lines.push(`kept: ${file.name} (changed or in use)`)
         continue
       }
-      if (command === "prune") unlinkSync(path)
-      lines.push(`${command === "prune" ? "removed" : "candidate"}: ${file.name} (${file.stat.size} bytes)`)
+      if (pruning) {
+        unlinkSync(path)
+        remainingBytes -= file.stat.size
+        lines.push(`removed: ${file.name} (${file.stat.size} bytes)`)
+      } else {
+        projectedBytes -= file.stat.size
+        lines.push(`candidate: ${file.name} (${file.stat.size} bytes)`)
+      }
     }
     return lines.join("\n") + "\n"
   } finally {

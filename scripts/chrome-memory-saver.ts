@@ -1,4 +1,5 @@
 import { constants, closeSync, fstatSync, openSync, readFileSync } from "node:fs"
+import { checkPrivateAccess } from "./macos-private-access"
 
 type Mode = "enabled" | "disabled"
 const profileId = "org.dotfiles.chrome-memory-saver"
@@ -12,6 +13,7 @@ function exceptionsFromFile(path: string) {
       throw new Error("Expected a private exceptions file owned by the current user")
     }
     if (stat.size > 64 * 1024) throw new Error("Exceptions file is too large")
+    checkPrivateAccess(path, "the exceptions file", stat)
     let patterns: unknown
     try {
       patterns = JSON.parse(readFileSync(fd, "utf8"))

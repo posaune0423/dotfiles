@@ -9,10 +9,18 @@ let
   cfg = config.dotfiles.resourceControls;
   output = cfg.generated;
   chrome = cfg.chromeMemorySaver;
+  resourceScripts = lib.fileset.toSource {
+    root = ../../../scripts;
+    fileset = lib.fileset.unions [
+      ../../../scripts/chrome-memory-saver.ts
+      ../../../scripts/macos-generated.ts
+      ../../../scripts/macos-private-access.ts
+    ];
+  };
   generated = pkgs.writeShellApplication {
     name = "dotfiles-generated";
     text = ''
-      exec ${lib.getExe pkgs.bun} --no-env-file --no-install ${../../../scripts/macos-generated.ts} \
+      exec ${lib.getExe pkgs.bun} --no-env-file --no-install ${resourceScripts}/macos-generated.ts \
         ${lib.escapeShellArg (builtins.toJSON {
           home = config.dotfiles.homeDirectory;
           directory = output.directoryName;
@@ -24,7 +32,7 @@ let
   chromeProfile = pkgs.writeShellApplication {
     name = "dotfiles-chrome-memory-saver";
     text = ''
-      exec ${lib.getExe pkgs.bun} --no-env-file --no-install ${../../../scripts/chrome-memory-saver.ts} \
+      exec ${lib.getExe pkgs.bun} --no-env-file --no-install ${resourceScripts}/chrome-memory-saver.ts \
         ${lib.escapeShellArg chrome.mode} "$@"
     '';
   };
@@ -34,7 +42,7 @@ let
       status=0
       output=$(${lib.getExe generated} ${if output.allowDeletion then "prune" else "report"} 2>&1) || status=$?
       while IFS= read -r line; do
-        /usr/bin/logger -t dotfiles-generated -- "$line"
+        /usr/bin/logger -t dotfiles-generated -- "dotfiles-generated: $line"
       done <<< "$output"
       exit "$status"
     '';

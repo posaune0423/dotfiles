@@ -13,6 +13,7 @@ import {
   rmSync,
   rmdirSync,
   symlinkSync,
+  statSync,
   renameSync,
   utimesSync,
   writeFileSync,
@@ -31,7 +32,7 @@ beforeEach(() => {
   home = realpathSync(mkdtempSync(join(tmpdir(), "dotfiles-resources-")))
   previousHome = process.env.HOME
   process.env.HOME = home
-  mkdirSync(join(home, "Library", "Caches"), { recursive: true })
+  mkdirSync(join(home, "Library", "Caches"), { recursive: true, mode: 0o700 })
   settings = { home, directory: "dotfiles-generated-test", maxBytes: 1, retentionDays: 2, delete: false }
   root = join(home, "Library", "Caches", settings.directory)
 })
@@ -180,6 +181,27 @@ test("preserves a replacement link and its target if a candidate changes during 
   expect(readFileSync(moved, "utf8")).toContain("changed")
 })
 
+test("prunes later eligible bundles when the oldest becomes busy on recheck", async () => {
+  await run(["init"])
+  const oldest = await bundle("oldest")
+  const middle = await bundle("middle")
+  const newest = await bundle("newest")
+  const oldestTime = new Date("2019-01-01T00:00:00Z")
+  const newestTime = new Date("2021-01-01T00:00:00Z")
+  utimesSync(oldest.path, oldestTime, oldestTime)
+  utimesSync(newest.path, newestTime, newestTime)
+  const maxBytes = statSync(oldest.path).size
+  let oldestChecks = 0
+  const result = await run(["prune"], { ...settings, maxBytes, delete: true }, (path) => {
+    if (path === oldest.path && ++oldestChecks > 1) return "busy"
+    return "idle"
+  })
+  expect(result).toContain(`kept: ${oldest.id}`)
+  expect(result).toContain(`removed: ${middle.id}`)
+  expect(result).toContain(`removed: ${newest.id}`)
+  expect([oldest, middle, newest].map(({ path }) => existsSync(path))).toEqual([true, false, false])
+})
+
 test.skipIf(process.platform !== "darwin")("macOS refuses a directory with an additional access grant", async () => {
   await run(["init"])
   const { path } = await bundle("private")
@@ -240,6 +262,16 @@ test("blocks malformed, broad, nonprivate and linked Chrome exceptions without s
   chmodSync(path, 0o644)
   expect(() => profile("enabled", path)).toThrow("private")
   expect(() => profile("disabled", path)).toThrow("Exceptions require")
+})
+
+test.skipIf(process.platform !== "darwin")("macOS rejects Chrome exceptions with extra ACL access despite mode 0600", () => {
+  const path = join(home, "exceptions.json")
+  writeFileSync(path, '["example.test"]', { mode: 0o600 })
+  expect(chromePolicies(profile("enabled", path)).TabDiscardingExceptions).toEqual(["example.test"])
+  const result = Bun.spawnSync(["/bin/chmod", "+a", "everyone allow read,write", path])
+  expect(result.exitCode).toBe(0)
+  expect(statSync(path).mode & 0o777).toBe(0o600)
+  expect(() => profile("enabled", path)).toThrow("exclusive access")
 })
 
 test.skipIf(process.platform !== "darwin")("macOS renders and lints a mobileconfig without installing it", () => {

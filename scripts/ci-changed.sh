@@ -28,6 +28,7 @@ needs() {
   fi
 }
 needs shortcuts true '^(scripts/(macos-app-shortcuts|open-login-app\.sh|verify_login_apps\.sh)|nix/(login-apps\.nix|modules/home/darwin/login-apps\.nix)|\.config/macos/app-shortcuts\.toml|\.github/workflows/ci\.yml)'
+needs resource_controls true '^(scripts/(mac-resource-controls\.test\.ts|chrome-memory-saver\.ts|macos-generated\.ts|macos-private-access\.ts|ci-changed\.sh)|nix/(modules/darwin/|flake/(checks|hosts)\.nix)|flake\.lock|\.github/(workflows/ci\.yml|actions/install-nix/))'
 needs app_updates false '^(scripts/(app-|verify_app_apply|nix-bump)|nix/(apps\.nix|packages/(apps|signed-by|default)|modules/.*app-updates)|flake\.lock|\.github/workflows/app-updates\.yml)'
 # Started by hand on main, it looks for dead links.
 by_hand=false

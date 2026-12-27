@@ -41,7 +41,7 @@ Spotlightの除外候補は`build`と`bundles`が入る専用ディレクトリ�
 
 macOS版Chrome 108以降の`HighEfficiencyModeEnabled`と`TabDiscardingExceptions`を使います。`"enabled"`で有効、`"disabled"`で無効を強制できます。`null`はプロファイル生成コマンドを提供しない設定です。Chromeは条件を満たしたバックグラウンドタブをアンロードしてメモリを解放し、タブへ戻ると読み込み直します。アクティブな音声・映像やダウンロードなどは対象外になる場合があります。解放量はタブと使用状況に依存します。 [有効化ポリシー](https://chromeenterprise.google/policies/#HighEfficiencyModeEnabled) [例外ポリシー](https://chromeenterprise.google/policies/#TabDiscardingExceptions) [Chromeの動作説明](https://support.google.com/chrome/answer/12929150)
 
-例外を指定する場合は、リポジトリ外に所有者だけが読み書きできるJSONファイル(`chmod 600`)を用意します。例は`["example.test", "https://.exact.example.test:8443"]`です。ホスト名だけならサブドメインも含み、先頭のドットでそのホストだけに限定します。このコマンドはHTTP(S)スキームとポートを任意で受け付けます。入力にURLの認証情報やパス、全サイトのワイルドカードを含めることはできません。例外は実行時に読み込み、GitやNixストアに入れません。 [Chrome EnterpriseのURLフィルター仕様](https://support.google.com/chrome/a/answer/9942583)
+例外を指定する場合は、リポジトリ外に所有者だけが読み書きでき、追加ACLのないJSONファイル(`chmod 600`)を用意します。例は`["example.test", "https://.exact.example.test:8443"]`です。ホスト名だけならサブドメインも含み、先頭のドットでそのホストだけに限定します。このコマンドはHTTP(S)スキームとポートを任意で受け付けます。入力にURLの認証情報やパス、全サイトのワイルドカードを含めることはできません。例外は実行時に読み込み、GitやNixストアに入れません。 [Chrome EnterpriseのURLフィルター仕様](https://support.google.com/chrome/a/answer/9942583)
 
 ```sh
 umask 077
@@ -73,10 +73,12 @@ dotfiles-generated report
 
 Spotlight除外用の`build`、チャット履歴、鍵、ソース、作業ツリー、システムの`/tmp`、Time Machine、Nixストアと世代は整理の対象外です。ジョブは現行のNix GCとは独立しています。
 
-`schedule = true`でログイン中のユーザーの定期チェックが有効になります。記録は`log show --last 1d --predicate 'eventMessage CONTAINS "Bundle bytes:"'`で確認できます。既定の`allowDeletion = false`では候補表示だけです。`allowDeletion = true`としたときだけ`prune`を利用でき、定期ジョブも整理を行います。戻すには`allowDeletion = false`にし、定期確認も不要なら`schedule = false`にします。既に削除されたバンドルは元ソースから再生成します。
+`schedule = true`でログイン中のユーザーの定期チェックが有効になります。記録は`log show --last 1d --predicate 'eventMessage CONTAINS "dotfiles-generated:"'`で確認できます。要約、候補、保持、削除の各行に同じ識別子が付きます。既定の`allowDeletion = false`では候補表示だけです。`allowDeletion = true`としたときだけ`prune`を利用でき、定期ジョブも整理を行います。戻すには`allowDeletion = false`にし、定期確認も不要なら`schedule = false`にします。既に削除されたバンドルは元ソースから再生成します。
+
+強制終了や停電の直後にロックエラーが続く場合は、`schedule = false`にして定期処理を止めます。ほかの端末も含めて`bundle`、`read`、`report`、`prune`が動いていないことと、その途中で新しく起動されないことを確認してください。確認できたら、専用ディレクトリ直下に残った空の`.lock`ディレクトリだけを`rmdir`で外します。たとえば既定の名前なら`rmdir "$HOME/Library/Caches/dotfiles-generated/.lock"`です。次の`report`が成功したら、必要に応じて定期処理を戻します。
 
 ## 検証範囲
 
-- `bun --no-env-file --no-install test scripts/mac-resource-controls.test.ts`は一時HOMEで出力先、再実行、保護対象、使用中・不明・不正入力時の保持を確認します。macOSでは合成ファイルのアクセス制御、`lsof`、`plutil`も確認します。Linuxではこの3件をスキップします。
+- `bun --no-env-file --no-install test scripts/mac-resource-controls.test.ts`は一時HOMEで出力先、再実行、保護対象、使用中・不明・不正入力時の保持を確認します。macOSでは合成ファイルのアクセス制御、`lsof`、`plutil`も確認します。Linuxではこの4件をスキップし、macOSのCIジョブで実行します。
 - `nix build --no-link '.#checks.aarch64-darwin.resource-controls'`は既定と有効化時のNix評価、拡張登録との共存、コマンドと定期ジョブの生成を確認します。
 - macOSの実際のSpotlight検索やインデックス更新、Chromeへのプロファイルのインストール・取り込み、タブ破棄・メモリ使用量、ログイン後の定期実行は未検証です。
