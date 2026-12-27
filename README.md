@@ -1,10 +1,10 @@
 # dotfiles
 
-macOS と Linux 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](https://github.com/nix-darwin/nix-darwin)とHome ManagerによるCLI・リンク・macOS設定の管理、Neovim（LazyVim）、WezTerm、Karabiner、Ghostty、Starship、VS Code / Cursor 設定をまとめています。
+macOS、Linux、Windows(WSL)向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](https://github.com/nix-darwin/nix-darwin)とHome ManagerによるCLI・リンク・macOS設定の管理、Neovim（LazyVim）、WezTerm、Karabiner、Ghostty、Starship、VS Code / Cursor 設定をまとめています。
 
 ## Quick start
 
-空のPCで使う既定のコミットは準備中です。既定値の公開までは、このセットアップ手順と対象OSの構成が入った`main`上の40桁のコミットを、[Systemの成功した実行](https://github.com/posaune0423/dotfiles/actions/workflows/system.yml)から選びます。下のコマンドが聞くコミットにその値を入力してください。スクリプトを保存し、ハッシュが合ったときだけ動かします。変更予定を表示してから確認を求めます。既存のcloneをそのまま使う場合は、保存済みでハッシュを確認したスクリプトを`--revision`なしで実行します。
+空のPCで使う既定のコミットは準備中です。既定値の公開までは、このセットアップ手順と対象OSの構成が入った`main`上の40桁のコミットを、[Systemの成功した実行](https://github.com/posaune0423/dotfiles/actions/workflows/system.yml)から選びます。下のコマンドが聞くコミットにその値を入力してください。スクリプトを保存し、ハッシュが合ったときだけ動かします。変更予定を表示してから確認を求めます。MacとLinuxで既存のcloneをそのまま使う場合は、保存済みでハッシュを確認したスクリプトを`--revision`なしで実行します。
 
 Mac(Apple Silicon):
 
@@ -28,10 +28,22 @@ read -r dotfiles_revision &&
   sh ~/dotfiles-start.sh --revision "$dotfiles_revision"
 ```
 
-> [!IMPORTANT]
-> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。NixとHomebrewのインストーラー、およびMacで初回に用意するClaude CodeとCodexのインストーラーは、固定のハッシュを確かめてから使います。
+Windows 11(管理者ではないPowerShell):
 
-- くわしい説明: [Mac](docs/new-mac.md)、[LinuxとNixOS](docs/new-linux.md)
+```powershell
+$dotfilesRevision = Read-Host 'WindowsとWSLのSystemが成功したコミット(40桁)'
+if ($dotfilesRevision -cmatch '\A[0-9a-f]{40}\z') {
+    curl.exe -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/windows.ps1 -o "$HOME\dotfiles-start.ps1"
+    if ($LASTEXITCODE -eq 0 -and (Get-FileHash -LiteralPath "$HOME\dotfiles-start.ps1").Hash -eq 'd4ac2d3136d3e4caa9eacf72950f494109a947bea2d6f1914be879c6568a4c85') {
+        powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\dotfiles-start.ps1" -Revision $dotfilesRevision
+    } else { 'ダウンロードまたはハッシュの確認に失敗しました' }
+} else { '40桁のコミットを入力してください' }
+```
+
+> [!IMPORTANT]
+> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。Nix、Homebrew、Macで初回に用意するClaude CodeとCodex、Windowsで使うwinget、WSL、Ubuntuの配布物は、固定のハッシュを確かめてから使います。
+
+- くわしい説明: [Mac](docs/new-mac.md)、[LinuxとNixOS](docs/new-linux.md)、[Windows](docs/new-windows.md)
 - コマンドのあとに手で行うこと: [docs/manual-steps.md](docs/manual-steps.md)
 - miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
 

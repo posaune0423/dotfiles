@@ -8,8 +8,12 @@ import { join } from "node:path";
 /** `holder` names `file` and its hash on the same line, or on the line after it. */
 type Link = { holder: string; file: string };
 
+// In this order: a hash in windows.ps1 changes windows.ps1 itself.
 export const LINKS: Link[] = [
+  { holder: "start/windows.ps1", file: "start/unix.sh" },
+  { holder: "start/windows.ps1", file: "start/windows.winget" },
   { holder: "README.md", file: "start/unix.sh" },
+  { holder: "README.md", file: "start/windows.ps1" },
 ];
 
 export const sha256 = (content: string | Buffer) => createHash("sha256").update(content).digest("hex");

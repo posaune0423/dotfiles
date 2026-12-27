@@ -1,4 +1,4 @@
-# The whole system on a clean Mac and on Linux: after each merge, and once a day. No pull
+# The whole system on a clean Mac, on Linux, and on Windows: after each merge, and once a day. No pull
 # request waits for it. `just build` runs the same tests on the real Mac, and
 # `just apply` refuses a build that did not pass them.
 name: System
@@ -183,10 +183,30 @@ jobs:
       - name: Install, activate, activate again, and roll back in a container
         run: bash scripts/verify_linux_home.sh
 
+  # start/windows.ps1 on a machine that has nothing. WSL 2 needs a virtual machine
+  # inside the runner, which now and then freezes; the time limit ends that.
+  windows-setup:
+    name: Set up a clean Windows (${{ matrix.part }})
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [windows, linux]
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up, check, and set up again
+        shell: powershell
+        run: scripts\verify_windows.ps1 -Part ${{ matrix.part }} -Revision $env:GITHUB_SHA
+
   # Nobody watches this workflow, so its result goes into one issue.
   report:
     name: Report the result
-    needs: [build, nixos, linux-setup]
+    needs: [build, nixos, linux-setup, windows-setup]
     if: "!cancelled() && github.ref_name == github.event.repository.default_branch"
     runs-on: ubuntu-latest
     permissions:

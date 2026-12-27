@@ -69,6 +69,8 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   these files with the hashes in `README.md`. Every download in them needs a fixed version and a hash.
   `REVISION` in `start/unix.sh` is what new machines install. Set it to a commit on `main` whose
   `system.yml` run passed.
+- In `start/windows.winget`, add an app only after you compared its publisher and download host, and
+  mark what installs for every user with `elevated`. A setting may only make security stricter.
 - Keep a link target in both `nix/modules/home/` and `install.sh`. `nix flake check` compares them.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
@@ -122,7 +124,7 @@ Run the checks that cover the change.
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
 | Linux home, tools, or shells | `bash scripts/verify_linux_home.sh` (Docker, downloads several GB). `system.yml` runs it after the merge and boots NixOS in a VM. |
-| Start commands | `bun test scripts/start-files.test.ts`, then `bash scripts/verify_linux_home.sh` for Linux. `mac-setup.yml` runs only by hand. |
+| Start commands | `bun test scripts/start-files.test.ts`, then `bash scripts/verify_linux_home.sh` for Linux. `system.yml` runs `scripts/verify_windows.ps1` after the merge. `mac-setup.yml` runs only by hand. |
 | HTTPS from every shell, on a machine that is set up | `sh scripts/verify_https.sh` |
 | Drift check | `bun test scripts/check-drift.test.ts`, then `just check-drift` on the Mac |
 | App update check, apply step, or workflow | `bun test scripts/app-update-check.test.ts scripts/app-apply.test.ts`, `sh scripts/verify_app_apply.sh` |

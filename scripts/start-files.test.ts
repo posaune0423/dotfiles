@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { outdated, sha256, withHash } from "./start-files";
+import { LINKS, outdated, sha256, withHash } from "./start-files";
 
 const read = (path: string) => readFileSync(join(import.meta.dir, "..", path), "utf8");
 const old = "0".repeat(64);
@@ -20,6 +20,13 @@ test("the README passes an explicit revision to either fresh Unix setup", () => 
   ]);
 });
 
+test("the Windows quick start asks for a full commit and passes it to the installer", () => {
+  const command = read("README.md").match(/```powershell\n([\s\S]*?)```/)?.[1] ?? "";
+  expect(command).toContain("$dotfilesRevision = Read-Host");
+  expect(command).toContain("[0-9a-f]{40}");
+  expect(command).toContain('-File "$HOME\\dotfiles-start.ps1" -Revision $dotfilesRevision');
+});
+
 test("a hash is replaced on the same line and on the next one, in every place", () => {
   expect(withHash(`x start/unix.sh'; ${old}'\nstart/unix.sh -o f\necho "${old}  f"`, "start/unix.sh", hash)).toBe(
     `x start/unix.sh'; ${hash}'\nstart/unix.sh -o f\necho "${hash}  f"`,
@@ -32,6 +39,19 @@ test("the hash of another file stays", () => {
   expect(() => withHash(`start/unix.sh.old ${old}`, "start/unix.sh", hash)).toThrow();
 });
 
+test("a change in one file reaches the files that name it, in one run", () => {
+  const files = new Map([
+    ["start/unix.sh", "one"],
+    ["start/windows.winget", "two"],
+    ["start/windows.ps1", `start/unix.sh ${old}\nstart/windows.winget ${old}\n`],
+    ["README.md", `start/unix.sh ${old}\nstart/windows.ps1 ${old}\n`],
+  ]);
+  const changed = outdated((path) => files.get(path) ?? "");
+  expect([...changed.keys()]).toEqual(["start/windows.ps1", "README.md"]);
+  expect(changed.get("README.md")).toContain(`start/windows.ps1 ${sha256(changed.get("start/windows.ps1") ?? "")}`);
+  expect(new Set(LINKS.map((link) => link.holder))).toEqual(new Set(changed.keys()));
+});
+
 test("the start command and CI install the same Nix", () => {
   const start = read("start/unix.sh");
   const action = read(".github/actions/install-nix/action.yml");
@@ -42,6 +62,10 @@ test("the start command and CI install the same Nix", () => {
   expect(installer).toBeString();
   expect(version).toBe(pick(action, /^\s*NIX_VERSION: (.+)$/m));
   expect(installer).toBe(pick(action, /^\s*INSTALLER_SHA256: (.+)$/m));
+});
+
+test("PowerShell 5.1 reads windows.ps1 right: ASCII only", () => {
+  expect(/^[\x20-\x7e\n]*$/.test(read("start/windows.ps1"))).toBe(true);
 });
 
 // start/unix.sh with stand-ins for every program that changes the machine: each

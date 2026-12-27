@@ -59,3 +59,29 @@ Rosettaは入れません。今のMacでも動いておらず、Intel用のコ�
 - **GUIのアプリとフォント**: ディストリビューションの方法で入れます。
 
 NixOSの最初のパスワードは、[インストールの途中](new-linux.md#nixos)で決めます。
+
+## Windows
+
+1. サインアウトして入り直します。キーリピートと自動ロックは、サインインのときに読み込まれます。Caps LockをControlにする設定は、再起動のあとに効きます。
+2. 1Password、Chrome、Slackなど、アプリごとにサインインします。
+3. TailscaleとNordVPNを開き、サインインして、ドライバーやVPNの追加を許可します。
+4. Logi Options+を公式サイトから入れ、マウスとキーボードの割り当てを決めます。配布元のURLに版がなく、wingetのハッシュとすぐに合わなくなるので、自動では入れません。
+5. wingetにないものを、必要なら公式サイトから入れます。Raycast、Superwhisper、Dia、LINEが当たります。
+6. `wsl -d dotfiles`で開いたLinuxの中で、[Linux](#linux)の手順に沿って、使う場合はClaude CodeとCodexをWSL内の`~/.local/bin`に公式のLinux用インストーラーで入れます。`claude --version`と`codex --version`で起動を確認してからサインインします。必要に応じてログインシェル、`~/.gitconfig.local`、Rustも設定します。[Claude CodeのWSL手順](https://code.claude.com/docs/en/setup#install-in-wsl)・[Codexの導入手順](https://learn.chatgpt.com/docs/codex/cli#install-codex)
+
+### 設定の画面で行うこと
+
+| 設定 | 場所 | 値 |
+|---|---|---|
+| Windowsのライセンス | システム > ライセンス認証 | 認証済み |
+| ディスクの暗号化 | プライバシーとセキュリティ > デバイスの暗号化(ProではBitLocker) | オン。回復キーはそのPCの外に保管する |
+| 指紋か顔でのサインイン | アカウント > サインイン オプション | 登録する |
+| 既定のブラウザ | アプリ > 既定のアプリ | 使うブラウザ。Windowsはプログラムからの変更を認めない |
+| 日本語入力 | 時刻と言語 > 言語と地域 | 好みに合わせる |
+| 仮想化 | PCのUEFIの画面 | オン。オフのままだとWSLが入らない |
+| 通知 | システム > 通知 | 好みに合わせる |
+
+### コマンドが途中で聞くこと
+
+- 管理者の確認。WSLを入れるときと、アプリと設定を入れるときに出ます。
+- 再起動。WSLを初めて入れるPCだけです。サインインし直すと、続きが自動で始まります。
