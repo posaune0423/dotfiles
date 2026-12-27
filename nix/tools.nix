@@ -8,7 +8,6 @@ pkgs: with pkgs; [
   ripgrep
   yazi
   zoxide
-  ranger
   viu
   tree
 
@@ -30,7 +29,6 @@ pkgs: with pkgs; [
   tig
   git-filter-repo
   git-lfs
-  git-remote-codecommit
   gitleaks
 
   # System
@@ -47,7 +45,6 @@ pkgs: with pkgs; [
   # Search and history
   fzf
   peco
-  mcfly
   atuin
 
   # Shell and editor
@@ -78,17 +75,15 @@ pkgs: with pkgs; [
   stylua
   taplo
   act
-  mise # only for work repositories that pin tools in .tool-versions or mise.toml
+  mise # switches Ruby, Node.js, and Python to the version that a project pins
 
   # Languages
   nodejs_26
-  node-gyp
   pnpm_10
   bun
   deno
   tsx
   turbo
-  nodemon
   (python3.withPackages (ps: [ ps.pip ])) # 3.14; gsutil rejects newer Pythons
   (lib.lowPrio python315)
   uv
@@ -99,7 +94,6 @@ pkgs: with pkgs; [
   kotlin
 
   # Agents
-  dotfiles.openclaw
   dotfiles.aiand-cli
   dotfiles.apm
   dotfiles.opencli
@@ -109,40 +103,25 @@ pkgs: with pkgs; [
 
   # Cloud and infrastructure
   google-cloud-sdk
-  google-cloud-sql-proxy
   awscli2
-  aws-cdk-cli
-  python3Packages.cfn-lint
   dotfiles.terraform
-  dotfiles.cdktf-cli
-  dotfiles.serverless
   railway
-  supabase-cli
   pscale
-  snowflake-cli
   dotfiles.cf
   dotfiles.wrangler
-  dotfiles.vercel
   cloudflared
   colima
   docker-client
   _1password-cli
   dotfiles.ntn
   dotfiles.portless
-  dotfiles.dev3000
 
   # Databases
   postgresql_17 # server; reads the existing v17 data folder
   postgresql-client # psql and pg_dump 18, ahead of the ones above
-  dotfiles.mysql-client # nixpkgs is on 8.4, a lower series than the one in use
-  dotfiles.dbml-renderer
 
   # Chains
-  go-ethereum
-  kubo
-  dotfiles.graph-cli
   dotfiles.substreams
-  dotfiles.metaplex-cli
   dotfiles.dune-cli
   dotfiles.quicknode-cli
 

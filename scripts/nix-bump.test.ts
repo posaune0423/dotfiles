@@ -130,11 +130,6 @@ describe("bumping", () => {
     put("npm/web/package-lock.json", { old: true });
     put("releases.json", { tool: { repo: "acme/tool", tag: "v1.0.0", asset: "tool_{version}.zip", sha256: "0", bins: { tool: "tool" } } });
     put("sources.json", { built: { repo: "acme/built", tag: "v1.0.0", hash: "sha256-old" } });
-    put("mysql-client.json", {
-      version: "26.10.0",
-      url: "https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0-macos15-arm64.tar.gz",
-      hash: "sha256-old",
-    });
     put("terraform.json", { version: "1.0.0", url: "https://example.com/terraform_1.0.0_darwin_arm64.zip", sha256: "0" });
     put("apps.json", {
       app: { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345" },
@@ -147,8 +142,6 @@ describe("bumping", () => {
       },
       "repos/acme/tool/releases": [release("v1.2.0", YOUNG), release("v0.9.9", "2026-12-21T00:00:00Z"), release("v1.1.0", OLD)],
       "repos/acme/built/releases": [release("v1.1.0", OLD)],
-      "formula/mysql-client.json": { versions: { stable: "26.11.0" }, ruby_source_path: "Formula/m/mysql-client.rb" },
-      "homebrew-core/commits": [{ commit: { committer: { date: OLD } } }],
       "cask/app.json": {
         version: "2.0.0",
         url: "https://example.com/2.dmg",
@@ -240,15 +233,6 @@ describe("bumping", () => {
     expect(get("sources.json").built).toEqual({ repo: "acme/built", tag: "v1.1.0", hash: "sha256-new" });
   });
 
-  test("MySQL: moves the version and the series in the URL", async () => {
-    expect(await bumper(() => '{"hash":"sha256-new"}').bump("mysql-client", { now: false })).toBe("26.11.0");
-    expect(get("mysql-client.json")).toEqual({
-      version: "26.11.0",
-      url: "https://cdn.mysql.com/Downloads/MySQL-26.11/mysql-26.11.0-macos15-arm64.tar.gz",
-      hash: "sha256-new",
-    });
-  });
-
   test("app: moves the download and keeps the signing team", async () => {
     expect(await bumper().bump("app", { now: false })).toBe("2.0.0");
     expect(get("apps.json").app).toEqual({
@@ -293,11 +277,11 @@ test("every package and app in nix/packages can be bumped", () => {
 
   const tools = readFileSync(join(real, "..", "tools.nix"), "utf8");
   const own = [...tools.matchAll(/^ {2}dotfiles\.([\w-]+)/gm)].map((match) => match[1]!);
-  expect(own.length).toBeGreaterThan(20);
+  expect(own.length).toBeGreaterThan(10);
   expect(own.filter((name) => !(name in known))).toEqual([]);
   // A lock file that no source reads would silently stop getting updates.
   const locks = readdirSync(real).filter((name) => name.endsWith(".json"));
-  expect(locks.sort()).toEqual(["apps.json", "mysql-client.json", "releases.json", "sources.json", "terraform.json"]);
+  expect(locks.sort()).toEqual(["apps.json", "releases.json", "sources.json", "terraform.json"]);
 });
 
 test("no pinned entry has the name of a flake input, so `just update <name>` is clear", () => {

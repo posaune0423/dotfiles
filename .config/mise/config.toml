@@ -1,7 +1,10 @@
 # Global tools come from Nix (nix/tools.nix), so this file declares none.
-# mise stays only for work repositories that pin their own versions.
+# mise stays as the switcher for the Ruby, Node.js, and Python version that a
+# project pins, and for other tools in its .tool-versions or mise.toml. Do not
+# remove mise, or the versions under ~/.local/share/mise/installs that projects pin.
 [settings]
 experimental = true
 disable_backends = ["vfox"]
 auto_install = true
-idiomatic_version_file_enable_tools = ["ruby"]
+# .ruby-version, .node-version, .nvmrc, and .python-version count as pins too.
+idiomatic_version_file_enable_tools = ["ruby", "node", "python"]

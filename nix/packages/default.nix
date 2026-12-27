@@ -12,11 +12,6 @@ let
       package = "@aiand/cli";
       bins = [ "aiand" ];
     };
-    # HashiCorp archived cdktf; nixpkgs only has the cdktn fork.
-    cdktf-cli = {
-      package = "cdktf-cli";
-      bins = [ "cdktf" ];
-    };
     cf = {
       package = "cf";
       bins = [
@@ -24,42 +19,12 @@ let
         "cloudflare"
       ];
     };
-    dbml-renderer = {
-      package = "@softwaretechnik/dbml-renderer";
-      bins = [ "dbml-renderer" ];
-    };
-    dev3000 = {
-      package = "dev3000";
-      bins = [
-        "dev3000"
-        "d3k"
-      ];
-    };
-    # nixpkgs' graph-cli is an unrelated CSV plotting tool.
-    graph-cli = {
-      package = "@graphprotocol/graph-cli";
-      bins = [ "graph" ];
-    };
-    metaplex-cli = {
-      package = "@metaplex-foundation/cli";
-      bins = [ "mplx" ];
-    };
     ntn = {
       package = "ntn";
       bins = [ "ntn" ];
       # What `install.cjs install` does: put this platform's binary in bin/.
       postInstall = ''
         install -m755 "$packageRoot/dist/ntn-darwin-arm64/ntn" "$packageRoot/bin/ntn"
-      '';
-    };
-    openclaw = {
-      package = "openclaw";
-      bins = [ "openclaw" ];
-      # Its postinstall prunes files inside this folder and removes the marker
-      # that otherwise makes every start try to finish the installation.
-      postInstall = ''
-        node "$packageRoot/scripts/postinstall-bundled-plugins.mjs"
-        [ ! -e "$packageRoot/.openclaw-lifecycle-pending" ]
       '';
     };
     opencli = {
@@ -73,21 +38,6 @@ let
     portless = {
       package = "portless";
       bins = [ "portless" ];
-    };
-    # nixpkgs dropped serverless: v3 is unmaintained and v4 has no usable source.
-    serverless = {
-      package = "serverless";
-      bins = [
-        "serverless"
-        "sls"
-      ];
-    };
-    vercel = {
-      package = "vercel";
-      bins = [
-        "vercel"
-        "vc"
-      ];
     };
     wrangler = {
       package = "wrangler";
@@ -147,8 +97,6 @@ in
 npmClis
 // lib.mapAttrs releaseBinary (lib.importJSON ./releases.json)
 // {
-  mysql-client = pkgs.callPackage ./mysql-client.nix { };
-
   # HashiCorp's own build. cache.nixos.org has none because of the licence, and
   # compiling it with its tests takes CI eight minutes.
   terraform =

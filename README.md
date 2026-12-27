@@ -159,7 +159,7 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 | runtimes / CLI | **Nix**（nix-darwin） | `nix/tools.nix`, `nix/packages/` |
 | Macアプリ / フォント | **Nix**（nixpkgs、`nix/packages/apps.json`） | `nix/apps.nix` |
 | dotfileのリンク / ログイン時のサービス | **Home Manager** | `nix/modules/home/` |
-| 仕事用リポジトリが版を指定するツール | **mise** | 各リポジトリの`.tool-versions` / `mise.toml` |
+| プロジェクトごとのRuby、Node.js、Pythonの版 | **mise** | 各リポジトリの`.ruby-version` / `.node-version` / `.nvmrc` / `.python-version` / `.tool-versions` / `mise.toml` |
 | Nixに移せないアプリ / `tailscale` | **Homebrew**（cask / formula）+ **mas**（Mac App Store） | `.config/homebrew/Brewfile` |
 | zsh plugins | **sheldon** | `.config/sheldon/plugins.toml` |
 | fish plugins | **fisher** | `.config/fish/fish_plugins` |
@@ -207,8 +207,8 @@ just update-homebrew
 just update              # flakeの入力と、nix/packagesのツールとアプリをまとめて更新
 just update nixpkgs      # flakeの入力を1つ更新
 just update outdated     # nix/packagesで新しい版が出ているものを見る
-just update mysql-client # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
-just update mysql-client --now # 当日中のセキュリティ修正を入れる
+just update wrangler     # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
+just update wrangler --now # 当日中のセキュリティ修正を入れる
 just build && just apply
 ```
 

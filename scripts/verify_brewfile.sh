@@ -41,10 +41,8 @@ cat > "$WORK_DIR/aliases" << 'EOF'
 1password-cli _1password-cli
 awscli awscli2
 docker docker-client
-ethereum go-ethereum
 git-delta delta
 libpq postgresql-client
-mysql mysql-client
 node nodejs_26
 pnpm pnpm_10
 poppler poppler-utils
