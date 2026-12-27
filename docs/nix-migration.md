@@ -57,7 +57,7 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、19個のツールも6個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。Claude Codeは自動更新が止まるので、更新は`just update claude-code`で行います。
+`nix/packages`のものは、20個のツールも6個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。Claude Codeは自動更新が止まるので、更新は`just update claude-code`で行います。
 
 Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作ります。`just update`のあとに`claude-code`の評価で失敗したら、nixpkgs側の引数の名前が変わっています。`nix/packages/default.nix`を直すか、`flake.lock`を戻してください。
 
@@ -293,8 +293,8 @@ done
 
 | 入手元 | CLIツールとフォント | Macアプリ |
 |---|---|---|
-| nixpkgs | 101 | 2 |
-| `nix/packages` | 18 | 6 |
+| nixpkgs | 100 | 2 |
+| `nix/packages` | 19 | 6 |
 | llm-agents.nix | 0 | 0 |
 | Homebrew | 1(`tailscale`) | 25 |
 | App Store | 0 | 7 |
