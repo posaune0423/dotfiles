@@ -20,9 +20,11 @@ fi
 if [ -e "$build/home-path" ]; then
   exec "$build/activate"
 fi
-sudo nix-env -p /nix/var/nix/profiles/system --set "$build"
 if [ -x "$build/bin/switch-to-configuration" ]; then
-  sudo "$build/bin/switch-to-configuration" switch # NixOS
+  set -- "$build/bin/switch-to-configuration" switch # NixOS
 else
-  sudo "$build/activate"
+  sh scripts/agent-clis.sh --check
+  set -- "$build/activate"
 fi
+sudo nix-env -p /nix/var/nix/profiles/system --set "$build"
+sudo "$@"

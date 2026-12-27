@@ -17,6 +17,7 @@ let
       ../../.vscode
       ../../.gitconfig
       ../../.commit_template
+      ../../.bash_profile
       ../../.zshenv
       ../../.zprofile
       ../../.zshrc
@@ -73,7 +74,7 @@ testers.runNixOSTest {
     with subtest("the links lead into the clone"):
         machine.succeed("install -d -o ${username} -g users ${dirOf checkout}")
         machine.succeed("cp -R ${source} ${checkout} && chmod -R u+w ${checkout} && chown -R ${username}:users ${checkout}")
-        for link in (".zshrc", ".gitconfig", ".config/fish", ".config/nvim", ".config/starship.toml"):
+        for link in (".bash_profile", ".zshrc", ".gitconfig", ".config/fish", ".config/nvim", ".config/starship.toml"):
             target = machine.succeed(f"readlink -e ${homeDirectory}/{link}").strip()
             assert target == f"${checkout}/{link}", target
         # `.nix-*` are Nix's own links to a user profile that nothing has filled.

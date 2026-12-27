@@ -450,11 +450,12 @@ print_section "${ICON_FOLDER} Creating Symlinks"
 run mkdir -p "$HOME/.config"
 
 # Count total items
-# 5 root + 14 XDG configs + 2 Superwhisper folders
-# + up to 8 editor settings (4 apps x 2 files) = 29
-set_total_items 29
+# 6 root + 14 XDG configs + 2 Superwhisper folders
+# + up to 8 editor settings (4 apps x 2 files) = 30
+set_total_items 30
 
 # Root dotfiles
+link_item "$DOTFILES_DIR/.bash_profile" "$HOME/.bash_profile" "$TS"
 link_item "$DOTFILES_DIR/.zshenv" "$HOME/.zshenv" "$TS"
 link_item "$DOTFILES_DIR/.zshrc" "$HOME/.zshrc" "$TS"
 link_item "$DOTFILES_DIR/.zprofile" "$HOME/.zprofile" "$TS"

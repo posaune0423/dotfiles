@@ -169,6 +169,16 @@ export function exitCode({ findings }: Report): 0 | 1 | 2 {
   return findings.length > 0 ? 1 : 0;
 }
 
+const isInventoryDrift = ({ area, state, item }: Finding) => area === "not in the config" && state === "drift" && item !== undefined;
+
+export function runnerDrift(report: Report, baseline: ReadonlySet<string>): { expected: Finding[]; remaining: Report } {
+  const wasPresent = (finding: Finding) => isInventoryDrift(finding) && baseline.has(finding.text);
+  return {
+    expected: report.findings.filter(wasPresent),
+    remaining: { ...report, findings: report.findings.filter((finding) => !wasPresent(finding)) },
+  };
+}
+
 export function render(report: Report): string {
   const areas = [...new Set(report.findings.map(({ area }) => area))];
   const sections = areas.map((area) => {
@@ -296,9 +306,22 @@ function option(args: string[], name: string): string | undefined {
 
 async function main(args: string[]): Promise<number> {
   const host = realHost();
+  if (args.length === 1 && args[0] === "--snapshot-runner-inventory") {
+    // A fresh runner may lack mas. Only the baseline can use an empty store list.
+    const runner = Bun.which("mas") ? host : {
+      ...host,
+      run: (command: string[]) =>
+        command[0] === "mas" ? Promise.resolve({ ok: true, stdout: "", error: "" }) : host.run(command),
+    };
+    const findings = await unmanagedItems(runner, { macos: { packages: [], agents: [] }, mise: [] });
+    for (const finding of findings.filter(({ state }) => state === "unknown")) console.error(finding.text);
+    console.log(JSON.stringify(findings.filter(isInventoryDrift).map(({ text }) => text)));
+    return 0;
+  }
   const output = option(args, "--config") ?? "darwinConfigurations.default";
   const profile = option(args, "--profile") ?? RUNNING;
   const built = option(args, "--before-apply");
+  const runnerInventory = option(args, "--expected-runner-inventory");
   const overwrite = args.includes("--overwrite");
   const unknown = args.filter((arg) => arg !== "--overwrite");
   if (unknown.length > 0) throw new Error(`unknown argument: ${unknown.join(" ")}`);
@@ -318,6 +341,17 @@ async function main(args: string[]): Promise<number> {
     runningSystem: existsSync(profile) ? (await host.run(["readlink", "-f", profile])).stdout.trim() : undefined,
     ...(built === undefined ? {} : { built }),
   });
+  if (runnerInventory !== undefined) {
+    if (built !== undefined) throw new Error("the runner inventory applies only to a standalone check");
+    const baseline: unknown = JSON.parse(read(runnerInventory));
+    if (!Array.isArray(baseline) || !baseline.every((entry) => typeof entry === "string")) {
+      throw new Error("the runner inventory must be an array of inventory lines");
+    }
+    const { expected, remaining } = runnerDrift(report, new Set<string>(baseline));
+    for (const { text } of expected) console.log(`[preinstalled on runner] ${text}`);
+    console.log(render(remaining));
+    return exitCode(remaining);
+  }
   console.log(render(report));
   if (built === undefined) return exitCode(report);
   const decision = decide(report, overwrite, hasTerminal() ? (question) => confirm(question) : undefined);

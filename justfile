@@ -45,8 +45,8 @@ check:
 lint:
     ./scripts/format.sh --check
     @echo "Running shellcheck..."
-    @shellcheck -S error -s sh install.sh
-    @shellcheck -S error -s bash .zshenv .zprofile .zshrc
+    @shellcheck -S error -s sh install.sh .config/mise/path.sh
+    @shellcheck -S error -s bash .bash_profile .zshenv .zprofile .zshrc
     @echo "Done."
 
 # Rewrite files with the formatters

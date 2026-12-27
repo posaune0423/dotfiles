@@ -83,9 +83,22 @@
               in
               if name == null then [ ] else name
             ) (lib.splitString "\n" (builtins.readFile ../../.config/homebrew/Brewfile));
-            twice = lib.intersectLists casks (import ../apps.nix pkgs).casks;
+            apps = import ../apps.nix pkgs;
+            twice =
+              lib.intersectLists casks (apps.casks ++ apps.user) ++ lib.intersectLists apps.casks apps.user;
+            unknown = lib.subtractLists (lib.attrNames pkgs.dotfilesApps) apps.user;
+            seedCasks = lib.mapAttrsToList (name: seed: seed.cask or name) (
+              lib.importJSON ../packages/seeds.json
+            );
           in
-          assert lib.assertMsg (twice == [ ]) "in both Brewfile and nix/apps.nix: ${toString twice}";
+          assert lib.assertMsg (
+            unknown == [ ]
+          ) "in `user` of nix/apps.nix but not in apps.json: ${toString unknown}";
+          assert lib.assertMsg (twice == [ ]) "installed twice (Brewfile, nix/apps.nix): ${toString twice}";
+          # The mapped casks may already have been removed from the Brewfile.
+          assert lib.assertMsg (
+            lib.length seedCasks == lib.length (lib.unique seedCasks)
+          ) "more than one seed maps to the same Homebrew cask";
           pkgs.emptyFile;
       };
     };

@@ -76,10 +76,10 @@ resources:
     properties:
       testScript: |
         # Seconds, on power and on battery. 0 is never. A shorter time stays.
-        $values = powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE | Select-String '0x[0-9a-f]{8}$' | Select-Object -Last 2 | ForEach-Object { [Convert]::ToInt32($_.Matches[0].Value, 16) }
+        $values = powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE | Select-String '0x[0-9a-f]{8}$' | Select-Object -Last 2 | ForEach-Object { [Convert]::ToUInt32($_.Matches[0].Value, 16) }
         @($values | Where-Object { $_ -eq 0 -or $_ -gt 1800 }).Count -eq 0
       setScript: |
-        $values = powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE | Select-String '0x[0-9a-f]{8}$' | Select-Object -Last 2 | ForEach-Object { [Convert]::ToInt32($_.Matches[0].Value, 16) }
+        $values = powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE | Select-String '0x[0-9a-f]{8}$' | Select-Object -Last 2 | ForEach-Object { [Convert]::ToUInt32($_.Matches[0].Value, 16) }
         if ($values[0] -eq 0 -or $values[0] -gt 1800) { powercfg /change monitor-timeout-ac 30 }
         if ($values[1] -eq 0 -or $values[1] -gt 1800) { powercfg /change monitor-timeout-dc 30 }
   - name: Locks after 20 minutes at most
@@ -89,13 +89,14 @@ resources:
         # Through the screen saver that asks for the password. A shorter time stays.
         $desktop = Get-ItemProperty 'HKCU:\Control Panel\Desktop'
         $seconds = [int]$desktop.ScreenSaveTimeOut
-        $desktop.ScreenSaveActive -eq '1' -and $desktop.ScreenSaverIsSecure -eq '1' -and [bool]$desktop.'SCRNSAVE.EXE' -and $seconds -gt 0 -and $seconds -le 1200
+        $desktop.ScreenSaveActive -eq '1' -and $desktop.ScreenSaverIsSecure -eq '1' -and $seconds -gt 0 -and $seconds -le 1200 -and
+          $desktop.'SCRNSAVE.EXE' -and (Test-Path -LiteralPath $desktop.'SCRNSAVE.EXE' -PathType Leaf -ErrorAction SilentlyContinue)
       setScript: |
         $key = 'HKCU:\Control Panel\Desktop'
         $desktop = Get-ItemProperty $key
         $seconds = [int]$desktop.ScreenSaveTimeOut
         if ($seconds -le 0 -or $seconds -gt 1200) { Set-ItemProperty $key ScreenSaveTimeOut '1200' }
-        if (-not $desktop.'SCRNSAVE.EXE') { Set-ItemProperty $key SCRNSAVE.EXE "$env:SystemRoot\System32\scrnsave.scr" }
+        if (-not $desktop.'SCRNSAVE.EXE' -or -not (Test-Path -LiteralPath $desktop.'SCRNSAVE.EXE' -PathType Leaf -ErrorAction SilentlyContinue)) { Set-ItemProperty $key SCRNSAVE.EXE "$env:SystemRoot\System32\scrnsave.scr" }
         Set-ItemProperty $key ScreenSaverIsSecure '1'
         Set-ItemProperty $key ScreenSaveActive '1'
   - name: Firewall on for every network

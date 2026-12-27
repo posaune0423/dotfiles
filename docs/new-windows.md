@@ -14,9 +14,11 @@ Windows 11で使えます。NixはWindowsでは直接動かないので、2つ�
 3. [README](../README.md#quick-start)のWindows用のコマンドを、管理者ではないPowerShellで実行します。
 4. [手で行うこと](manual-steps.md#windows)を済ませます。
 
-コマンドは最初に変えるものを一覧で出し、確認してから始めます。もう済んだ部分は飛ばすので、途中で止まったら同じコマンドをもう一度実行します。管理者の権限は、WSLと、全員向けに入るアプリと、PC全体の設定にだけ使います。WSLのために再起動が要るときは、聞いてから再起動し、サインインのあとに続きが自動で始まります。
+コマンドは最初に変えるものを一覧で出し、確認してから始めます。もう済んだ部分は飛ばすので、途中で止まったら、同じコミットとオプションで実行し直します。管理者の権限は、WSLと、全員向けに入るアプリと、PC全体の設定にだけ使います。WSLのために再起動が要るときは、聞いてから再起動し、サインインのあとに続きが自動で始まります。
 
 `-Part windows`か`-Part linux`を付けると、アプリと設定だけ、WSLの中だけを行います。Cドライブが小さいPCでは、`-LinuxFolder D:\wsl`のように、Linuxを置くフォルダーを変えられます。
+
+最初にWSLの構成を入れるときは、WindowsとWSLのSystem検査が通った`main`の40桁のコミットを`-Revision`に指定します。再起動後は同じ引数で再開します。WSLディストリビューションがすでにあっても、clone前に中断した場合は同じコミットを指定します。既存のWSL cloneをそのまま使うときと`-Part windows`だけを実行するときは、`-Revision`を省略できます。既存のcloneにコミットを指定した場合は、現在のHEADと一致するときだけWSLのビルドへ進みます。
 
 ## Windowsの設定
 
@@ -35,7 +37,7 @@ Windowsのキーリピートは、Macの設定ほど速くできません。
 
 ## 版の固定
 
-winget、DSC、WSL、Ubuntu、Nixは、版とハッシュを`start/`のファイルに固定しています。アプリは自分で更新するものが多いので、版を固定していません。wingetが、公開されている索引のハッシュとインストーラーを比べます。索引に最初に登録された中身が正しいことまでは保証しません。
+winget、WSL、Ubuntu、Nixは、版とハッシュを`start/`のファイルに固定しています。DSCはwingetで版を指定して入れます。アプリは自分で更新するものが多いので、版を固定していません。wingetが、公開されている索引のハッシュとインストーラーを比べます。索引に最初に登録された中身が正しいことまでは保証しません。
 
 `start/`のファイルを変えたら、`bun scripts/start-files.ts --write`でハッシュを書き直します。忘れると`just check`が失敗します。
 
@@ -49,7 +51,7 @@ winget、DSC、WSL、Ubuntu、Nixは、版とハッシュを`start/`のファイ
 
 ## この構成に含まないもの
 
-- `just check-drift`にあたる、Windowsの設定との差の一覧。違いは`winget configure test --file start\windows.winget`で見られます。
+- `just check-drift`にあたる、Windowsの設定との差の一覧。初回セットアップ後、Windows側のPowerShellで `winget configure test --file "$env:LOCALAPPDATA\dotfiles-start\windows.winget"` を実行すると差分を確認できます。
 - `just rollback`にあたる、Windowsのアプリと設定を戻す機能。戻せるのはWSLの中だけです。
 - `start/windows.winget`から消したアプリや設定の後始末。消しても、PCには残ります。
 - Mac専用のアプリと、wingetにないアプリ、発行元を確かめられなかったアプリ。

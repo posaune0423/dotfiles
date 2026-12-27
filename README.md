@@ -4,31 +4,44 @@ macOS、Linux、Windows(WSL)向けの dotfiles（XDG 準拠）。Zsh / Fish、[n
 
 ## Quick start
 
-空のPCからは、OSごとに次のコマンドを1回貼り付けます。ファイルを保存し、ハッシュが合ったときだけ動かします。変えるものを先に一覧で出し、確認してから始めます。途中で止まっても、同じコマンドでやり直せます。
+空のPCで使う既定のコミットは準備中です。既定値の公開までは、このセットアップ手順と対象OSの構成が入った`main`上の40桁のコミットを、[Systemの成功した実行](https://github.com/posaune0423/dotfiles/actions/workflows/system.yml)から選びます。下のコマンドが聞くコミットにその値を入力してください。スクリプトを保存し、ハッシュが合ったときだけ動かします。変更予定を表示してから確認を求めます。MacとLinuxで既存のcloneをそのまま使う場合は、保存済みでハッシュを確認したスクリプトを`--revision`なしで実行します。
 
 Mac(Apple Silicon):
 
 ```sh
-curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
-echo "efab2ae266253d2ed5bfc405e49bb9814b8eb881a1afcfad31b075e3780c47ab  $HOME/dotfiles-start.sh" | shasum -a 256 -c - && sh ~/dotfiles-start.sh
+printf 'Systemが成功したコミット(40桁): '
+read -r dotfiles_revision &&
+  printf '%s' "$dotfiles_revision" | grep -qxE '[0-9a-f]{40}' &&
+  curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh &&
+  echo "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624  $HOME/dotfiles-start.sh" | shasum -a 256 -c - &&
+  sh ~/dotfiles-start.sh --revision "$dotfiles_revision"
 ```
 
 Linux(x86_64とaarch64。`curl`がなければ先に入れる):
 
 ```sh
-curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
-echo "efab2ae266253d2ed5bfc405e49bb9814b8eb881a1afcfad31b075e3780c47ab  $HOME/dotfiles-start.sh" | sha256sum -c - && sh ~/dotfiles-start.sh
+printf 'Systemが成功したコミット(40桁): '
+read -r dotfiles_revision &&
+  printf '%s' "$dotfiles_revision" | grep -qxE '[0-9a-f]{40}' &&
+  curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh &&
+  echo "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624  $HOME/dotfiles-start.sh" | sha256sum -c - &&
+  sh ~/dotfiles-start.sh --revision "$dotfiles_revision"
 ```
 
 Windows 11(管理者ではないPowerShell):
 
 ```powershell
-curl.exe -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/windows.ps1 -o "$HOME\dotfiles-start.ps1"
-if ((Get-FileHash "$HOME\dotfiles-start.ps1").Hash -eq 'f97f12815036711afd740a73596f0cc3b7f90c5ae4c2a66d141109ccc1658f67') { powershell -ExecutionPolicy Bypass -File "$HOME\dotfiles-start.ps1" } else { 'ハッシュが違うので、動かしません' }
+$dotfilesRevision = Read-Host 'WindowsとWSLのSystemが成功したコミット(40桁)'
+if ($dotfilesRevision -cmatch '\A[0-9a-f]{40}\z') {
+    curl.exe -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/windows.ps1 -o "$HOME\dotfiles-start.ps1"
+    if ($LASTEXITCODE -eq 0 -and (Get-FileHash -LiteralPath "$HOME\dotfiles-start.ps1").Hash -eq 'd4ac2d3136d3e4caa9eacf72950f494109a947bea2d6f1914be879c6568a4c85') {
+        powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\dotfiles-start.ps1" -Revision $dotfilesRevision
+    } else { 'ダウンロードまたはハッシュの確認に失敗しました' }
+} else { '40桁のコミットを入力してください' }
 ```
 
 > [!IMPORTANT]
-> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。その先でダウンロードするNix、Homebrew、winget、WSL、Ubuntuは、版を固定し、スクリプトの中のハッシュと比べてから使います。
+> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。Nix、Homebrew、Macで初回に用意するClaude CodeとCodex、Windowsで使うwinget、WSL、Ubuntuの配布物は、固定のハッシュを確かめてから使います。
 
 - くわしい説明: [Mac](docs/new-mac.md)、[LinuxとNixOS](docs/new-linux.md)、[Windows](docs/new-windows.md)
 - コマンドのあとに手で行うこと: [docs/manual-steps.md](docs/manual-steps.md)
@@ -45,6 +58,18 @@ just update   # ツールとアプリの版を上げる
 just check    # このリポジトリの検査をすべて動かす
 just check-drift # 設定と実際のMacの違いを見る。何も変えない
 ```
+
+### Chromeの拡張機能
+
+macOSでは、Home ManagerでChrome Web Store拡張のIDを管理できます。共通リストは初期状態で空です。個人用リストの追加と別のMacへの復元は[Chrome拡張の設定手順](docs/chrome-extensions.md)を参照してください。
+
+### Nixストアの自動整理
+
+nix-darwinの`nix-gc`が毎週日曜3:15(現地時刻)に、参照されなくなったNixストアのパスを削除します。時刻をまたいでMacがスリープしていた場合は、復帰後に動きます。
+
+`--delete-older-than 14d`は、`/nix/var/nix/profiles`以下のシステム、root、従来のユーザープロファイルや、rootの既定プロファイルの旧世代を整理します。一般ユーザーのホームにあるXDGプロファイルは一括探索の対象外です。
+
+現行世代、直近14日間の世代、14日前の時点に戻るための世代は残ります。削除した世代はロールバック先から外れます。同じ構成を使うには、元の設定と入力の版を使って再ビルドします。
 
 ### 設定と実際のMacの違いを見る
 
@@ -103,6 +128,7 @@ sh ./install.sh --no-update
 
 | source (repo) | destination |
 |---|---|
+| `.bash_profile` | `~/.bash_profile` |
 | `.zshenv` | `~/.zshenv` |
 | `.zshrc` | `~/.zshrc` |
 | `.zprofile` | `~/.zprofile` |
@@ -232,6 +258,7 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 |---|---|---|
 | GUI アプリ | Nix | `nix/apps.nix` |
 | Nixに移せない理由があるアプリ | Homebrew cask（App Store のものは mas） | `.config/homebrew/Brewfile` |
+| 自分で更新するアプリ（まだ有効にしていない） | Nixが1回だけ置き、あとはアプリが更新（[docs/seed-apps.md](docs/seed-apps.md)） | `nix/packages/seeds.json` |
 | CLI・言語ランタイム | Nix | `nix/tools.nix`, `nix/packages/` |
 | まだNixに移していないもの(`tailscale`) | Homebrew formula | `.config/homebrew/Brewfile` |
 
@@ -265,12 +292,17 @@ just update-homebrew
 just update              # flakeの入力と、nix/packagesのツールとアプリをまとめて更新
 just update nixpkgs      # flakeの入力を1つ更新
 just update outdated     # nix/packagesで新しい版が出ているものを見る
-just update codex        # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
-just update codex --now  # 当日中のセキュリティ修正を入れる
+just update wrangler     # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
+just update wrangler --now # 当日中のセキュリティ修正を入れる
+just update seeds        # 1回だけ置くアプリの版を上げる(月に1回と、新しいMacの設定前)
 just build && just apply
 ```
 
+`nix/packages/apps.json`のアプリは、公開から6時間で上げられます。人がコマンドを打たずに更新する仕組みは[docs/app-updates.md](docs/app-updates.md)にあります(まだ有効にしていません)。
+
 どちらも変わるのはlockファイルだけなので、gitで戻せます。
+
+Claude CodeとCodexは各社のインストーラーで入れます。Claude Codeはバックグラウンドで更新し、CodexはTUIの更新案内か`codex update`で更新します。初回は[Nixの適用前に両方を準備](docs/nix-migration.md#4-claude-codeとcodexを公式インストールに切り替える)してください。
 
 #### Homebrew formula の版を固定する
 
@@ -299,6 +331,7 @@ Homebrew には lockfile が無いので、固定したい formula は `.config/
 | macOS network profiles | `.config/macos/network/`, `scripts/macos-network.sh` |
 | macOS system defaults | `.config/macos/defaults.conf`, `scripts/macos-defaults.sh` |
 | macOS app shortcuts | `.config/macos/app-shortcuts.toml`, `scripts/macos-app-shortcuts.ts` |
+| macOS login apps | `nix/login-apps.nix` ([手順](docs/login-apps.md)) |
 | Raycast | `.config/raycast/defaults.conf`, `.config/raycast/script-commands/`, `scripts/raycast-defaults.sh` |
 | Superwhisper | `.config/superwhisper/modes/`, `.config/superwhisper/settings.json`, `scripts/superwhisper-modes.sh`, `scripts/superwhisper-settings.sh` |
 | VS Code / Cursor / VSCodium | `.vscode/settings.json`, `.vscode/keybindings.json` |
