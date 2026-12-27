@@ -101,6 +101,33 @@ said "unknown bundle ID"
 [ -z "$(ls -A "$APPS")" ] || fail "placed an app with another ID"
 echo "[ok] refuses another team and another bundle ID"
 
+# A typo must fail before any seed is checked, even beside a valid name.
+row discord Discord.app "$TEAM" "$ID" > "$LIST"
+run 2 "$BIN" check unknown
+said "unknown seed: unknown"
+run 2 "$BIN" check discord unknown
+said "unknown seed: unknown"
+if grep -qF "[ok] discord" "$WORK_DIR/out"; then
+  fail "checked a seed before rejecting the invalid selection"
+fi
+run 0 "$BIN" check discord
+said "[ok] discord: builds"
+row missing Missing.app "$TEAM" missing >> "$LIST"
+run 1 "$BIN" check
+said "[ok] discord: builds"
+said "[fail] missing"
+echo "[ok] rejects unknown seed names and checks every seed without arguments"
+
+# A later seed must see apps placed earlier in the same run, even under another name.
+reset
+{
+  row discord Discord.app "$TEAM" "$ID"
+  row duplicate Renamed.app "$TEAM" "$ID"
+} > "$LIST"
+run 0 "$BIN" place
+[ "$(ls -A "$APPS")" = Discord.app ] || fail "placed a second bundle with the same ID"
+echo "[ok] keeps a bundle placed earlier in the same run"
+
 # The launcher must find bundles that placement keeps, including renamed ones.
 launcher="Contents/Resources/bin/discord"
 make_launcher() {

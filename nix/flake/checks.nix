@@ -121,10 +121,10 @@
             unknown == [ ]
           ) "in `user` of nix/apps.nix but not in apps.json: ${toString unknown}";
           assert lib.assertMsg (twice == [ ]) "installed twice (Brewfile, nix/apps.nix): ${toString twice}";
-          # A seed whose line is not in the Brewfile would not be taken out of it.
+          # The mapped casks may already have been removed from the Brewfile.
           assert lib.assertMsg (
-            lib.subtractLists casks seedCasks == [ ]
-          ) "in seeds.json but not in the Brewfile: ${toString (lib.subtractLists casks seedCasks)}";
+            lib.length seedCasks == lib.length (lib.unique seedCasks)
+          ) "more than one seed maps to the same Homebrew cask";
           pkgs.emptyFile;
       };
     };

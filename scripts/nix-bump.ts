@@ -345,8 +345,11 @@ function createSources(deps: Deps): Source[] {
       const found = await cask(name);
       if (found.version !== version) throw new Error(`${name} changed to ${found.version} while it was read; run this again`);
       const next = lockCask(name, found);
-      // Another app name can mean another app: a person has to look, and add the old name to `formerly`.
-      if (next.app !== before.app) throw new Error(`${name} now installs ${next.app}, not ${before.app}`);
+      if (next.app !== before.app) {
+        throw new Error(
+          `${name} now installs ${next.app}, not ${before.app}. Verify it is the same app, set app to ${next.app}, and add ${before.app} to formerly in seeds.json before retrying`,
+        );
+      }
       const updated = { ...before, ...next };
       if (!("bins" in next)) delete updated.bins;
       write(seedsFile, { ...all, [name]: updated });

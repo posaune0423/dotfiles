@@ -37,7 +37,7 @@ find_installed() {
     return
   done
 
-  installed="$(/bin/cat)"
+  installed="$(list_installed)"
   for id in ${ids//,/ }; do
     while IFS=$'\t' read -r found_id path; do
       [ "$found_id" = "$id" ] || continue
@@ -61,7 +61,7 @@ run_app() {
   [ "$#" -gt 0 ] || return 2
   shift
 
-  if path="$(find_installed "$ids" "$executable" "${names[@]}" < <(list_installed))"; then
+  if path="$(find_installed "$ids" "$executable" "${names[@]}")"; then
     exec "$path/$executable" "$@"
   fi
   echo "$app: could not find $executable" >&2
@@ -145,18 +145,28 @@ case "$command" in
     ;;
 esac
 
-list_installed > "$WORK_DIR/installed"
+if [ "$command" = check ] && [ "$#" -gt 0 ]; then
+  known_names="$(cut -f 1 "$SEED_LIST")" || exit 1
+  for requested in "$@"; do
+    if [[ -z "$requested" || "$requested" == *$'\n'* ]] || ! grep -qxF -e "$requested" <<< "$known_names"; then
+      echo "[fail] unknown seed: $requested" >&2
+      exit 2
+    fi
+  done
+  requested_names="$(printf '%s\n' "$@")"
+fi
+
 FAILED=""
 while IFS=$'\t' read -r name app team ids <&3; do
   if [ "$command" = check ]; then
-    [ $# -eq 0 ] || [[ " $* " == *" $name "* ]] || continue
+    [ $# -eq 0 ] || grep -qxF -e "$name" <<< "$requested_names" || continue
     if build "$name" "$app" "$team" "$ids" > /dev/null < /dev/null; then
       echo "[ok] $name: builds, signed by $team, notarized"
     else
       echo "[fail] $name" >&2
       FAILED="$FAILED $name"
     fi
-  elif present="$(find_installed "$ids" "" "$app" < "$WORK_DIR/installed")"; then
+  elif present="$(find_installed "$ids" "" "$app")"; then
     [ "$command" = place ] || echo "[keep] $name: $present"
   elif [ "$command" = plan ]; then
     echo "[place] $name: $DIR/$app"

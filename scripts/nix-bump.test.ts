@@ -322,6 +322,11 @@ describe("bumping", () => {
     pages["cask/app.json"] = { ...(pages["cask/app.json"] as object), artifacts: [{ app: ["Other.app"] }] };
     await expect(bumper().bump("seed/app", { now: false })).rejects.toThrow("now installs Other.app");
     expect(get("seeds.json").app.version).toBe("1.0.0");
+
+    const seeds = get("seeds.json");
+    put("seeds.json", { ...seeds, app: { ...seeds.app, app: "Other.app", formerly: ["App.app"] } });
+    expect(await bumper().bump("seed/app", { now: false })).toBe("2.0.0");
+    expect(get("seeds.json").app).toMatchObject({ app: "Other.app", formerly: ["App.app"] });
   });
 
   test("seed: takes a GitHub release with its digest, and leaves Chrome to nixpkgs", async () => {

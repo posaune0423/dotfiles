@@ -32,7 +32,7 @@ needs app_updates false '^(scripts/(app-|verify_app_apply|nix-bump)|nix/(apps\.n
 # Started by hand on main, it looks for dead links.
 by_hand=false
 [ "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ] || by_hand=true
-needs seeds "$by_hand" '^(flake\.lock|scripts/(verify_)?seed[-_]apps\.sh|nix/packages/(seeds\.json|(seeds|seed|dotfiles-seed|apps|signed-by)\.nix))'
+needs seeds "$by_hand" '^(flake\.lock|scripts/((verify_)?seed[-_]apps\.sh|seed-rename\.c)|nix/packages/(seeds\.json|(seeds|seed|dotfiles-seed|apps|signed-by)\.nix))'
 
 if [ -z "$base" ]; then
   echo "packages=false"
