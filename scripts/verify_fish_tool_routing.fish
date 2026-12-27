@@ -24,12 +24,11 @@ function __fake --argument-names path output
     printf '%s\n' '#!/bin/sh' "echo $output" >$path
     chmod +x $path
 end
-for tool in uv codex node
+for tool in uv node
     __fake $nix_bin/$tool "nix-$tool"
 end
 # A work repository pins only node, so mise has a shim for it.
 __fake $mise_shims/node mise-node
-__fake $test_home/.local/bin/codex desktop-codex
 __fake $test_home/.cargo/bin/uv cargo-uv
 __fake $vite_bin/node vite-node
 __fake $vite_bin/vp vite-vp
@@ -44,7 +43,7 @@ set inner '
         string match -q -r "(\\.local\\.fish|/99_local_secrets\\.fish)\$" -- $f; and continue
         source $f
     end
-    for tool in uv codex node vp
+    for tool in uv node vp
         echo "$tool="(command -s $tool)
     end
     functions -q codex; and echo "codex_function=yes"
@@ -69,7 +68,6 @@ function __expect --argument-names name expected
 end
 
 __expect uv $nix_bin/uv # ahead of ~/.cargo/bin
-__expect codex $nix_bin/codex # ahead of a Desktop CLI in ~/.local/bin
 __expect node $mise_shims/node # ahead of Nix and ~/.vite-plus/bin
 __expect vp $vite_bin/vp # tools only Vite+ provides stay reachable
 __expect codex_function ""

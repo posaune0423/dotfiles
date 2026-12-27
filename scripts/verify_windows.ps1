@@ -80,6 +80,12 @@ if ($Part -eq 'linux') {
 }
 $folder = @(if ($Part -eq 'linux') { '-LinuxFolder', 'D:\wsl' })
 
+if ($Part -eq 'linux') {
+    Write-Host '== a branch name in place of a commit'
+    Start-Setup (@('-Yes', '-Revision', 'main') + $folder)
+    Assert 'it rejects the revision before setup' ($Code -eq 1 -and $Output -match '-Revision takes a commit of 40 digits' -and $Output -notmatch '==>') $Code
+}
+
 if ($Part -eq 'linux' -and (Select-String -Quiet -Path (Join-Path $Root 'start\unix.sh') -Pattern '^REVISION=""')) {
     Write-Host '== no commit to install'
     Start-Setup (@('-Yes') + $folder)
@@ -99,6 +105,10 @@ Start-Setup (@('-Yes', '-Revision', $Revision) + $folder)
 Assert 'it asks for the restart' ($Code -eq 3010) $Code
 $command = Get-Value $RunOnce dotfiles-start
 Assert 'it goes on after the next sign-in' ($command -match 'windows\.ps1" -Yes -Part ') $command
+Assert 'the restart keeps the requested commit' ($command -match (' -Revision ' + [regex]::Escape($Revision) + '( |$)')) $command
+if ($Part -eq 'linux') {
+    Assert 'the restart keeps the requested WSL folder' ($command.EndsWith(' -LinuxFolder "D:\wsl"')) $command
+}
 Set-Content (Join-Path $State 'restart-pending') '2000-01-01T00:00:00.0000000Z'
 Remove-ItemProperty $RunOnce dotfiles-start
 
@@ -137,6 +147,8 @@ if ($Part -eq 'windows') {
     Write-Host '== Linux'
     $user = (wsl.exe --distribution dotfiles -- id -un) -join ''
     Assert 'the default user is not root' ($user -and $user -ne 'root') $user
+    $head = (wsl.exe --distribution dotfiles -- sh -c 'git -C ~/ghq/github.com/posaune0423/dotfiles rev-parse HEAD') -join ''
+    Assert 'the installed clone is at the requested commit' ($LASTEXITCODE -eq 0 -and $head -ceq $Revision) $head
     wsl.exe --distribution dotfiles -- bash -lc 'cd ~/ghq/github.com/posaune0423/dotfiles && git status --short --branch && sh scripts/verify_https.sh' | Out-Host
     Assert 'python3, node, curl, and git reach HTTPS from every shell' ($LASTEXITCODE -eq 0) $LASTEXITCODE
     $links = Get-Links
@@ -144,7 +156,12 @@ if ($Part -eq 'windows') {
 
 Write-Host '== a second time'
 $watch.Restart()
-Start-Setup (@('-Yes', '-Revision', $Revision) + $folder)
+if ($Part -eq 'linux') {
+    # The user already exists even when the first setup was interrupted before sudo was configured.
+    wsl.exe --distribution dotfiles --user root -- rm /etc/sudoers.d/dotfiles-start
+    Assert 'the test interrupted the Linux sudo setup' ($LASTEXITCODE -eq 0) $LASTEXITCODE
+}
+Start-Setup (@('-Yes') + $folder)
 Write-Host ('[time] second run: {0:n0} seconds' -f $watch.Elapsed.TotalSeconds)
 Assert 'it succeeds' ($Code -eq 0) $Code
 Assert 'it installs nothing again' ($Output -notmatch '==> (winget|DSC|WSL|Ubuntu)')
@@ -153,6 +170,8 @@ if ($Part -eq 'windows') {
     Assert 'the settings are the same' ((Get-Settings) -eq $after) (Get-Settings)
 } else {
     Assert 'the links in Linux are the same' ((Get-Links) -eq $links)
+    wsl.exe --distribution dotfiles -- sudo -n true
+    Assert 'the Linux sudo policy was restored' ($LASTEXITCODE -eq 0) $LASTEXITCODE
 }
 
 if ($Failed) { exit 1 }

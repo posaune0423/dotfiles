@@ -13,7 +13,7 @@ param(
     [ValidateSet('all', 'windows', 'linux')][string]$Part = 'all',
     # Where the disk of the Linux distribution goes, when the system drive is small.
     [string]$LinuxFolder = '',
-    # Passed on to start/unix.sh, which has its own default.
+    # Pass the same commit to start/unix.sh, including after a restart.
     [string]$Revision = ''
 )
 $ErrorActionPreference = 'Stop'
@@ -30,7 +30,7 @@ $Distribution = 'dotfiles'
 $Arm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64'
 
 $Files = @(
-    @{ Path = 'start/unix.sh'; Sha256 = 'efab2ae266253d2ed5bfc405e49bb9814b8eb881a1afcfad31b075e3780c47ab' }
+    @{ Path = 'start/unix.sh'; Sha256 = 'd6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624' }
     @{ Path = 'start/windows.winget'; Sha256 = 'f2c0d73c9627af4f2c2c32c2795bb14ef793168a0c0fa091835a6b2be65dd676' }
 )
 $WingetVersion = [version]'1.30.320'
@@ -218,7 +218,7 @@ function Install-LinuxTools {
 }
 
 if ([Environment]::OSVersion.Version.Build -lt 22000) { Stop-Setup 'this needs Windows 11' }
-if ($Revision -and $Revision -cnotmatch '^[0-9a-f]{40}$') { Stop-Setup '-Revision takes a commit of 40 digits' }
+if ($PSBoundParameters.ContainsKey('Revision') -and $Revision -cnotmatch '\A[0-9a-f]{40}\z') { Stop-Setup '-Revision takes a commit of 40 digits' }
 New-Item -ItemType Directory -Force $State | Out-Null
 foreach ($file in $Files) {
     $target = Join-Path $State (Split-Path -Leaf $file.Path)
@@ -240,7 +240,7 @@ $needsWinget = $windows -and (Get-WingetVersion) -lt $WingetVersion
 $needsDsc = $windows -and (Get-DscVersion) -lt $DscVersion
 $needsDistribution = $linux -and -not (Test-Distribution)
 if ($needsDistribution) {
-    if (-not $Revision -and -not (Select-String -Quiet -Path (Join-Path $State 'unix.sh') -Pattern '^REVISION="[0-9a-f]{40}"')) {
+    if (-not $Revision -and -not (Select-String -Quiet -CaseSensitive -Path (Join-Path $State 'unix.sh') -Pattern '^REVISION="[0-9a-f]{40}"$')) {
         Stop-Setup 'no commit to install in Linux; nothing was changed. Name one with -Revision <40 digits>, or leave Linux out with -Part windows.'
     }
     # The first setup took 28 GB on a test machine.

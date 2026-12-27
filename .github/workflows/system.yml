@@ -78,6 +78,17 @@ jobs:
           sh scripts/verify_nix_apps.sh ./result
           sudo sh scripts/verify_nix_apps.sh ./result
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Build every app recipe and ask Gatekeeper
+        run: sh scripts/app-updates.sh build
+
+      - name: Install, update, and roll back an app in a throwaway HOME
+        run: |
+          bun test scripts/app-apply.test.ts
+          sh scripts/verify_app_apply.sh
+
       # Everything but the account's own files is already built.
       - name: Build a second Mac with another account, home folder, and name
         run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.example-mac'
