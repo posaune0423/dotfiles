@@ -32,6 +32,6 @@ Home Managerが扱うのは登録IDのJSONリンクです。Chromeのプロフ�
 
 1. [新しいMacの手順](new-mac.md)に従い、この設定を含むリビジョンのdotfilesを取得します。個人用IDも復元する場合は、対象ユーザーの`~/.config/dotfiles-private/darwin.nix`に非公開の経路で設定を移します。
 2. `just build`で構成を確認し、そのMacで`just apply`を実行します。
-3. Chromeを再起動し、使用する各プロファイルで`chrome://extensions`を開きます。拡張が一覧にあり、有効になっていることを確認します。Chromeが追加の承認を求めたら、そのプロファイルで権限を確認して有効にします。
+3. Chromeを再起動します。この方法で拡張を新規導入すると、macOSではChromeに有効化の確認が表示されます。使用する各プロファイルで権限を確認して拡張を有効にし、`chrome://extensions`で状態を確認します。 [Chromeの公式手順](https://developer.chrome.com/docs/extensions/how-to/distribute/install-extensions)
 
 この変更では、一時HOMEでJSONの生成とリンクの追加・削除を検証しました。実際のChromeでの取得、承認、有効化、削除は未検証です。拡張の設定やデータの移行は別途必要です。
