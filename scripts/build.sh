@@ -2,13 +2,16 @@
 # Build this Mac's environment into ./result, list what changes, and test it.
 # ./result-checked points to the same build only after every test passed;
 # scripts/apply.sh refuses any other build. Called by `nix run .#build`.
+#   sh scripts/build.sh [<output of the flake> [<option for nix build>...]]
 set -eu
 
 cd "$(dirname -- "$0")/.."
 rm -f result-checked
+output="${1:-darwinConfigurations.default.system}"
+[ "$#" -eq 0 ] || shift
 
 nix build --impure --max-jobs 2 --cores 2 --out-link result \
-  '.#darwinConfigurations.default.system' "$@"
+  ".#$output" "$@"
 if [ -e /run/current-system ]; then
   nix store diff-closures /run/current-system ./result
 fi

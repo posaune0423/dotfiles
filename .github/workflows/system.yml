@@ -89,6 +89,10 @@ jobs:
           bun test scripts/app-apply.test.ts
           sh scripts/verify_app_apply.sh
 
+      # Everything but the account's own files is already built.
+      - name: Build a second Mac with another account, home folder, and name
+        run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.example-mac'
+
       - name: Build the system with every stage on
         run: nix build --keep-going --max-jobs 3 --print-build-logs --out-link result-all '.#system-all-stages'
 

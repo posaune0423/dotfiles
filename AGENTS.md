@@ -49,7 +49,12 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
 - Keep `nix/modules/darwin/applications.nix` until nix-darwin stops copying the Nix store's
   timestamps to apps. The build fails and says so when that changes upstream.
 - Point scripts and services at `/run/current-system/sw/bin`, never at a versioned path.
-- Keep a link target in both `nix/modules/home/programs/` and `install.sh`. `nix flake check` compares them.
+- Keep `nix/modules/home/programs/` free of macOS assumptions. Programs that exist only on macOS go in
+  `nix/modules/home/darwin/`, and what differs between machines goes in one file in `nix/hosts/`.
+  Read the account, home folder, machine name, and clone path from `nix/modules/host.nix`.
+  The `shared-home` and `example-mac` checks fail on a hard-coded one.
+- Give a package in `nix/packages/` that runs on some systems only its `meta.platforms`.
+- Keep a link target in both `nix/modules/home/` and `install.sh`. `nix flake check` compares them.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
 - Keep the deliberately fast macOS key repeat in `.config/macos/defaults.conf`. System Settings
