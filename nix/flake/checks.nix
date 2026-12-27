@@ -11,7 +11,7 @@
       ci = self.darwinConfigurations.ci.config;
       home = ci.home-manager.users.runner;
 
-      example = self.darwinConfigurations.example.config;
+      example = self.darwinConfigurations.example-mac.config;
       exampleHome = example.home-manager.users.${example.dotfiles.username};
 
       sharedHome =
@@ -54,7 +54,7 @@
           pkgs.emptyFile;
 
         # A second Mac takes one file in nix/hosts/darwin. This builds the one of
-        # `example`, whose home is outside /Users: any /Users path is hard-coded.
+        # `example-mac`, whose home is outside /Users: any /Users path is hard-coded.
         example-mac =
           pkgs.runCommand "example-mac"
             {
