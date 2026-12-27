@@ -75,7 +75,7 @@ pkgs: with pkgs; [
   stylua
   taplo
   act
-  mise # switches Ruby, Node.js, and Python to the version that a project pins
+  dotfiles.mise # switches Ruby, Node.js, and Python to the version that a project pins
 
   # Languages
   nodejs_26
