@@ -16,7 +16,7 @@ end
 #---------------------------
 # mise - Interactive Shell Activation
 #---------------------------
-# Only for work repositories that pin tools in .tool-versions or mise.toml.
+# Switches Ruby, Node.js, and Python to the version that a project pins.
 # Global tools come from Nix (nix/tools.nix).
 if status is-interactive
     if type -q mise

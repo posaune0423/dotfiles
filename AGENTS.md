@@ -31,8 +31,9 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   startup with `status is-interactive`. Keep `zz_mise_path.fish` last so installer-added paths
   cannot shadow Nix tools or the mise shims in front of them. Preserve Zsh's environment-only, login, and interactive boundaries.
 - Add CLI tools to `nix/tools.nix`. Use `nix/packages/` for tools nixpkgs lacks or updates too
-  slowly, and move them with `just update`. mise serves only repositories that pin their own
-  versions.
+  slowly, and move them with `just update`. mise stays as
+  the switcher for the Ruby, Node.js, and Python versions that projects pin. Do not remove it or the
+  versions in `~/.local/share/mise/installs` that projects pin.
 - Add Mac apps to `nix/apps.nix`, from nixpkgs first and `nix/packages/apps.json` second. Add an
   entry there with `just update <cask> --team <ID>`, and read the team ID from an app you already
   trust. Use a Brewfile cask only when a read-only copy in `/Applications/Nix Apps` would not do,

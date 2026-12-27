@@ -78,7 +78,7 @@ pkgs: with pkgs; [
   stylua
   taplo
   act
-  mise # only for work repositories that pin tools in .tool-versions or mise.toml
+  mise # switches Ruby, Node.js, and Python to the version that a project pins
 
   # Languages
   nodejs_26

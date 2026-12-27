@@ -33,7 +33,12 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 
 ### miseのshimをPATHの先頭に残す理由
 
-仕事用リポジトリには`.tool-versions`や`mise.toml`で版を指定しているものがあり、この移行では変更しません。各リポジトリが`nix flake init -t github:posaune0423/dotfiles`でdev shellを持てば、mise自体を外せます。グローバルの宣言を空にしたmiseのshimは、プロジェクトに指定があればその版を使い、無ければPATHの後ろにあるNixのツールを実行します。2026-12-25に、実際のshimで両方の動きを確認しました。
+miseは、プロジェクトごとにRuby、Node.js、Pythonの版を切り替える役として残します。グローバルのツールはNixだけが入れます。miseのshimは、プロジェクトに指定があればその版を使い、無ければPATHの後ろにあるNixのツールを実行します。
+
+- 指定として読むファイルは、`.ruby-version`、`.node-version`、`.nvmrc`、`.python-version`、`.tool-versions`、`mise.toml`です。親フォルダのものも効きます。
+- 指定した版が無ければ、最初に使ったときにmiseが入れます。
+- 入れられないときはエラーで止まります。mise自体は、`3.3`のような指定で版の一覧を取れないと、警告だけ出してNixの版を実行します。shimとNixの間に置いた`.config/mise/guard`が、それを止めます。
+- mise自体と、プロジェクトが指定している`~/.local/share/mise/installs`の版は、移行が終わっても消しません。
 
 shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/bin`が必要です。PATHを自分で組み立てるスクリプトは手順2で直します。
 
@@ -263,7 +268,7 @@ done
 
 手順10で、オーナーの了承を得てから消します。
 
-- miseのグローバルツールとランタイム: `~/.local/share/mise/installs`(全体で16GB)。仕事用リポジトリが指定する版は、次に使うときにmiseが入れ直します。
+- miseのグローバルツールと、どのプロジェクトも指定していないランタイム: `~/.local/share/mise/installs`(全体で16GB)の一部。プロジェクトが指定しているRuby、Node.js、Pythonの版と、mise自体は残します。
 - Homebrewのformula: 下の表で移行先がNix、または「不要」のもの。
 - Homebrewのtap: `antoniorodr/memo`、`microsoft/apm`、`steipete/tap`、`streamingfast/tap`。
 - Homebrewのcask: 手順5で外した17個と、記録だけ残っている`arc`。

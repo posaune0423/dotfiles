@@ -16,9 +16,12 @@ path_prepend "$HOME/.local/bin"
 # --- Nix (every global tool; nix/tools.nix) ---
 path_prepend "${DOTFILES_NIX_BIN:-/run/current-system/sw/bin}"
 
-# --- mise shims (work repositories that pin tools) ---
+# --- mise shims (projects that pin their own versions) ---
 # First on purpose: a shim runs the version the current project pins, and
 # passes through to the Nix tool behind it when the project pins nothing.
+# The guard between them stops node, python, and ruby from passing through when
+# the project does pin a version.
+path_prepend "$HOME/.config/mise/guard"
 path_prepend "${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims"
 
 # --- Node / JS ---
