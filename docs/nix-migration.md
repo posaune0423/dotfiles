@@ -118,7 +118,7 @@ just apply
 - `just apply`が途中で止まってやり直すときに、`sudo mv`が`No such file or directory`で失敗したら、ファイルはもう退避してあります。`just apply`だけを実行します。
 - このブランチのworktreeで実行します。リンクはこれまでと同じcloneを指します。
 - 新しく開いたzsh、bash、fishは、受け継いだPATH、`rm`の保護、`EDITOR`をそのまま使います。`just build`が、有効化せずに前後を比べます。
-- リンクは1つずつ置き換えるので、無くなる時間はありません。`install.sh`のリンク以外のものがあれば、リンクは1つも変えずに止まります。このときほかの部分(`/etc`、nix-daemon、システム設定、Homebrew、アプリ)は適用済みです。表示されたファイルを直して、`just apply`をもう一度実行します。
+- リンクは1つずつ置き換えるので、無くなる時間はありません。cloneへの直接リンクと既存のHome Managerリンク以外のファイルがあれば、リンクは1つも変えずに止まります。このときほかの部分(`/etc`、nix-daemon、システム設定、Homebrew、アプリ)は適用済みです。表示されたファイルを直して、`just apply`をもう一度実行します。
 - Homebrewは宣言済みで足りないものだけを入れます。更新と削除はしません。今のMacで足りないのは`granola`だけで、手で入れた今のアプリがHomebrewの管理に入ります。
 - システム設定は、今の値と同じものを書きます(2026-12-25に36項目すべてが一致)。
 - アプリは`/Applications/Nix Apps`に入り、`/Applications`の今のアプリもそのまま残ります。
@@ -139,13 +139,16 @@ sh scripts/restore-dotfile-links.sh --dry-run   # 変わるリンクを見る
 sh scripts/restore-dotfile-links.sh
 ```
 
-`/etc`の`.before-nix-darwin`は、`darwin-uninstaller`が自動で元の名前に戻します。リンクはNix storeを経由したまま残るので、2つ目のスクリプトがcloneへ直接向け直します。`install.sh`は最終的なリンク先が同じなら正しいと判断するため、この用途には使えません。最後に`[ok]`が出れば、Nix storeを経由するリンクは残っていません。途中で失敗したら、原因を直してもう一度実行します。
+`darwin-uninstaller`は`/etc`の`.before-nix-darwin`を元の名前に戻します。復旧スクリプトは、`./result`のリンク一覧を使ってHome Manager経由のリンクをcloneへ直接向け直し、Home Managerが生成したファイルへのリンクを外します。`[ok]`を確認してからNixのガベージコレクションや削除に進んでください。
 
-向け直す前にガベージコレクションをすると、リンクが切れます。スクリプトは切れたリンクを消さずに`[warn]`で示し、エラーで終わります。そのときはcloneで`install.sh`を実行します。切れたリンクを`~/.dotfiles-backup`に退避して、cloneへ張り直します。
+リンクが先に切れた場合は、上と同じcloneと`./result`を使い、次を実行します。`./result`が消えていてNixがまだ使えるときは、先に`just build`で作り直します。
 
 ```sh
-cd ~/ghq/github.com/posaune0423/dotfiles && sh ./install.sh
+sh scripts/restore-dotfile-links.sh --repair-broken --dry-run
+sh scripts/restore-dotfile-links.sh --repair-broken
 ```
+
+復旧できるのは、一覧にあり、cloneに元ファイルが残っているHome Managerリンクです。古いリンクは`~/.dotfiles-backup/links.*/`に残します。その他のファイルやリンクは保持します。Nix storeとビルドの両方をすでに削除した場合は、[Home Managerの宣言](../nix/modules/home/)で対象と元ファイルを確認し、切れたリンクを別名に退避してから個別に張り直します。Superwhisperの設定の生成と実フォルダへのモード同期は[手動設定](manual-steps.md#superwhisper)を参照してください。
 
 ### 2. 固定パスを書き換える
 

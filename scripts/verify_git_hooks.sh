@@ -46,7 +46,8 @@ git init --quiet --bare "$WORK_DIR/remote.git"
 git init --quiet -b main "$repo"
 cd "$repo"
 git remote add origin "$WORK_DIR/remote.git"
-(cd "$REPO_ROOT" && tar -cf - lefthook.yml justfile stylua.toml install.sh .bash_profile .config/mise/path.sh .zshenv .zprofile .zshrc \
+(cd "$REPO_ROOT" && tar -cf - lefthook.yml justfile stylua.toml .bash_profile .config/mise/path.sh .zshenv .zprofile .zshrc \
+  scripts/restore-dotfile-links.sh nix/modules/home/check-links.sh \
   scripts/format.sh scripts/format scripts/check-staged.sh scripts/check-push.sh scripts/run-checks.sh) | tar -xf -
 # One small check instead of the real list, which contains this test.
 # shellcheck disable=SC2016 # expanded later

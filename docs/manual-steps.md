@@ -14,6 +14,24 @@
 8. Vite+を使うなら、入れたあとに`vp env off`を実行します。Node.jsとパッケージマネージャーは、Nixのものが優先されます([公式の説明](https://viteplus.dev/guide/env#environment-modes))。
 9. Dockに置くアプリを並べます。並びは設定に入れていないので、切り替えても消えません。
 10. アプリ切り替えのショートカットを使うなら、`just app-shortcuts apply`を実行します。
+11. Claude Code、Codex、HomebrewとApp Storeで入ったアプリにサインインし、必要なライセンスを有効化します。
+
+### Superwhisper
+
+初回は、Superwhisperを開く前にcloneで設定を生成します。Home Managerのリンク先に設定ファイルができます。
+
+```sh
+sh scripts/superwhisper-settings.sh build
+```
+
+Superwhisperを開いてから、モードを同期します。アプリが動いていれば、各スクリプトが処理中に終了し、処理後に開き直します。
+
+```sh
+sh scripts/superwhisper-modes.sh push --check
+sh scripts/superwhisper-modes.sh push
+```
+
+非公開の語彙は`.config/superwhisper/settings.local.json`に置きます。モードはアプリが読める実フォルダへコピーします。アプリ側でモードを編集済みなら、上書きの代わりに`sh scripts/superwhisper-modes.sh pull`で取り込めます。Home Managerが既存の設定フォルダを拒否した場合は、ローカルの語彙を取り込んでから設定フォルダを別名に退避し、もう一度有効化します。
 
 ### システム設定の画面で行うこと
 

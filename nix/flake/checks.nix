@@ -43,28 +43,6 @@
               touch "$out"
             '';
 
-        # Leaving Nix runs install.sh again, so both must link the same files.
-        # The installer links .vscode in a loop over editors, so it is left out.
-        links =
-          let
-            nix = lib.unique (
-              lib.filter (source: !lib.hasPrefix ".vscode/" source) (lib.attrValues home.dotfiles.links)
-            );
-            installer = lib.concatMap (
-              line:
-              let
-                source = builtins.match ''[ ]*link_item "\$DOTFILES_DIR/([^"]+)".*'' line;
-              in
-              if source == null then [ ] else source
-            ) (lib.splitString "\n" (builtins.readFile ../../install.sh));
-            missing = lib.subtractLists nix installer ++ lib.subtractLists installer nix;
-          in
-          assert lib.assertMsg (installer != [ ]) "found no link_item line in install.sh";
-          assert lib.assertMsg (
-            missing == [ ]
-          ) "only one of install.sh and the Nix links has: ${toString missing}";
-          pkgs.emptyFile;
-
         # A second Mac takes one file in nix/hosts/darwin. This builds the one of
         # `example-mac`, whose home is outside /Users: any /Users path is hard-coded.
         example-mac =

@@ -45,7 +45,7 @@ check:
 lint:
     ./scripts/format.sh --check
     @echo "Running shellcheck..."
-    @shellcheck -S error -s sh install.sh .config/mise/path.sh
+    @shellcheck -S error -s sh scripts/restore-dotfile-links.sh nix/modules/home/check-links.sh .config/mise/path.sh
     @shellcheck -S error -s bash .bash_profile .zshenv .zprofile .zshrc
     @echo "Done."
 

@@ -1,19 +1,31 @@
 #!/bin/sh
-# After leaving nix-darwin, point the dotfile links straight at the clone again.
-# Home Manager's links reach the same files through the Nix store, so
-# install.sh takes them for correct, and they break with the next garbage
-# collection.
-#   sh scripts/restore-dotfile-links.sh [--dry-run] [./result]
+# Point the dotfiles straight at the clone before removing Nix store paths.
+#   sh scripts/restore-dotfile-links.sh [--dry-run] [--repair-broken] [./result]
 #
 # The build names the links to look at. Only links into a Home Manager
-# generation are touched, and one that leads nowhere is kept and reported.
+# generation are touched. Repair a broken one only when the build names
+# its source and the source exists in the checkout running this script.
 set -eu
 
 DRY_RUN=0
-if [ "${1:-}" = "--dry-run" ]; then
-  DRY_RUN=1
+REPAIR=0
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --repair-broken) REPAIR=1 ;;
+    -*)
+      echo "[fail] unknown option: $1" >&2
+      exit 1
+      ;;
+    *) break ;;
+  esac
   shift
-fi
+done
+[ "$#" -le 1 ] || {
+  echo "[fail] expected at most one build path" >&2
+  exit 1
+}
+CHECKOUT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)"
 RESULT="${1:-./result}"
 if ! SYSTEM="$(CDPATH='' cd -- "$RESULT" 2> /dev/null && pwd -P)"; then
   echo "[fail] $RESULT is not a build; run this where you ran just build" >&2
@@ -26,6 +38,7 @@ if [ ! -r "$TABLE" ]; then
 fi
 WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-restore-links.XXXXXX")"
 trap 'rm -rf "$WORK_DIR"' EXIT HUP INT TERM
+BACKUP=
 
 # The generation $HOME/$1 links into; fails for any other link or file.
 generation_of() {
@@ -35,6 +48,27 @@ generation_of() {
   esac
   generation="$(readlink "$HOME/$1")"
   printf '%s\n' "${generation%"/$1"}"
+}
+
+can_repair() {
+  [ "$REPAIR" -eq 1 ] || return 1
+  source="$(awk -F '\t' -v name="$name" '$1 == name { print $2 }' "$TABLE")"
+  [ -n "$source" ] && [ -e "$CHECKOUT/$source" ]
+}
+
+repair_broken() {
+  if [ "$DRY_RUN" -eq 1 ]; then
+    echo "$name -> $CHECKOUT/$source (would back up the broken link)"
+  else
+    if [ -z "$BACKUP" ]; then
+      mkdir -p "$HOME/.dotfiles-backup"
+      BACKUP="$(mktemp -d "$HOME/.dotfiles-backup/links.XXXXXX")"
+    fi
+    mkdir -p "$(dirname "$BACKUP/$name")"
+    cp -P "$link" "$BACKUP/$name"
+    ln -sfn "$CHECKOUT/$source" "$link"
+    echo "$name -> $CHECKOUT/$source (old link: $BACKUP/$name)"
+  fi
 }
 
 # A generation also links files of Home Manager's own, which the table lacks.
@@ -72,6 +106,8 @@ while IFS= read -r name; do
       if [ -e "$target" ]; then
         echo "$name: removed, it was Home Manager's own file"
         [ "$DRY_RUN" -eq 1 ] || rm "$link"
+      elif can_repair; then
+        repair_broken
       else
         echo "[warn] $name: kept, but $target no longer exists" >&2
         echo "$name" >> "$WORK_DIR/broken"
@@ -85,7 +121,7 @@ while IFS= read -r name; do
 done < "$WORK_DIR/names"
 
 if [ -s "$WORK_DIR/broken" ]; then
-  echo "[fail] the links above are broken; docs/nix-migration.md, step 1, says how to replace them" >&2
+  echo "[fail] see docs/nix-migration.md for broken links" >&2
   exit 1
 fi
 [ "$DRY_RUN" -eq 0 ] || exit 0

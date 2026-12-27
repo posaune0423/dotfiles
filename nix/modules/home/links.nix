@@ -23,7 +23,7 @@ in
     description = "Path below $HOME -> path below the dotfiles clone.";
   };
 
-  # `force` lets Home Manager replace the links that install.sh made, each in one
+  # `force` lets Home Manager replace direct links into the checkout, each in one
   # step. The check below runs first and refuses the switch when a target is
   # anything else, so no file is ever overwritten and a refused switch leaves
   # every link in place.
