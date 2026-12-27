@@ -1,10 +1,11 @@
 # dotfiles
 
-macOS 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](https://github.com/nix-darwin/nix-darwin)とHome ManagerによるCLI・リンク・macOS設定の管理、Neovim（LazyVim）、WezTerm、Karabiner、Ghostty、Starship、VS Code / Cursor 設定をまとめています。
+macOS と Linux 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](https://github.com/nix-darwin/nix-darwin)とHome ManagerによるCLI・リンク・macOS設定の管理、Neovim（LazyVim）、WezTerm、Karabiner、Ghostty、Starship、VS Code / Cursor 設定をまとめています。
 
 ## Quick start
 
 - 新しいMac: [docs/new-mac.md](docs/new-mac.md)
+- 新しいLinux(NixOSとそれ以外): [docs/new-linux.md](docs/new-linux.md)
 - miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
 
 CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設定、サービスは`flake.nix`と`flake.lock`で決まります。Homebrewには、Nixに移せない理由があるアプリ、App Storeのアプリ、`tailscale`だけを残します。
@@ -17,6 +18,14 @@ just update   # ツールとアプリの版を上げる
 just check    # このリポジトリの検査をすべて動かす
 just check-drift # 設定と実際のMacの違いを見る。何も変えない
 ```
+
+### Nixストアの自動整理
+
+nix-darwinの`nix-gc`が毎週日曜3:15(現地時刻)に、参照されなくなったNixストアのパスを削除します。時刻をまたいでMacがスリープしていた場合は、復帰後に動きます。
+
+`--delete-older-than 14d`は、`/nix/var/nix/profiles`以下のシステム、root、従来のユーザープロファイルや、rootの既定プロファイルの旧世代を整理します。一般ユーザーのホームにあるXDGプロファイルは一括探索の対象外です。
+
+現行世代、直近14日間の世代、14日前の時点に戻るための世代は残ります。削除した世代はロールバック先から外れます。同じ構成を使うには、元の設定と入力の版を使って再ビルドします。
 
 ### 設定と実際のMacの違いを見る
 
@@ -34,6 +43,8 @@ just check-drift # 設定と実際のMacの違いを見る。何も変えない
 | 1 | 違いがある |
 | 2 | 確認できないものがあった。`[not checked]`と出る。違いなしとは扱わない |
 
+Linuxで見るのは、有効な世代、マシン名、clone、npm、mise、cargo、uvだけです。以下の`apply`の確認もMacだけです。
+
 `apply`も最初に同じ一覧を出します。Nixの外で変えた値を上書きする場合は、止まって確認します。端末が無いときは止まり、`--overwrite`を付けたときだけ進みます。
 
 わざと管理しないものは、理由を付けて`nix/unmanaged.toml`に書きます。公開できない名前は`~/.config/dotfiles-private/unmanaged.toml`に同じ形で書きます。Nixではできない手順は[新しいMacのセットアップ](docs/new-mac.md#5-手で行うこと)にあります。システム設定の「ログイン項目」は、読むのに管理者権限が要るので対象外です。
@@ -41,11 +52,13 @@ just check-drift # 設定と実際のMacの違いを見る。何も変えない
 ```text
 flake.nix            入力の一覧
 nix/flake/           構成の組み立て、検査、nix runのコマンド
-nix/hosts/darwin/    Macごとの違い(1台1ファイル)
+nix/hosts/           マシンごとの違い(1台1ファイル)。darwin/とlinux/
 nix/tools.nix        CLIツール
+nix/linux-tools.nix  そのうちLinuxで動くもの
 nix/apps.nix         Macアプリとフォント
 nix/packages/        nixpkgsに無いツール、更新を急ぐツール
 nix/modules/darwin/  システム設定、Homebrew、デーモン
+nix/modules/nixos/   NixOSのシステム設定
 nix/modules/host.nix ユーザー名、ホーム、マシン名、cloneの場所
 nix/modules/home/    リンク、ログイン時のサービス。programs/は全OS共通、darwin/とlinux/はそのOSだけ
 ```

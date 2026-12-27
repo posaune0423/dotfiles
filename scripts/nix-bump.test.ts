@@ -124,7 +124,7 @@ describe("bumping", () => {
     published_at: at,
     draft: false,
     prerelease: false,
-    assets: [{ name: `tool_${tag.slice(1)}.zip`, digest }],
+    assets: ["mac", "linux"].map((target) => ({ name: `tool_${tag.slice(1)}_${target}.zip`, digest })),
   });
 
   beforeEach(() => {
@@ -133,16 +133,25 @@ describe("bumping", () => {
     mkdirSync(join(packages, "npm", "web"), { recursive: true });
     put("npm/web/package.json", { name: "web", version: "1.0.0", dependencies: { "@acme/web": "1.0.0" } });
     put("npm/web/package-lock.json", { old: true });
-    put("releases.json", { tool: { repo: "acme/tool", tag: "v1.0.0", asset: "tool_{version}.zip", sha256: "0", bins: { tool: "tool" } } });
+    put("releases.json", {
+      tool: {
+        repo: "acme/tool",
+        tag: "v1.0.0",
+        asset: "tool_{version}_{target}.zip",
+        checksums: "sums.txt",
+        bins: { tool: "tool" },
+        systems: { "aarch64-darwin": { target: "mac", sha256: "0" }, "x86_64-linux": { target: "linux", sha256: "0" } },
+      },
+    });
     put("sources.json", { built: { repo: "acme/built", tag: "v1.0.0", hash: "sha256-old" } });
-    put("terraform.json", { version: "1.0.0", url: "https://example.com/terraform_1.0.0_darwin_arm64.zip", sha256: "0" });
+    put("terraform.json", { version: "1.0.0", systems: {} });
     put("apps.json", {
       app: { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345" },
     });
     const seed = { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345", ids: ["app"] };
     put("seeds.json", {
       app: { ...seed, cask: "app-in-brewfile", bins: { old: "Contents/MacOS/old" } },
-      hub: { ...seed, from: { repo: "acme/tool", asset: "tool_1.2.0.zip" } },
+      hub: { ...seed, from: { repo: "acme/tool", asset: "tool_1.2.0_mac.zip" } },
       browser: { app: "Browser.app", team: "ABCDE12345", ids: ["browser"], from: "nixpkgs" },
     });
     pages = {
@@ -152,6 +161,9 @@ describe("bumping", () => {
         versions: { "1.0.0": {}, "1.1.0": {}, "1.2.0": {} },
       },
       "repos/acme/tool/releases": [release("v1.2.0", YOUNG), release("v0.9.9", "2026-12-21T00:00:00Z"), release("v1.1.0", OLD)],
+      "acme/tool/releases/download/v1.1.0/sums.txt": ["mac", "linux"]
+        .map((target) => `${"b".repeat(64)} *tool_1.1.0_${target}.zip\n`)
+        .join(""),
       "repos/acme/built/releases": [release("v1.1.0", OLD)],
       "cask/app.json": {
         version: "2.0.0",
@@ -167,11 +179,12 @@ describe("bumping", () => {
       "releases/terraform/1.1.0": {
         builds: [
           { os: "linux", arch: "arm64", url: "https://example.com/terraform_1.1.0_linux_arm64.zip" },
+          { os: "linux", arch: "amd64", url: "https://example.com/terraform_1.1.0_linux_amd64.zip" },
           { os: "darwin", arch: "arm64", url: "https://example.com/terraform_1.1.0_darwin_arm64.zip" },
         ],
         url_shasums: "https://example.com/terraform_1.1.0_SHA256SUMS",
       },
-      terraform_1: `${"d".repeat(64)}  terraform_1.1.0_linux_arm64.zip\n${"e".repeat(64)}  terraform_1.1.0_darwin_arm64.zip\n`,
+      terraform_1: `${"d".repeat(64)}  terraform_1.1.0_linux_arm64.zip\n${"e".repeat(64)}  terraform_1.1.0_darwin_arm64.zip\n${"f".repeat(64)}  terraform_1.1.0_linux_amd64.zip\n`,
       "homebrew-cask/commits": [{ commit: { committer: { date: OLD } } }],
     };
   });
@@ -184,7 +197,9 @@ describe("bumping", () => {
     expect(get("npm/web/package.json")).toMatchObject({ version: "1.1.0", dependencies: { "@acme/web": "1.1.0" } });
     expect(commands[0]).toContain("--ignore-scripts");
     expect(before()).toBe("--before=2026-12-22T00:00:00.000Z");
-    expect(readFileSync(join(packages, "npm/web/tarballs.hash"), "utf8")).toBe(`${HASH}\n`);
+    expect(get("npm/web/tarballs.json")).toEqual({ "aarch64-darwin": HASH, "aarch64-linux": HASH, "x86_64-linux": HASH });
+    const platforms = commands.filter((command) => command.some((argument) => argument.endsWith("npm-tarballs.mjs"))).map((command) => command.slice(-2));
+    expect(platforms).toEqual([["darwin", "arm64"], ["linux", "arm64"], ["linux", "x64"]]);
   });
 
   test("npm: a tarball that does not match the lock changes nothing", async () => {
@@ -194,15 +209,18 @@ describe("bumping", () => {
     });
     await expect(failing.bump("web", { now: false })).rejects.toThrow("nothing was changed");
     expect(get("npm/web/package.json").version).toBe("1.0.0");
-    expect(existsSync(join(packages, "npm/web/tarballs.hash"))).toBe(false);
+    expect(existsSync(join(packages, "npm/web/tarballs.json"))).toBe(false);
   });
 
-  test("terraform: takes the checksum of the build for this Mac", async () => {
+  test("terraform: takes the checksum of the build for each system", async () => {
     expect(await bumper().bump("terraform", { now: false })).toBe("1.1.0");
     expect(get("terraform.json")).toEqual({
       version: "1.1.0",
-      url: "https://example.com/terraform_1.1.0_darwin_arm64.zip",
-      sha256: "e".repeat(64),
+      systems: {
+        "aarch64-darwin": { url: "https://example.com/terraform_1.1.0_darwin_arm64.zip", sha256: "e".repeat(64) },
+        "aarch64-linux": { url: "https://example.com/terraform_1.1.0_linux_arm64.zip", sha256: "d".repeat(64) },
+        "x86_64-linux": { url: "https://example.com/terraform_1.1.0_linux_amd64.zip", sha256: "f".repeat(64) },
+      },
     });
   });
 
@@ -227,9 +245,26 @@ describe("bumping", () => {
     expect(get("npm/web/package-lock.json")).toEqual({ old: true });
   });
 
-  test("release: takes the digest of the matching asset", async () => {
+  test("release: takes the digest of the matching asset for every system", async () => {
     expect(await bumper().bump("tool", { now: false })).toBe("1.1.0");
-    expect(get("releases.json").tool).toMatchObject({ tag: "v1.1.0", sha256: "b".repeat(64), bins: { tool: "tool" } });
+    expect(get("releases.json").tool).toMatchObject({
+      tag: "v1.1.0",
+      bins: { tool: "tool" },
+      systems: {
+        "aarch64-darwin": { target: "mac", sha256: "b".repeat(64) },
+        "x86_64-linux": { target: "linux", sha256: "b".repeat(64) },
+      },
+    });
+  });
+
+  test("release: refuses a version that one system lacks, or that the publisher's checksums do not confirm", async () => {
+    const sums = "acme/tool/releases/download/v1.1.0/sums.txt";
+    pages[sums] = `${"b".repeat(64)}  tool_1.1.0_mac.zip\n${"c".repeat(64)}  tool_1.1.0_linux.zip\n`;
+    await expect(bumper().bump("tool", { now: false })).rejects.toThrow("does not confirm the SHA-256 of tool_1.1.0_linux.zip");
+    const macOnly = release("v1.1.0", OLD);
+    pages["repos/acme/tool/releases"] = [{ ...macOnly, assets: macOnly.assets.slice(0, 1) }];
+    await expect(bumper().bump("tool", { now: false })).rejects.toThrow("no SHA-256 for tool_1.1.0_linux.zip");
+    expect(get("releases.json").tool.tag).toBe("v1.0.0");
   });
 
   test("release: refuses an asset without a digest", async () => {
@@ -243,27 +278,40 @@ describe("bumping", () => {
     const CONTENT = "the asset";
     const digest = `sha256:${new Bun.CryptoHasher("sha256").update(CONTENT).digest("hex")}`;
     // gh, where the download succeeds and the check of the attestation is up to the test.
-    const gh = (content: string, verify: () => string) => (command: string[], cwd: string) => {
-      if (command[1] === "attestation") return verify();
-      writeFileSync(join(cwd, "tool_1.1.0.zip"), content);
+    const gh = (content: string, verify: (asset: string) => string) => (command: string[], cwd: string) => {
+      if (command[1] === "attestation") return verify(command[3]!);
+      expect(command[1]).toBe("release");
+      writeFileSync(join(cwd, command[command.indexOf("--pattern") + 1]!), content);
       return "";
     };
     beforeEach(() => {
       const { tool } = get("releases.json");
       put("releases.json", { tool: { ...tool, attested: WORKFLOW } });
       pages["repos/acme/tool/releases"] = [release("v1.1.0", OLD, digest)];
+      pages["acme/tool/releases/download/v1.1.0/sums.txt"] = ["mac", "linux"]
+        .map((target) => `${digest.slice(7)} *tool_1.1.0_${target}.zip\n`)
+        .join("");
     });
 
     test("moves after the release workflow is confirmed for this tag", async () => {
       expect(await bumper(gh(CONTENT, () => "")).bump("tool", { now: false })).toBe("1.1.0");
-      expect(get("releases.json").tool).toMatchObject({ tag: "v1.1.0", sha256: digest.slice(7), attested: WORKFLOW });
-      const verify = commands.find((command) => command[1] === "attestation")!.join(" ");
-      expect(verify).toContain(`--signer-workflow ${WORKFLOW} --source-ref refs/tags/v1.1.0 --deny-self-hosted-runners`);
+      const sha256 = digest.slice(7);
+      expect(get("releases.json").tool).toMatchObject({
+        tag: "v1.1.0",
+        attested: WORKFLOW,
+        systems: { "aarch64-darwin": { sha256 }, "x86_64-linux": { sha256 } },
+      });
+      const verifies = commands.filter((command) => command[1] === "attestation");
+      expect(verifies.map((command) => command[3]).sort()).toEqual(["tool_1.1.0_linux.zip", "tool_1.1.0_mac.zip"]);
+      for (const command of verifies) {
+        expect(command.join(" ")).toContain(`--signer-workflow ${WORKFLOW} --source-ref refs/tags/v1.1.0 --deny-self-hosted-runners`);
+      }
     });
 
     test("stays when the attestation does not verify", async () => {
-      const refused = gh(CONTENT, () => {
-        throw new Error("no matching attestation");
+      const refused = gh(CONTENT, (asset) => {
+        if (asset.endsWith("_linux.zip")) throw new Error("no matching attestation");
+        return "";
       });
       await expect(bumper(refused).bump("tool", { now: false })).rejects.toThrow("nothing was changed");
       expect(get("releases.json").tool.tag).toBe("v1.0.0");
@@ -332,7 +380,7 @@ describe("bumping", () => {
   test("seed: takes a GitHub release with its digest, and leaves Chrome to nixpkgs", async () => {
     expect(await bumper().bump("seed/hub", { now: false })).toBe("1.2.0");
     expect(get("seeds.json").hub).toMatchObject({
-      url: "https://github.com/acme/tool/releases/download/v1.2.0/tool_1.2.0.zip",
+      url: "https://github.com/acme/tool/releases/download/v1.2.0/tool_1.2.0_mac.zip",
       sha256: "b".repeat(64),
     });
     pages["repos/acme/tool/releases"] = [release("v1.3.0", OLD, null)];

@@ -108,7 +108,8 @@ rm "$HOME/unrelated-link"
 snapshot | diff "$TEST_ROOT/before" - || fail "the restored links differ from the ones install.sh made"
 
 # Only links that nobody would think of first are left in the store.
-for name in .config/starship.toml "Library/Application Support/Code/User/settings.json"; do
+VSCODE="$(cut -f 1 "$TABLE" | grep '/Code/User/settings\.json$')"
+for name in .config/starship.toml "$VSCODE"; do
   ln -sfn "$FILES/$name" "$HOME/$name"
 done
 restore || fail "the last few links could not be restored"

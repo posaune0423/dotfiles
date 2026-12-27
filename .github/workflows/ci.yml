@@ -110,7 +110,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       packages: ${{ steps.changed.outputs.packages }}
-      base: ${{ steps.changed.outputs.base }}
+      base: ${{ steps.changed.outputs.packages-base }}
+      linux: ${{ steps.changed.outputs.linux }}
+      linux-base: ${{ steps.changed.outputs.linux-base }}
       shortcuts: ${{ steps.changed.outputs.shortcuts }}
       app_updates: ${{ steps.changed.outputs.app_updates }}
       seeds: ${{ steps.changed.outputs.seeds }}
@@ -138,6 +140,11 @@ jobs:
         run: |
           nix flake check --no-build --all-systems
           nix eval --impure --raw '.#darwinConfigurations.default.system.drvPath'
+          nix eval --impure --raw '.#homeConfigurations.default.activationPackage.drvPath'
+
+      # Building the commands of `nix run` also lints their scripts.
+      - name: Lint the commands
+        run: nix build --no-link --print-build-logs '.#checks.x86_64-linux.commands'
 
       # With the tools that flake.lock pins, as on the Mac.
       - name: Verify the git hooks
@@ -147,7 +154,7 @@ jobs:
 
       # The path filter is here and not on the workflow: a required check that
       # never starts blocks the pull request. The job `mac` judges the result.
-      - name: Find out which Mac jobs are needed
+      - name: Find out which jobs are needed
         id: changed
         env:
           PR_BASE: ${{ github.event.pull_request.base.sha }}
@@ -210,6 +217,65 @@ jobs:
           key: nix-${{ hashFiles('flake.lock', 'nix/packages/**') }}
 
       - name: Run the tools and check the app signatures
+        run: sh scripts/verify_nix_build.sh --changed ./result
+
+  # Also free for a public repository. The caches are apart from those of the Mac.
+  linux:
+    name: Changed packages (${{ matrix.system }})
+    needs: nix
+    if: needs.nix.outputs.linux == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: x86_64-linux
+            runner: ubuntu-24.04
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Take packages from earlier runs
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/nix-cache
+          key: linux-nix-${{ matrix.system }}-${{ hashFiles('flake.lock', 'nix/packages/**') }}
+          restore-keys: linux-nix-${{ matrix.system }}-
+
+      - name: Let Nix use them
+        run: sh scripts/ci-nix-cache.sh use "$HOME/nix-cache"
+
+      - name: Build what changed
+        env:
+          BASE: ${{ needs.nix.outputs.linux-base }}
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          set -- --argstr checkout "$PWD" --argstr head "$(git rev-parse HEAD)" --argstr system "$SYSTEM"
+          [ -z "$BASE" ] || set -- "$@" --argstr base "$BASE"
+          nix build --impure --keep-going --max-jobs 4 --print-build-logs --out-link result --file nix/changed.nix "$@" environment
+
+      - name: Collect the packages for later runs
+        if: steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        run: sh scripts/ci-nix-cache.sh save "$HOME/nix-cache"
+
+      - name: Keep them
+        if: steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: ~/nix-cache
+          key: linux-nix-${{ matrix.system }}-${{ hashFiles('flake.lock', 'nix/packages/**') }}
+
+      - name: Run the tools
         run: sh scripts/verify_nix_build.sh --changed ./result
 
   # Only when these recipes or scripts change. system.yml runs the same after the merge.
@@ -294,11 +360,12 @@ jobs:
       - name: Verify workflows and shortcut settings
         run: bun --no-env-file --no-install test scripts/macos-app-shortcuts.test.ts
 
-  # The one to require for all Mac jobs. GitHub counts a skipped job as passed, also
+  # The one to require for all jobs that depend on the change, also the Linux
+  # ones; the name stays, because branch rules use it. GitHub counts a skipped job as passed, also
   # when it was skipped because `nix` failed.
   mac:
     name: Mac checks
-    needs: [nix, packages, shortcuts, app_updates, seeds]
+    needs: [nix, packages, linux, shortcuts, app_updates, seeds]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -307,7 +374,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Every needed Mac job passed
+      - name: Every needed job passed
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: printf '%s' "$NEEDS" | sh scripts/ci-result.sh

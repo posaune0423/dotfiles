@@ -1,4 +1,4 @@
-# The whole system on a clean Mac: after each merge, and once a day. No pull
+# The whole system on a clean Mac and on Linux: after each merge, and once a day. No pull
 # request waits for it. `just build` runs the same tests on the real Mac, and
 # `just apply` refuses a build that did not pass them.
 name: System
@@ -96,10 +96,97 @@ jobs:
       - name: Build the system with every stage on
         run: nix build --keep-going --max-jobs 3 --print-build-logs --out-link result-all '.#system-all-stages'
 
+  # NixOS, booted in a virtual machine. arm64 runners have no KVM, so there it
+  # is emulated.
+  nixos:
+    name: NixOS (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: x86_64-linux
+            runner: ubuntu-24.04
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Allow virtual machine tests
+        run: |
+          if [ -e /dev/kvm ]; then sudo chmod 0666 /dev/kvm; else echo "no /dev/kvm: emulating"; fi
+          echo "system-features = nixos-test benchmark big-parallel kvm" | sudo tee -a /etc/nix/nix.conf
+
+      - name: Take packages from earlier runs
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/nix-cache
+          key: linux-nix-${{ matrix.system }}-${{ hashFiles('flake.lock', 'nix/packages/**') }}
+          restore-keys: linux-nix-${{ matrix.system }}-
+
+      - name: Let Nix use them
+        run: sh scripts/ci-nix-cache.sh use "$HOME/nix-cache"
+
+      - name: Build the system
+        run: |
+          nix build --keep-going --max-jobs 4 --print-build-logs --out-link result '.#nixos'
+          nix path-info -Sh ./result
+          df -h /nix
+
+      - name: Collect the packages for later runs
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: sh scripts/ci-nix-cache.sh save "$HOME/nix-cache"
+
+      - name: Keep them
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/nix-cache
+          key: linux-nix-${{ matrix.system }}-${{ hashFiles('flake.lock', 'nix/packages/**') }}
+
+      - name: Run the tools
+        run: sh scripts/verify_nix_build.sh ./result
+
+      - name: Check that links survive an activation
+        run: sh scripts/verify_nix_links.sh ./result
+
+      - name: Boot it in a virtual machine
+        run: nix build --no-link --print-build-logs '.#nixos-test'
+
+  # What a new machine goes through, so it takes nothing from earlier runs.
+  linux-setup:
+    name: Set up a clean Ubuntu (${{ matrix.system }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: x86_64-linux
+            runner: ubuntu-24.04
+          - system: aarch64-linux
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install, activate, activate again, and roll back in a container
+        run: bash scripts/verify_linux_home.sh
+
   # Nobody watches this workflow, so its result goes into one issue.
   report:
     name: Report the result
-    needs: build
+    needs: [build, nixos, linux-setup]
     if: "!cancelled() && github.ref_name == github.event.repository.default_branch"
     runs-on: ubuntu-latest
     permissions:
@@ -108,15 +195,16 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       TITLE: mainのシステム全体のビルドが失敗しています
-      RESULT: ${{ needs.build.result }}
+      NEEDS: ${{ toJSON(needs) }}
       RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
       - name: Open, update, or close the issue
         run: |
+          bad="$(printf '%s' "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"] | join(", ")')"
           issue="$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title \
             --jq '[.[] | select(.title == env.TITLE)][0].number // empty')"
-          text="$RESULT: $GITHUB_SHA $RUN_URL"
-          if [ "$RESULT" = success ]; then
+          text="${bad:-success} $GITHUB_SHA $RUN_URL"
+          if [ -z "$bad" ]; then
             [ -z "$issue" ] || gh issue close "$issue" --comment "直りました。$text"
           elif [ -n "$issue" ]; then
             gh issue comment "$issue" --body "$text"
