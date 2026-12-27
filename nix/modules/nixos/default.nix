@@ -35,6 +35,14 @@ in
     PermitRootLogin = "no";
   };
 
+  # The 1Password app comes with a desktop. Its own module gives `op` the rights
+  # that the connection to the app needs.
+  programs._1password-gui = {
+    enable = lib.mkDefault config.services.displayManager.enable;
+    polkitPolicyOwners = [ cfg.username ];
+  };
+  programs._1password.enable = lib.mkDefault config.programs._1password-gui.enable;
+
   # Programs that mise and npm download expect the usual C library.
   programs.nix-ld.enable = true;
   i18n.defaultLocale = "en_US.UTF-8";

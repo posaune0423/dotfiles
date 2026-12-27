@@ -143,6 +143,7 @@ sh ./install.sh --no-update
 | `.config/wezterm/` | `~/.config/wezterm/` |
 | `.config/starship.toml` | `~/.config/starship.toml` |
 | `.config/git/ignore` | `~/.config/git/ignore` |
+| `.config/git/1password/` | `~/.config/git/1password/`（[スイッチ](docs/secrets.md#sshとgitのスイッチ)を入れるまで使わない） |
 | `.config/fish/` | `~/.config/fish/` |
 | `.config/karabiner/` | `~/.config/karabiner/` |
 | `.config/ghostty/` | `~/.config/ghostty/` |
@@ -156,7 +157,9 @@ sh ./install.sh --no-update
 ### Machine-private Git settings
 
 Tracked `.gitconfig` loads optional machine-private settings from `~/.gitconfig.local`. Git safely
-ignores this file when it does not exist.
+ignores this file when it does not exist. For SSH keys and commit signing in 1Password, enable the
+separate untracked switch and prefix each interactive command with `use-1password`. See
+[the switch](docs/secrets.md#sshとgitのスイッチ).
 
 > [!IMPORTANT]
 > Keep repository-specific paths, conditional identities, and other private Git settings in

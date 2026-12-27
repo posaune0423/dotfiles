@@ -13,6 +13,13 @@ if [ "$actual_local_include" != "$EXPECTED_LOCAL_INCLUDE" ]; then
   exit 1
 fi
 
+# Signing by default, or another SSH command, would reach every bot, and 1Password can
+# wait for somebody to answer (docs/secrets.md). A public key names its account.
+if git config --file "$CONFIG" --name-only --get-regexp '^(commit\.gpgsign|gpg\..*|core\.sshcommand|user\.signingkey)$'; then
+  echo "[fail] .gitconfig must not sign or choose an SSH command" >&2
+  exit 1
+fi
+
 if git config --file "$CONFIG" --name-only --get-regexp '^includeIf\.' > /dev/null 2>&1; then
   echo "[fail] repository-specific includeIf rules must stay out of tracked .gitconfig" >&2
   exit 1

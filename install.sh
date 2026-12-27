@@ -450,9 +450,9 @@ print_section "${ICON_FOLDER} Creating Symlinks"
 run mkdir -p "$HOME/.config"
 
 # Count total items
-# 6 root + 13 XDG configs + 2 Superwhisper folders
-# + up to 8 editor settings (4 apps x 2 files) = 29
-set_total_items 29
+# 6 root + 14 XDG configs + 2 Superwhisper folders
+# + up to 8 editor settings (4 apps x 2 files) = 30
+set_total_items 30
 
 # Root dotfiles
 link_item "$DOTFILES_DIR/.bash_profile" "$HOME/.bash_profile" "$TS"
@@ -472,10 +472,11 @@ link_item "$DOTFILES_DIR/.config/macos" "$HOME/.config/macos" "$TS"
 link_item "$DOTFILES_DIR/.config/karabiner" "$HOME/.config/karabiner" "$TS"
 link_item "$DOTFILES_DIR/.config/ghostty" "$HOME/.config/ghostty" "$TS"
 link_item "$DOTFILES_DIR/.config/starship.toml" "$HOME/.config/starship.toml" "$TS"
-# Link only the global ignore file: ~/.config/git may also hold machine-local
+# Link only what is tracked: ~/.config/git may also hold machine-local
 # hooks and identity includes that must stay outside this repository.
 run mkdir -p "$HOME/.config/git"
 link_item "$DOTFILES_DIR/.config/git/ignore" "$HOME/.config/git/ignore" "$TS"
+link_item "$DOTFILES_DIR/.config/git/1password" "$HOME/.config/git/1password" "$TS"
 link_item "$DOTFILES_DIR/.config/fish" "$HOME/.config/fish" "$TS"
 # Link only the script-commands directory: Raycast owns ~/.config/raycast and
 # keeps its access token in config.json there, which must never enter this repo.

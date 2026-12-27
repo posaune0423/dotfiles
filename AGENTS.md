@@ -74,6 +74,10 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
 - Keep a link target in both `nix/modules/home/` and `install.sh`. `nix flake check` compares them.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
+- Only an interactive command a person prefixes with `use-1password` may use 1Password for SSH and Git, and only while
+  `~/.config/dotfiles-private/1password.gitconfig` exists. Bots, hooks, and jobs must never contact its
+  agent, which can wait for an answer. So put nothing about it in `.gitconfig`, the SSH configuration, or
+  shell startup environment variables. When it is unclear who runs, use the plain command. Public keys stay in that file.
 - Keep the deliberately fast macOS key repeat in `.config/macos/defaults.conf`. System Settings
   cannot express those values.
 - Put login app names in `nix/login-apps.nix` and keep `stages.loginApps` opt-in. Disable the
@@ -121,6 +125,7 @@ Run the checks that cover the change.
 | Git configuration and privacy | `sh scripts/verify_gitconfig_privacy.sh` |
 | Shell command routing | `fish scripts/verify_fish_tool_routing.fish`, `sh scripts/verify_zsh_tool_routing.sh`, `sh scripts/verify_zsh_cloudsdk_python.sh` |
 | Git hooks | `sh scripts/verify_git_hooks.sh` |
+| 1Password for SSH and Git | `bun test scripts/1password.test.ts` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
 | Linux home, tools, or shells | `bash scripts/verify_linux_home.sh` (Docker, downloads several GB). `system.yml` runs it after the merge and boots NixOS in a VM. |
