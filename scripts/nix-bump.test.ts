@@ -100,7 +100,7 @@ describe("bumping", () => {
   const put = (path: string, value: unknown) => writeFileSync(join(packages, path), JSON.stringify(value));
   const get = (path: string) => JSON.parse(readFileSync(join(packages, path), "utf8"));
   const HASH = `sha256-${"A".repeat(43)}=`;
-  const bumper = (run: (command: string[]) => string = () => HASH) =>
+  const bumper = (run: (command: string[], cwd: string) => string = () => HASH) =>
     createBumper({
       packages,
       now,
@@ -109,9 +109,9 @@ describe("bumping", () => {
         if (!page) throw new Error(`unexpected request: ${url}`);
         return typeof page[1] === "string" ? page[1] : JSON.stringify(page[1]);
       },
-      run(command) {
+      run(command, cwd) {
         commands.push(command);
-        return run(command);
+        return run(command, cwd);
       },
     });
   const release = (tag: string, at: string, digest: string | null = `sha256:${"b".repeat(64)}`) => ({
@@ -225,6 +225,44 @@ describe("bumping", () => {
     pages["repos/acme/tool/releases"] = [release("v1.1.0", OLD, null)];
     await expect(bumper().bump("tool", { now: false })).rejects.toThrow("no SHA-256");
     expect(get("releases.json").tool.tag).toBe("v1.0.0");
+  });
+
+  describe("release with an attestation", () => {
+    const WORKFLOW = "acme/tool/.github/workflows/release.yml";
+    const CONTENT = "the asset";
+    const digest = `sha256:${new Bun.CryptoHasher("sha256").update(CONTENT).digest("hex")}`;
+    // gh, where the download succeeds and the check of the attestation is up to the test.
+    const gh = (content: string, verify: () => string) => (command: string[], cwd: string) => {
+      if (command[1] === "attestation") return verify();
+      writeFileSync(join(cwd, "tool_1.1.0.zip"), content);
+      return "";
+    };
+    beforeEach(() => {
+      const { tool } = get("releases.json");
+      put("releases.json", { tool: { ...tool, attested: WORKFLOW } });
+      pages["repos/acme/tool/releases"] = [release("v1.1.0", OLD, digest)];
+    });
+
+    test("moves after the release workflow is confirmed for this tag", async () => {
+      expect(await bumper(gh(CONTENT, () => "")).bump("tool", { now: false })).toBe("1.1.0");
+      expect(get("releases.json").tool).toMatchObject({ tag: "v1.1.0", sha256: digest.slice(7), attested: WORKFLOW });
+      const verify = commands.find((command) => command[1] === "attestation")!.join(" ");
+      expect(verify).toContain(`--signer-workflow ${WORKFLOW} --source-ref refs/tags/v1.1.0 --deny-self-hosted-runners`);
+    });
+
+    test("stays when the attestation does not verify", async () => {
+      const refused = gh(CONTENT, () => {
+        throw new Error("no matching attestation");
+      });
+      await expect(bumper(refused).bump("tool", { now: false })).rejects.toThrow("nothing was changed");
+      expect(get("releases.json").tool.tag).toBe("v1.0.0");
+    });
+
+    test("stays when the downloaded file is not the one in the release", async () => {
+      await expect(bumper(gh("another file", () => "")).bump("tool", { now: false })).rejects.toThrow("nothing was changed");
+      expect(get("releases.json").tool.tag).toBe("v1.0.0");
+      expect(commands.some((command) => command[1] === "attestation")).toBe(false);
+    });
   });
 
   test("source: takes the hash that Nix reports for the tag", async () => {

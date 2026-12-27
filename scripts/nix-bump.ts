@@ -36,7 +36,15 @@ type Source = {
   published: (name: string, choice: Choice) => Promise<Published[]>;
   lock: (name: string, target: Published, choice: Choice) => Promise<void>;
 };
-type Release = { repo: string; tag: string; asset: string; sha256: string; bins: Record<string, string> };
+type Release = {
+  repo: string;
+  tag: string;
+  asset: string;
+  sha256: string;
+  bins: Record<string, string>;
+  /** The workflow that must have built the asset, by GitHub's signed attestation. */
+  attested?: string;
+};
 type GitSource = { repo: string; tag: string; hash: string };
 type App = { version: string; url: string; sha256: string; team: string; app: string; bins?: Record<string, string> };
 type GithubRelease = {
@@ -101,6 +109,28 @@ export function tarballsHash(deps: Pick<Deps, "run">, lockPath: string): string 
     const hash = deps.run(["nix", "--extra-experimental-features", "nix-command", "hash", "path", folder], work).trim();
     if (!/^sha256-[A-Za-z0-9+/]{43}=$/.test(hash)) throw new Error("nix did not report the hash of the tarballs");
     return hash;
+  } finally {
+    rmSync(work, { recursive: true });
+  }
+}
+
+/** Throws unless the release's own workflow built this asset from this tag on a GitHub runner. */
+function checkAttestation(deps: Deps, { repo, tag, sha256, attested }: Release & { attested: string }, asset: string) {
+  const work = mkdtempSync(join(tmpdir(), "attestation-"));
+  try {
+    deps.run(["gh", "release", "download", tag, "--repo", repo, "--pattern", asset], work);
+    if (new Bun.CryptoHasher("sha256").update(readFileSync(join(work, asset))).digest("hex") !== sha256) {
+      throw new Error(`${asset} does not match the SHA-256 of its release`);
+    }
+    deps.run(
+      [
+        ...["gh", "attestation", "verify", asset, "--repo", repo],
+        ...["--signer-workflow", attested, "--source-ref", `refs/tags/${tag}`, "--deny-self-hosted-runners"],
+      ],
+      work,
+    );
+  } catch (error) {
+    throw new Error(`${repo} ${tag} is not proven to come from ${attested}; nothing was changed`, { cause: error });
   } finally {
     rmSync(work, { recursive: true });
   }
@@ -196,7 +226,9 @@ function createSources(deps: Deps): Source[] {
       const assetName = entry.asset.replace("{version}", version);
       const digest = release.assets.find((asset) => asset.name === assetName)?.digest;
       if (!digest?.startsWith("sha256:")) throw new Error(`${entry.repo} ${release.tag_name} has no SHA-256 for ${assetName}`);
-      write(releasesFile, { ...all, [name]: { ...entry, tag: release.tag_name, sha256: digest.slice("sha256:".length) } });
+      const sha256 = digest.slice("sha256:".length);
+      if (entry.attested) checkAttestation(deps, { ...entry, attested: entry.attested, tag: release.tag_name, sha256 }, assetName);
+      write(releasesFile, { ...all, [name]: { ...entry, tag: release.tag_name, sha256 } });
     },
   };
 

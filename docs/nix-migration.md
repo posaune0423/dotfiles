@@ -33,12 +33,13 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 
 ### miseのshimをPATHの先頭に残す理由
 
-miseは、プロジェクトごとにRuby、Node.js、Pythonの版を切り替える役として残します。グローバルのツールはNixだけが入れます。miseのshimは、プロジェクトに指定があればその版を使い、無ければPATHの後ろにあるNixのツールを実行します。
+miseは、プロジェクトごとにRuby、Node.js、Pythonの版を切り替える役として残します。miseのshimは、プロジェクトに指定があればその版を使い、無ければPATHの後ろにあるNixのツールを実行します。
 
 - 指定として読むファイルは、`.ruby-version`、`.node-version`、`.nvmrc`、`.python-version`、`.tool-versions`、`mise.toml`です。親フォルダのものも効きます。
 - 指定した版が無ければ、最初に使ったときにmiseが入れます。
 - 入れられないときはエラーで止まります。mise自体は、`3.3`のような指定で版の一覧を取れないと、警告だけ出してNixの版を実行します。shimとNixの間に置いた`.config/mise/guard`が、それを止めます。
 - mise自体と、プロジェクトが指定している`~/.local/share/mise/installs`の版は、移行が終わっても消しません。
+- mise本体は、開発元のリリースのバイナリです(`nix/packages/releases.json`)。nixpkgsのmiseは署名の確認に必要なTLS 1.3を使えず、入っていないRubyを入れられません。`just update mise`は、GitHubの証明でmiseのリリース用ワークフローが作ったファイルだと確かめてから版を上げます。`gh`のログインが要ります。
 
 shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/bin`が必要です。PATHを自分で組み立てるスクリプトは手順2で直します。
 
@@ -56,7 +57,7 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、ツールもアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。
+`nix/packages`のものは、18個のツールも6個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。
 
 Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公式インストールに切り替える)を使います。
 
@@ -80,7 +81,7 @@ Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公
 ### 1. 有効にする(PATHはまだmiseのまま)
 
 > [!NOTE]
-> このMacでは2026-12-27に完了しました。`just apply`はエラーなく終わっています。次は手順2です。今後、設定を変えたときは`just build && just apply`だけを実行します。`sudo mv`をもう一度実行すると、元のファイルの控えが上書きされます。
+> このMacでは2026-12-27に完了し、Node.jsの26.15.1への更新と未使用アプリの整理を含む`main`の`0bd623b`まで適用済みです。Claude CodeとCodexの切り替えには[手順4](#4-claude-codeとcodexを公式インストールに切り替える)を使います。`sudo mv`をもう一度実行すると、元のファイルの控えが上書きされます。
 
 Macの画面の前にあるターミナルで、botやほかのNixビルドが動いていないときに行います。sudoのパスワードとアプリ管理の許可が要り、nix-daemonの入れ替えとDockの再起動が起きるためです。SSHやエージェントからは実行しないでください。
 
@@ -165,7 +166,7 @@ git stash pop                         # 退避したときだけ
 
 ### 4. Claude CodeとCodexを公式インストールに切り替える
 
-Nixの固定版から切り替える前に、Macのログインユーザーで次を実行します。Claude Codeの公式版がすでに起動する場合はその版を使い、未導入のCLIだけを入れます。既存のランチャーが壊れている場合はその場で止まります。
+Nixの固定版から切り替える前に、Macのログインユーザーで次を実行します。このMacではCodexの公式版を先に導入し、起動を確認してください。すでに起動する公式版はそのまま使い、未導入のCLIだけを入れます。既存のランチャーが壊れている場合はその場で止まります。
 
 ```sh
 sh scripts/agent-clis.sh --install
@@ -175,15 +176,16 @@ sh scripts/agent-clis.sh --install
 
 このスクリプトは[Anthropicの公式シェルインストーラー](https://claude.ai/install.sh)と[OpenAIの公式シェルインストーラー](https://chatgpt.com/codex/install.sh)を一時ファイルに取得し、`~/.local/bin`をPATHに入れた状態で実行します。Codexは非対話で入れます。CLIやインストーラーにアカウントごとの設定を渡さないよう、Orcaの外のターミナルで実行してください。
 
-`sh scripts/agent-clis.sh --check`がmiseのshimを報告したら、移行済みのCLIに対応する古いshimだけを、上書きしないよう退避します。今のMacではCodexのshimが対象です。
+`sh scripts/agent-clis.sh --check`がmiseのshimを報告したら、移行済みのCLIに対応する古いshimだけを`shims/`の外に退避します。miseを公式バイナリに替えても、shimを探す場所は同じです。今のMacではCodexのshimが対象です。
 
 ```sh
-shim="${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims/codex"
-if [ -L "$shim" ]; then mv -i "$shim" "$shim.before-native-install"; fi
+mise_data="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+shim="$mise_data/shims/codex"
+if [ -e "$shim" ] || [ -L "$shim" ]; then mv -i "$shim" "$mise_data/codex.shim.before-native-install"; fi
 sh scripts/agent-clis.sh --check
 ```
 
-マージ後に`just build`と`just apply`を実行します。この変更だけで適用できます。`just apply`は切り替え前に両方の公式版の起動とshimを確認します。確認にはネット接続が要らず、失敗した場合は既存のNix世代で動き続けます。`/run/current-system/sw/bin/{claude,codex}`は`~/.local/bin`の実体を起動するので、旧`~/bin`リンクや動いているOrcaに残ったPATHも使えます。適用後、新しいzsh、fish、`bash -lc`、Orcaで両方の`--version`を確認します。
+この変更がマージされ、両方の公式版が起動することを確認できたら、`just build`と`just apply`を実行します。`just apply`は切り替え前に両方の公式版の起動とshimを確認します。確認にはネット接続が要らず、失敗した場合は既存のNix世代で動き続けます。`/run/current-system/sw/bin/{claude,codex}`は`~/.local/bin`の実体を起動するので、旧`~/bin`リンクや動いているOrcaに残ったPATHも使えます。適用後、新しいzsh、fish、`bash -lc`、Orcaで両方の`--version`を確認します。
 
 Claude Codeはバックグラウンドで更新します。手で確認するには`claude update`を使います。CodexはTUI起動時の案内で更新を選ぶか、通常のターミナルで`codex update`を実行します。Orcaのように`CODEX_HOME`をアカウント別に指定する環境では、更新時だけ`env -u CODEX_HOME "$HOME/.local/bin/codex" update`で既定のインストール先を使います。どちらもNixの公開後3日待ちと、Nix世代を戻すだけで配布版を戻せる仕組みの対象から外れます。[Claude Codeの更新手順](https://code.claude.com/docs/en/setup#update-claude-code) [Codexの更新処理](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/update_action.rs) [Codexのインストール方式判定](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/install-context/src/lib.rs)
 
@@ -301,8 +303,8 @@ done
 
 | 入手元 | CLIツールとフォント | Macアプリ |
 |---|---|---|
-| nixpkgs | 101 | 2 |
-| `nix/packages` | 17 | 6 |
+| nixpkgs | 100 | 2 |
+| `nix/packages` | 18 | 6 |
 | CLIの公式インストール | 2 | 0 |
 | llm-agents.nix | 0 | 0 |
 | Homebrew | 1(`tailscale`) | 25 |
@@ -426,7 +428,7 @@ done
 | mise | `github:quicknode/cli` | 0.8.0 | `dotfiles.quicknode-cli` | 0.8.0 |
 | mise | `github:duneanalytics/cli` | 0.1.23 | `dotfiles.dune-cli` | 0.1.23 |
 | mise | `github:duckdb/duckdb` | 2.0.1 | `dotfiles.duckdb` | 2.0.1 |
-| mise | `node` | 26.15.1 | `nodejs_26` | 26.15.0 |
+| mise | `node` | 26.15.1 | `nodejs_26` | 26.15.1 |
 | mise | `npm:pnpm` | 10.32.1 | `pnpm_10` | 10.34.7 |
 | mise | `npm:tsx` | 4.22.4 | `tsx` | 4.23.12 |
 | mise | `npm:turbo` | 2.9.18 | `turbo` | 2.11.14 |
