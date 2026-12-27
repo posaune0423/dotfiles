@@ -123,7 +123,6 @@ pkgs: with pkgs; [
   postgresql-client # psql and pg_dump 18, ahead of the ones above
 
   # Chains
-  dotfiles.graph-cli
   dotfiles.substreams
   dotfiles.dune-cli
   dotfiles.quicknode-cli

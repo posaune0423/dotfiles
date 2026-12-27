@@ -23,11 +23,6 @@ let
       package = "@openai/codex";
       bins = [ "codex" ];
     };
-    # nixpkgs' graph-cli is an unrelated CSV plotting tool.
-    graph-cli = {
-      package = "@graphprotocol/graph-cli";
-      bins = [ "graph" ];
-    };
     ntn = {
       package = "ntn";
       bins = [ "ntn" ];
