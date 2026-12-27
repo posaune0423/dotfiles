@@ -36,6 +36,10 @@ in
     pkgs.fish
   ];
 
+  # Signed apps may still receive connections: the other options keep the value
+  # the Mac has. docs/new-mac.md lists what to try after this is turned on.
+  networking.applicationFirewall.enable = true;
+
   # Keep what this Mac already has: Touch ID for sudo, and every SSH host key
   # (naming a subset would change the key that known clients expect).
   security.pam.services.sudo_local.touchIdAuth = true;

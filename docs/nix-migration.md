@@ -28,7 +28,7 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 - アプリのコピーだけは、nix-darwinの処理を`nix/modules/darwin/copy-apps.sh`に置き換えています。nix-darwinはNix storeの日時(1970年)のままコピーするので、macOSが更新に気付かず、署名が正しいアプリの起動を拒むことがあります([nix-darwin#1842](https://github.com/nix-darwin/nix-darwin/issues/1842))。置き換えた処理はコピーした時刻を付け、1970年のまま残っているファイルも直します。中身が同じファイルはコピーし直しません。[nix-darwin#1964](https://github.com/nix-darwin/nix-darwin/pull/1964)が`flake.lock`に入ると、ビルドが止まって削除を促します。
 - リンク先はNix storeではなくcloneです。Neovim、Karabiner、VS Codeなどが自分の設定ファイルを書き換えるためです。
 - アプリがリンクを実ファイルに置き換えていると、次の`just apply`は何も変えずに止まり、そのパスを表示します。内容をcloneの同じファイルに写し、実ファイルをどけてから、もう一度実行してください。
-- システム設定(27項目)とRaycastの設定(9項目)は、`just apply`のたびに宣言の値に戻ります。画面で変えた値を残すには、`nix/modules/darwin/defaults.nix`か`.conf`にも書いてください。
+- システム設定(37項目)とRaycastの設定(9項目)は、`just apply`のたびに宣言の値に戻ります。画面で変えた値を残すには、`nix/modules/darwin/defaults.nix`か`.conf`にも書いてください。
 - ZshとFishのPATHと`EDITOR`はユーザー設定が用意します。nix-darwinのzshとbashの設定は無効です。有効にすると、親プロセスから受け継いだPATHが消えます。
 - ログインBashは`~/.bash_profile`で、miseのshim、guard、Nixの順にPATHの先頭へ移します。ZshとBashはこの順番を`.config/mise/path.sh`で共有します。
 - macOSのアカウント名と、公開できないサービスはリポジトリに置きません。`just build`が`--impure`でアカウント名を読み、`~/.config/dotfiles-private/darwin.nix`があれば取り込みます。

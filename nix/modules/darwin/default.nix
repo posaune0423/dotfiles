@@ -15,6 +15,7 @@ in
     ./applications.nix
     ./defaults.nix
     ./homebrew.nix
+    ./idle.nix
     ./network.nix
     ./packages.nix
     ./system.nix
