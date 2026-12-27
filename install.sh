@@ -450,8 +450,8 @@ print_section "${ICON_FOLDER} Creating Symlinks"
 run mkdir -p "$HOME/.config"
 
 # Count total items
-# 5 root + 13 XDG configs + 2 Superwhisper folders
-# + up to 8 editor settings (4 apps x 2 files) = 28
+# 5 root + 14 XDG configs + 2 Superwhisper folders
+# + up to 8 editor settings (4 apps x 2 files) = 29
 set_total_items 29
 
 # Root dotfiles
