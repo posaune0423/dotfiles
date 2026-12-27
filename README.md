@@ -19,6 +19,10 @@ just check    # このリポジトリの検査をすべて動かす
 just check-drift # 設定と実際のMacの違いを見る。何も変えない
 ```
 
+### Chromeの拡張機能
+
+macOSでは、Home ManagerでChrome Web Store拡張のIDを管理できます。共通リストは初期状態で空です。個人用リストの追加と別のMacへの復元は[Chrome拡張の設定手順](docs/chrome-extensions.md)を参照してください。
+
 ### Nixストアの自動整理
 
 nix-darwinの`nix-gc`が毎週日曜3:15(現地時刻)に、参照されなくなったNixストアのパスを削除します。時刻をまたいでMacがスリープしていた場合は、復帰後に動きます。
