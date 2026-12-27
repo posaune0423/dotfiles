@@ -47,6 +47,7 @@ if ($dotfilesRevision -cmatch '\A[0-9a-f]{40}\z') {
 - コマンドのあとに手で行うこと: [docs/manual-steps.md](docs/manual-steps.md)
 - 秘密情報の扱い: [docs/secrets.md](docs/secrets.md)
 - miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
+- Orca 1.4.323のmacOS標準ショートカット: [docs/orca-shortcuts.md](docs/orca-shortcuts.md)
 
 CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設定、サービスは`flake.nix`と`flake.lock`で決まります。Homebrewには、Nixに移せない理由があるアプリ、App Storeのアプリ、`tailscale`だけを残します。
 
