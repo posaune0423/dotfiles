@@ -19,12 +19,14 @@ just check    # このリポジトリの検査をすべて動かす
 
 ```text
 flake.nix            入力の一覧
-nix/flake/           ホスト、検査、nix runのコマンド
+nix/flake/           構成の組み立て、検査、nix runのコマンド
+nix/hosts/darwin/    Macごとの違い(1台1ファイル)
 nix/tools.nix        CLIツール
 nix/apps.nix         Macアプリとフォント
 nix/packages/        nixpkgsに無いツール、更新を急ぐツール
 nix/modules/darwin/  システム設定、Homebrew、デーモン
-nix/modules/home/    リンク、ログイン時のサービス(programs/に1プログラム1ファイル)
+nix/modules/host.nix ユーザー名、ホーム、マシン名、cloneの場所
+nix/modules/home/    リンク、ログイン時のサービス。programs/は全OS共通、darwin/とlinux/はそのOSだけ
 ```
 
 ### Nixを使わずにリンクだけを張る
@@ -48,6 +50,7 @@ sh ./install.sh --no-update
 
 | source (repo) | destination |
 |---|---|
+| `.bash_profile` | `~/.bash_profile` |
 | `.zshenv` | `~/.zshenv` |
 | `.zshrc` | `~/.zshrc` |
 | `.zprofile` | `~/.zprofile` |
@@ -243,6 +246,7 @@ Homebrew には lockfile が無いので、固定したい formula は `.config/
 | macOS network profiles | `.config/macos/network/`, `scripts/macos-network.sh` |
 | macOS system defaults | `.config/macos/defaults.conf`, `scripts/macos-defaults.sh` |
 | macOS app shortcuts | `.config/macos/app-shortcuts.toml`, `scripts/macos-app-shortcuts.ts` |
+| macOS login apps | `nix/login-apps.nix` ([手順](docs/login-apps.md)) |
 | Raycast | `.config/raycast/defaults.conf`, `.config/raycast/script-commands/`, `scripts/raycast-defaults.sh` |
 | Superwhisper | `.config/superwhisper/modes/`, `.config/superwhisper/settings.json`, `scripts/superwhisper-modes.sh`, `scripts/superwhisper-settings.sh` |
 | VS Code / Cursor / VSCodium | `.vscode/settings.json`, `.vscode/keybindings.json` |

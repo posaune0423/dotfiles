@@ -27,7 +27,7 @@ needs() {
     echo "$1=false"
   fi
 }
-needs shortcuts true '^(scripts/macos-app-shortcuts|\.config/macos/app-shortcuts\.toml|\.github/workflows/ci\.yml)'
+needs shortcuts true '^(scripts/(macos-app-shortcuts|open-login-app\.sh|verify_login_apps\.sh)|nix/(login-apps\.nix|modules/home/darwin/login-apps\.nix)|\.config/macos/app-shortcuts\.toml|\.github/workflows/ci\.yml)'
 
 if [ -z "$base" ]; then
   echo "packages=false"

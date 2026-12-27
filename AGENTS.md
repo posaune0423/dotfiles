@@ -45,11 +45,18 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
 - Keep `nix/modules/darwin/applications.nix` until nix-darwin stops copying the Nix store's
   timestamps to apps. The build fails and says so when that changes upstream.
 - Point scripts and services at `/run/current-system/sw/bin`, never at a versioned path.
-- Keep a link target in both `nix/modules/home/programs/` and `install.sh`. `nix flake check` compares them.
+- Keep `nix/modules/home/programs/` free of macOS assumptions. Programs that exist only on macOS go in
+  `nix/modules/home/darwin/`, and what differs between machines goes in one file in `nix/hosts/`.
+  Read the account, home folder, machine name, and clone path from `nix/modules/host.nix`.
+  The `shared-home` and `example-mac` checks fail on a hard-coded one.
+- Give a package in `nix/packages/` that runs on some systems only its `meta.platforms`.
+- Keep a link target in both `nix/modules/home/` and `install.sh`. `nix flake check` compares them.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
 - Keep the deliberately fast macOS key repeat in `.config/macos/defaults.conf`. System Settings
   cannot express those values.
+- Put login app names in `nix/login-apps.nix` and keep `stages.loginApps` opt-in. Disable the
+  corresponding existing login items before enabling it (`docs/login-apps.md`).
 - For Raycast, track only defaults-domain keys and script commands. Keep the encrypted database,
   export archives, and access-token config local.
 - Keep private Superwhisper vocabulary in `.config/superwhisper/settings.local.json`. Use
@@ -101,6 +108,7 @@ Run the checks that cover the change.
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |
 | Raycast defaults on macOS | `sh scripts/verify_raycast_defaults.sh` |
 | macOS defaults | `sh scripts/verify_macos_defaults.sh` |
+| macOS login apps | `sh scripts/verify_login_apps.sh` |
 | macOS app shortcuts | `bun test scripts/macos-app-shortcuts.test.ts` |
 | Superwhisper settings | `sh scripts/verify_superwhisper_settings.sh` |
 

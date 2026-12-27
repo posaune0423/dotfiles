@@ -22,6 +22,7 @@ let
     ntn = {
       package = "ntn";
       bins = [ "ntn" ];
+      platforms = lib.platforms.darwin;
       # What `install.cjs install` does: put this platform's binary in bin/.
       postInstall = ''
         install -m755 "$packageRoot/dist/ntn-darwin-arm64/ntn" "$packageRoot/bin/ntn"
@@ -92,7 +93,10 @@ let
           '') spec.bins
         )}
       '';
-      meta.mainProgram = lib.head (lib.attrNames spec.bins);
+      meta = {
+        mainProgram = lib.head (lib.attrNames spec.bins);
+        platforms = lib.platforms.darwin; # the pinned assets
+      };
     };
 in
 npmClis
@@ -169,7 +173,10 @@ npmClis
       (lib.makeBinPath [ pkgs.fzf ])
     ];
     passthru.ciCache = true;
-    meta.mainProgram = "memo";
+    meta = {
+      mainProgram = "memo";
+      platforms = lib.platforms.darwin;
+    };
   };
 
   screenresolution = pkgs.stdenv.mkDerivation {
@@ -184,6 +191,9 @@ npmClis
       install -Dm755 screenresolution $out/bin/screenresolution
     '';
     passthru.ciCache = true;
-    meta.mainProgram = "screenresolution";
+    meta = {
+      mainProgram = "screenresolution";
+      platforms = lib.platforms.darwin;
+    };
   };
 }

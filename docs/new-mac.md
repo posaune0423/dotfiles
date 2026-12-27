@@ -50,6 +50,20 @@ nix run '.#apply'
 
 ここまでで、CLIツール、アプリ、フォント、リンク、システム設定が揃います。sudoのTouch ID、ダークモード、キーリピート、トラックパッド、Finder、Dock、スクリーンショットの形式も含みます。
 
+## Macごとに変えたいとき
+
+何も足さなければ、ビルドした人のアカウントと今のマシン名をそのまま使います。違いがあるMacだけ、`nix/hosts/darwin/<名前>.nix`を1つ足します。どの項目も省けます。
+
+```nix
+{
+  hostName = "<名前>"; # マシン名をこの名前にする
+  homeDirectory = "/Volumes/Data/me"; # /Users/<ユーザー名>と違うときだけ
+  modules = [ { system.defaults.dock.orientation = "left"; } ];
+}
+```
+
+最初の1回は`git add`してから`DOTFILES_HOST=<名前> nix run '.#build'`でビルドします。`hostName`とファイル名が同じなら、次からは`just build`が自動でこのファイルを選びます。リポジトリは公開なので、アカウント名と公開したくないマシン名は書きません。ユーザー名は省くとビルドした人のものになり、マシン名は`~/.config/dotfiles-private/darwin.nix`に`dotfiles.hostName`として書けます。
+
 ## 5. 手で行うこと
 
 1. ログアウトして入り直します。キーリピートはログイン時に読み込まれます。

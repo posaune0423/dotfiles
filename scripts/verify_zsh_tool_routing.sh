@@ -13,20 +13,24 @@ trap 'rm -rf "$TEST_ROOT"' EXIT HUP INT TERM
 
 mkdir -p "$TEST_HOME/.config" "$TEST_HOME/.local/bin" "$MISE_SHIMS" "$NIX_BIN" "$TEST_ZDOTDIR"
 ln -s "$REPO_ROOT/.config/zsh" "$TEST_HOME/.config/zsh"
+ln -s "$REPO_ROOT/.config/mise" "$TEST_HOME/.config/mise"
 ln -s "$REPO_ROOT/.zshenv" "$TEST_ZDOTDIR/.zshenv"
 ln -s "$REPO_ROOT/.zprofile" "$TEST_ZDOTDIR/.zprofile"
-for tool in "$MISE_SHIMS/node" "$NIX_BIN/node" "$NIX_BIN/python3" "$NIX_BIN/launchctl" "$TEST_HOME/.local/bin/example"; do
+for tool in "$MISE_SHIMS/node" "$NIX_BIN/node" "$NIX_BIN/launchctl" "$TEST_HOME/.local/bin/python3" "$TEST_HOME/.local/bin/example"; do
   printf '%s\n' '#!/bin/sh' 'exit 0' > "$tool"
   chmod +x "$tool"
 done
+printf '%s\n' '#!/bin/sh' 'echo nix-python3' > "$NIX_BIN/python3"
+chmod +x "$NIX_BIN/python3"
 
 FAIL=0
 expect() {
-  actual="$({
+  actual="$(
+    cd "$TEST_ROOT"
     HOME="$TEST_HOME" ZDOTDIR="$TEST_ZDOTDIR" DOTFILES_NIX_BIN="$NIX_BIN" \
       PATH="/usr/local/bin:/usr/bin:/bin:$MISE_SHIMS" \
-      /bin/zsh -l -c "command -v $1"
-  } 2> /dev/null)"
+      /bin/zsh -l -c "$1" 2> /dev/null
+  )"
   if [ "$actual" != "$2" ]; then
     echo "[fail] $1: expected $2, got $actual" >&2
     FAIL=1
@@ -35,8 +39,8 @@ expect() {
   fi
 }
 
-expect node "$MISE_SHIMS/node" "mise shim ahead of Nix"
-expect python3 "$NIX_BIN/python3" "Nix ahead of the system"
-expect example "$TEST_HOME/.local/bin/example" "user tools are reachable"
+expect 'command -v node' "$MISE_SHIMS/node" "mise shim ahead of Nix"
+expect 'python3 --version' nix-python3 "mise guard passes through to Nix ahead of user and system tools"
+expect 'command -v example' "$TEST_HOME/.local/bin/example" "user tools are reachable"
 
 exit "$FAIL"

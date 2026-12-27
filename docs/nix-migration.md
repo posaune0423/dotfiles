@@ -12,10 +12,12 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 | CLIツール | `nix/tools.nix`。Claude CodeとCodexの実体は[公式インストール](#4-claude-codeとcodexを公式インストールに切り替える) |
 | nixpkgsに無いツールとアプリ、当日中に更新したいツール | `nix/packages/` |
 | Macアプリとフォント | `nix/apps.nix` |
-| dotfileのリンク | `nix/modules/home/programs/`(1プログラム1ファイル) |
+| Macごとの違い | `nix/hosts/darwin/`(1台1ファイル) |
+| dotfileのリンク | `nix/modules/home/programs/`と、macOSだけのものは`nix/modules/home/darwin/`(1プログラム1ファイル) |
 | システム設定 | `nix/modules/darwin/defaults.nix`。キーリピートとRaycastは`.config/macos/defaults.conf`と`.config/raycast/defaults.conf` |
 | ネットワーク設定 | `.config/macos/network/`(flakeが読む) |
 | サービス | `nix/modules/darwin/` |
+| ログイン時に開くアプリ | `nix/login-apps.nix`([手順](login-apps.md)) |
 | 残りのcaskとApp Store | `.config/homebrew/Brewfile`(flakeが読む。残す理由も書いてある) |
 | flakeの入り口、検査、`nix run`のコマンド | `nix/flake/` |
 
@@ -27,7 +29,8 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 - リンク先はNix storeではなくcloneです。Neovim、Karabiner、VS Codeなどが自分の設定ファイルを書き換えるためです。
 - アプリがリンクを実ファイルに置き換えていると、次の`just apply`は何も変えずに止まり、そのパスを表示します。内容をcloneの同じファイルに写し、実ファイルをどけてから、もう一度実行してください。
 - システム設定(27項目)とRaycastの設定(9項目)は、`just apply`のたびに宣言の値に戻ります。画面で変えた値を残すには、`nix/modules/darwin/defaults.nix`か`.conf`にも書いてください。
-- PATHと`EDITOR`は`.config/zsh`と`.config/fish`が作ります。nix-darwinのzshとbashの設定は無効です。有効にすると、親プロセスから受け継いだPATHが消えます。
+- ZshとFishのPATHと`EDITOR`はユーザー設定が用意します。nix-darwinのzshとbashの設定は無効です。有効にすると、親プロセスから受け継いだPATHが消えます。
+- ログインBashは`~/.bash_profile`で、miseのshim、guard、Nixの順にPATHの先頭へ移します。ZshとBashはこの順番を`.config/mise/path.sh`で共有します。
 - macOSのアカウント名と、公開できないサービスはリポジトリに置きません。`just build`が`--impure`でアカウント名を読み、`~/.config/dotfiles-private/darwin.nix`があれば取り込みます。
 - 秘密情報はflakeに書きません。Nix storeはこのMacの全ユーザーが読めます。
 
@@ -38,6 +41,7 @@ miseは、プロジェクトごとにRuby、Node.js、Pythonの版を切り替�
 - 指定として読むファイルは、`.ruby-version`、`.node-version`、`.nvmrc`、`.python-version`、`.tool-versions`、`mise.toml`です。親フォルダのものも効きます。
 - 指定した版が無ければ、最初に使ったときにmiseが入れます。
 - 入れられないときはエラーで止まります。mise自体は、`3.3`のような指定で版の一覧を取れないと、警告だけ出してNixの版を実行します。shimとNixの間に置いた`.config/mise/guard`が、それを止めます。
+- `mise`が2つあるMacでも同じです(例: 公式のインストーラーが`~/.local/bin/mise`に置いたもの)。guardは、PATHの順番に関係なくNixの`mise`を使います。
 - mise自体と、プロジェクトが指定している`~/.local/share/mise/installs`の版は、移行が終わっても消しません。
 - mise本体は、開発元のリリースのバイナリです(`nix/packages/releases.json`)。nixpkgsのmiseは署名の確認に必要なTLS 1.3を使えず、入っていないRubyを入れられません。`just update mise`は、GitHubの証明でmiseのリリース用ワークフローが作ったファイルだと確かめてから版を上げます。`gh`のログインが要ります。
 
@@ -77,6 +81,23 @@ Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公
 ## 切り替え手順
 
 どの手順も、終わったら確認してから次へ進みます。手順5から8は互いに独立しています。
+
+### 移行済みのMacで既存のBashログイン設定を退避する
+
+Home Managerは既存の`~/.bash_profile`が通常ファイルなら切り替えを止めます。変更を取り込む前に、リンク先のcloneで`git status --short --branch`を確認してください。未コミットの変更を整理してから、以下を実行します。`~/.bashrc`と`~/.profile`は引き続き別の起動経路で使えます。
+
+```sh
+cd "$HOME/ghq/github.com/posaune0423/dotfiles" &&
+git pull --ff-only origin main && just build && sh -ec '
+  profile="$HOME/.bash_profile"
+  test -f "$profile" && test ! -L "$profile" || exit 1
+  backup=$(mktemp -d "$HOME/.dotfiles-bash-backup.XXXXXX")
+  mv "$profile" "$backup/.bash_profile"
+  printf "Backup: %s\n" "$backup/.bash_profile"
+' && just apply && bash -lc 'command -v ruby python3 node mise'
+```
+
+起動時に警告が出ず、Ruby、Python、Node.jsの3つがmiseのshimを指し、mise自体は`/run/current-system/sw/bin/mise`を指すことを確認します。元に戻すときは`just rollback`の後に`~/.bash_profile`が空いていることを確認し、表示された退避ファイルを`~/.bash_profile`へ戻します。
 
 ### 1. 有効にする(PATHはまだmiseのまま)
 
