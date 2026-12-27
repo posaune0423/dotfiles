@@ -400,6 +400,70 @@ exec git -C "${other}" -c user.signingKey="${work}/key" commit -q -S --allow-emp
   }
 });
 
+const conflictSeries = (name: string) => {
+  const folder = join(work, name);
+  must(["git", "init", "-q", "-b", "main", folder], work);
+  must(["git", "config", "user.email", "test@example.com"], folder);
+  must(["git", "config", "gpg.program", join(work, "unused-openpgp-signer")], folder);
+  must(["git", "config", "gpg.ssh.allowedSignersFile", join(work, "signers")], folder);
+  const commitFile = (file: string, contents: string) => {
+    writeFileSync(join(folder, file), `${contents}\n`);
+    must(["git", "add", file], folder);
+    must(["git", "commit", "-q", "-m", contents], folder);
+  };
+  commitFile("shared", "base");
+  must(["git", "switch", "-q", "-c", "topic"], folder);
+  commitFile("shared", "topic");
+  commitFile("next", "second");
+  must(["git", "switch", "-q", "main"], folder);
+  commitFile("shared", "main");
+  return folder;
+};
+
+test.each(["continue", "skip", "abort", "quit"] as const)("git am --%s handles an in-progress patch series", async (mode) => {
+  be("works");
+  const folder = conflictSeries(`am-${mode}`);
+  const before = head(folder);
+  const patch = join(folder, "series.patch");
+  writeFileSync(patch, must(["git", "format-patch", "--stdout", "main..topic"], folder) + "\n");
+  await using terminal = app("ghostty", [shells[1][1]], folder);
+  const attempt = await terminal.line(`use-1password git am --3way '${patch}'`);
+  expect(attempt.code).not.toBe(0);
+  expect(attempt.text).toContain("Patch failed at 0001");
+  if (mode === "continue") {
+    writeFileSync(join(folder, "shared"), "resolved\n");
+    must(["git", "add", "shared"], folder);
+  }
+  const args = mode === "skip" ? "--quiet --skip" : `--${mode}`;
+  const result = await terminal.line(`GIT_TRACE=1 use-1password git am ${args}`);
+  expect(result).toMatchObject({ code: 0 });
+  expect(result.text).toMatch(new RegExp(`built-in: git am ${args}\\r?$`, "m"));
+  expect(run(["git", "am", "--show-current-patch"], folder).code).not.toBe(0);
+  if (mode === "continue" || mode === "skip") {
+    expect(readFileSync(join(folder, "next"), "utf8")).toBe("second\n");
+    expect(head(folder)).not.toBe(before);
+  } else {
+    expect(head(folder)).toBe(before);
+  }
+});
+
+test.each(["rebase", "cherry-pick"] as const)("git %s --skip signs the next commit", async (operation) => {
+  be("works");
+  const folder = conflictSeries(operation);
+  const args = operation === "rebase" ? "main topic" : "main..topic";
+  await using terminal = app("ghostty", [shells[1][1]], folder);
+  const attempt = await terminal.line(`use-1password git ${operation} ${args}`);
+  expect(attempt.code).not.toBe(0);
+  expect(attempt.text).toContain("CONFLICT");
+  const skipped = await terminal.line(`GIT_TRACE=1 use-1password git ${operation} --skip`);
+  expect(skipped).toMatchObject({ code: 0 });
+  expect(skipped.text).toMatch(new RegExp(`built-in: git ${operation} --skip\\r?$`, "m"));
+  expect(readFileSync(join(folder, "shared"), "utf8")).toBe("main\n");
+  expect(readFileSync(join(folder, "next"), "utf8")).toBe("second\n");
+  expect(signed(folder)).toBe(true);
+  must(["git", "verify-commit", "HEAD"], folder);
+});
+
 describe.each(shells)("the owner's %s", (_, shell) => {
   test("signs and connects with 1Password", async () => {
     be("works");

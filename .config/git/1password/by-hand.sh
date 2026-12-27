@@ -51,22 +51,38 @@ if [ $# -gt 0 ] && [ -n "$key" ] && [ "$(config --bool commit.gpgSign)" != true 
   esac
   sign=
   case "$1" in
-    commit | am | pull) sign=1 ;;
-    # Going on takes no other option. All but `merge` remember the one from the start.
-    merge) if [ "$#" = 2 ] && [ "$2" = --continue ]; then set -- commit; fi && sign=1 ;;
-    rebase | cherry-pick | revert) sign=1 ;;
-  esac
-  case "$1 ${2:-}" in
-    "merge --abort" | "merge --quit") sign= ;;
-    "rebase --"* | "cherry-pick --"* | "revert --"*)
-      case "$2" in --continue | --abort | --skip | --quit | --edit-todo | --show-current-patch) sign= ;; esac
+    commit | pull) sign=start ;;
+    merge)
+      case "${2:-}" in
+        --abort | --quit) ;;
+        *)
+          if [ "$#" = 2 ] && [ "$2" = --continue ]; then set -- commit; fi
+          sign=start
+          ;;
+      esac
+      ;;
+    am | rebase | cherry-pick | revert)
+      sign=start
+      for argument in "${@:2}"; do
+        case "$argument" in
+          --continue | --skip)
+            sign=resume
+            break
+            ;;
+          --abort | --quit | --edit-todo | --show-current-patch | --show-current-patch=*)
+            sign=
+            break
+            ;;
+          --) break ;;
+        esac
+      done
       ;;
   esac
-  # The sequencer remembers a signing request across --continue.
-  if [ -n "$sign" ] || [ "${2:-}" = --continue ]; then
+  # Resume with the SSH signer for a signing request the sequencer already saved.
+  if [ -n "$sign" ]; then
     globals+=(-c gpg.format=ssh -c "gpg.ssh.program=$here/sign.sh" -c "onepassword.caller=$$")
   fi
-  if [ -n "$sign" ]; then
+  if [ "$sign" = start ]; then
     subcommand="$1"
     shift
     set -- "$subcommand" "-S$key" "$@"

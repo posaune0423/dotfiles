@@ -49,6 +49,8 @@ Gitでは、`clone`、`fetch`、`push`、`ls-remote`の直接のSSH接続だけ�
 
 署名の対象は、`commit`、`merge`、`rebase`、`cherry-pick`、`revert`、`am`、`pull`のプロセス自身が作るコミットです。Gitのフックから起動した別のGitは1Passwordのエージェントに接続しません。
 
+`git am --continue`と`git am --skip`はGitの再開処理に従います。Git 2.43.0と2.56.1で確認したところ、開始時の署名指定は引き継がれず、再開後のコミットには1Passwordの署名が付きません。
+
 ### ほかの方法と比べた結果
 
 - **対話用のシェルの環境変数で切り替える**: 採りません。このMacでは、Orcaとそのエージェントが、対話用のシェルの環境変数を受け継いでいました。
