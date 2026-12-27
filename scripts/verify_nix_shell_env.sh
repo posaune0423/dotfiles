@@ -16,9 +16,12 @@ trap 'rm -rf "$TEST_ROOT"' EXIT HUP INT TERM
 TEST_HOME="$TEST_ROOT/home"
 GUARD="$TEST_ROOT/rm-guard"
 FISH="$SYSTEM/sw/bin/fish"
+NIX_BASH="$SYSTEM/sw/bin/bash"
 
 mkdir -p "$TEST_HOME/.config" "$GUARD" "$TEST_ROOT/now" "$TEST_ROOT/built"
 ln -s "$REPO_ROOT/.config/zsh" "$TEST_HOME/.config/zsh"
+ln -s "$REPO_ROOT/.config/mise" "$TEST_HOME/.config/mise"
+ln -s "$REPO_ROOT/.bash_profile" "$TEST_HOME/.bash_profile"
 # fish writes its variables next to its config, so it gets a copy.
 cp -R "$REPO_ROOT/.config/fish" "$TEST_HOME/.config/fish"
 rm -f "$TEST_HOME/.config/fish/fish_variables"
@@ -86,19 +89,48 @@ for shell in zsh bash fish; do
   fi
 done
 
-# A project that pins a version gets it in a new zsh and a new fish, and one
-# without a pin gets the Nix version. mise is the real one from the built system.
+# A project that pins a version gets it in a new shell, and one without a pin
+# gets the Nix version. mise is the real one from the built system.
 # The pinned versions are small scripts in its data folder, so nothing is downloaded.
 PROJECTS="$TEST_ROOT/projects"
 MISE_DATA="$TEST_ROOT/mise"
-ln -s "$REPO_ROOT/.config/mise" "$TEST_HOME/.config/mise"
 
 # with_mise <command...>: a clean environment without a network
 with_mise() {
   env -i HOME="$TEST_HOME" USER="$(id -un)" TERM=dumb TMPDIR="$TEST_ROOT" ZDOTDIR="$TEST_ROOT/built" \
     DOTFILES_NIX_BIN="$SYSTEM/sw/bin" MISE_DATA_DIR="$MISE_DATA" MISE_CACHE_DIR="$TEST_ROOT/mise-cache" \
     MISE_STATE_DIR="$TEST_ROOT/mise-state" HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 \
-    PATH="$SYSTEM/sw/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@" < /dev/null
+    PATH="$SYSTEM/sw/bin:$TEST_ROOT/inherited:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@" < /dev/null
+}
+
+check_bash_login() {
+  shims="$MISE_DATA/shims"
+  guard="$TEST_HOME/.config/mise/guard"
+  for login_bash in /bin/bash "$NIX_BASH"; do
+    if ! with_mise "$login_bash" -lc 'command -v ruby python3 node mise; printf "%s\n" "$PATH"' \
+      > "$TEST_ROOT/login.out" 2> "$TEST_ROOT/login.err" || [ -s "$TEST_ROOT/login.err" ]; then
+      echo "[fail] $login_bash: login startup or command lookup failed" >&2
+      cat "$TEST_ROOT/login.err" >&2
+      FAIL=1
+      continue
+    fi
+    printf '%s\n' "$shims/ruby" "$shims/python3" "$shims/node" "$SYSTEM/sw/bin/mise" > "$TEST_ROOT/login.expected"
+    if ! sed -n '1,4p' "$TEST_ROOT/login.out" | diff "$TEST_ROOT/login.expected" -; then
+      echo "[fail] $login_bash: login command resolution" >&2
+      FAIL=1
+      continue
+    fi
+    login_path="$(sed -n '5p' "$TEST_ROOT/login.out")"
+    case "$login_path:" in
+      "$shims:$guard:$SYSTEM/sw/bin:"*":$TEST_ROOT/inherited:"*) ;;
+      *)
+        echo "[fail] $login_bash: login PATH order or inherited entry: $login_path" >&2
+        FAIL=1
+        continue
+        ;;
+    esac
+    echo "[ok] $login_bash: login PATH puts shims, guard, and Nix first and keeps inherited entries"
+  done
 }
 installed() {
   mkdir -p "$MISE_DATA/installs/$1/$2/bin"
@@ -109,12 +141,13 @@ pin() {
   mkdir -p "$PROJECTS/$1/sub"
   printf '%s\n' "$3" > "$PROJECTS/$1/$2"
 }
-# in_shell <zsh|fish|inherited> <project> <command>: what a new shell in that
+# in_shell <zsh|fish|bash|inherited> <project> <command>: what a new shell in that
 # project runs, or for `inherited` what the PATH of a running session does
 in_shell() {
   case "$1" in
     zsh) set -- "$2" "$3" /bin/zsh -c ;;
     fish) set -- "$2" "$3" "$FISH" -c ;;
+    bash) set -- "$2" "$3" "$NIX_BASH" -lc ;;
     inherited) set -- "$2" "$3" /usr/bin/env PATH="$INHERITED" /bin/sh -c ;;
   esac
   PROJECT="$1"
@@ -124,8 +157,7 @@ in_shell() {
 }
 gets() {
   for shell in $SHELLS; do
-    actual="$(in_shell "$shell" "$1" "$2" | tail -1)" || true
-    if [ "$actual" = "$3" ]; then
+    if actual="$(in_shell "$shell" "$1" "$2")" && [ "$(printf '%s\n' "$actual" | tail -1)" = "$3" ]; then
       echo "[ok] $shell: $2 in a folder with $1: $3"
     else
       echo "[fail] $shell: $2 in a folder with $1: expected $3, got $actual" >&2
@@ -149,7 +181,7 @@ refuses() {
   done
 }
 
-SHELLS="zsh fish"
+SHELLS="zsh fish bash"
 installed node 24.11.1 node
 installed node 24.11.1 npm
 installed python 3.12.1 python3
@@ -162,6 +194,7 @@ pin .tool-versions .tool-versions 'ruby 3.3.1'
 pin 'no pin' .editorconfig ''
 pin 'a missing version' .ruby-version 3.1
 pin 'a missing Node.js' .node-version 23.1.0
+pin 'a missing Python' .python-version 3.11.1
 
 all_pins() {
   gets .node-version node pinned-node-24.11.1
@@ -176,6 +209,7 @@ all_pins() {
   refuses 'a missing version' ruby 'pins ruby 3.1'
   refuses 'a missing Node.js' node 'pins node 23.1.0\|install core:node@23.1.0'
   refuses 'a missing Node.js' npm 'pins node 23.1.0\|install core:node@23.1.0'
+  refuses 'a missing Python' python3 'pins python 3.11.1\|install core:python@3.11.1'
 }
 echo "-- mise has no shims yet, as on a new Mac"
 all_pins
@@ -185,6 +219,7 @@ echo "-- mise has its shims"
   echo "[fail] mise made no shim for node" >&2
   FAIL=1
 }
+check_bash_login
 all_pins
 
 # Orca's sessions have ~/.local/bin first, where mise's own installer leaves a
@@ -217,7 +252,7 @@ fi
   echo "[fail] the shims link to $(readlink "$MISE_DATA/shims/node"), not to the other mise" >&2
   FAIL=1
 }
-SHELLS="zsh fish inherited"
+SHELLS="zsh fish bash inherited"
 echo "-- the shims link to another mise"
 all_pins
 
