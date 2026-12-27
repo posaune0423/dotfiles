@@ -7,6 +7,7 @@ macOS と Linux 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](h
 - 新しいMac: [docs/new-mac.md](docs/new-mac.md)
 - 新しいLinux(NixOSとそれ以外): [docs/new-linux.md](docs/new-linux.md)
 - miseとHomebrewで動いているMacからの移行と、戻し方: [docs/nix-migration.md](docs/nix-migration.md)
+- Orca 1.4.323のmacOS標準ショートカット: [docs/orca-shortcuts.md](docs/orca-shortcuts.md)
 
 CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設定、サービスは`flake.nix`と`flake.lock`で決まります。Homebrewには、Nixに移せない理由があるアプリ、App Storeのアプリ、`tailscale`だけを残します。
 
