@@ -15,6 +15,7 @@ fail() {
 
 mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/repo/scripts" "$TEST_ROOT/one" "$TEST_ROOT/two"
 export HOME="$TEST_ROOT/home"
+unset MISE_DATA_DIR
 for build in one two; do
   printf '#!/bin/sh\n' > "$TEST_ROOT/$build/activate"
   chmod +x "$TEST_ROOT/$build/activate"
@@ -53,8 +54,10 @@ echo "$TEST_ROOT/one" > "$TEST_ROOT/next"
 build || fail "a good build failed"
 refused "a tested build with no native agent CLIs"
 
-mkdir -p "$HOME/.local/bin" "$HOME/.local/share/claude/versions" \
-  "$HOME/.codex/packages/standalone/releases/sample/bin"
+mkdir -p "$HOME/.local/bin" "$HOME/.local/share" "$TEST_ROOT/cli-data/claude/versions" \
+  "$TEST_ROOT/cli-data/codex/packages/standalone/releases/sample/bin"
+ln -s "$TEST_ROOT/cli-data/claude" "$HOME/.local/share/claude"
+ln -s "$TEST_ROOT/cli-data/codex" "$HOME/.codex"
 claude="$HOME/.local/share/claude/versions/sample"
 codex="$HOME/.codex/packages/standalone/releases/sample/bin/codex"
 ln -s "$claude" "$HOME/.local/bin/claude"
@@ -64,6 +67,7 @@ printf '#!/bin/sh\nexit 1\n' > "$codex"
 chmod +x "$claude" "$codex"
 refused "a native Codex that cannot start"
 printf '#!/bin/sh\nexit 0\n' > "$codex"
+sh scripts/agent-clis.sh --install > /dev/null || fail "a working CLI under a symlinked directory was refused"
 
 mkdir -p "$HOME/.local/share/mise/shims"
 ln -s /nonexistent/mise "$HOME/.local/share/mise/shims/codex"

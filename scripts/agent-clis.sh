@@ -22,6 +22,7 @@ check_tool() {
     claude) expected="$home/.local/share/claude/versions" ;;
     codex) expected="$home/.codex/packages/standalone/releases" ;;
   esac
+  expected="$(readlink -f "$expected" 2> /dev/null)" || return 1
   target="$(readlink -f "$bin/$tool" 2> /dev/null)" || return 1
   case "$target" in
     "$expected"/*) [ -x "$target" ] && "$bin/$tool" --version < /dev/null ;;
