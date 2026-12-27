@@ -24,7 +24,7 @@ Windows 11(管理者ではないPowerShell):
 
 ```powershell
 curl.exe -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/windows.ps1 -o "$HOME\dotfiles-start.ps1"
-if ((Get-FileHash "$HOME\dotfiles-start.ps1").Hash -eq '8febdba6f72666d9b42eb154421a0e14aa7d6ac53587715dab21966e2dba5dcf') { powershell -ExecutionPolicy Bypass -File "$HOME\dotfiles-start.ps1" } else { 'ハッシュが違うので、動かしません' }
+if ((Get-FileHash "$HOME\dotfiles-start.ps1").Hash -eq 'f4eed41938b19014e0046df6dde05901547a44c622dea12cc27edff22835ea70') { powershell -ExecutionPolicy Bypass -File "$HOME\dotfiles-start.ps1" } else { 'ハッシュが違うので、動かしません' }
 ```
 
 > [!IMPORTANT]
