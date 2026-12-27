@@ -2,6 +2,8 @@
 
 NixでColima、Docker CLI、Compose、Buildxを管理します。固定版のColimaはkrunkitをラッパーのPATHに含みます。Docker Desktopは新規セットアップで配布しません。すでにある`Docker.app`、コンテキスト、認証設定、VMとデータは保持します。
 
+READMEのセットアップコマンドは検証済みの固定コミットを使います。新規セットアップにこの構成が反映されるのは、Colimaを含むコミットへ[配布先の固定を更新](setup-pins.md)した時点です。
+
 ## Dockerプラグインを移行する
 
 Home Managerは`$HOME/.docker/cli-plugins/docker-compose`と`docker-buildx`を管理します。`DOCKER_CONFIG`を別の場所に設定している場合、そのディレクトリのプラグインには手を加えません。管理したプラグインを使う例は`docker --config "$HOME/.docker" compose version`です。認証やコンテキストも指定したディレクトリから読み込まれるため、普段使う設定先を確認してください。

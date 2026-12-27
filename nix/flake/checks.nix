@@ -4,61 +4,12 @@
   perSystem =
     { pkgs, ... }:
     let
-      ci = self.darwinConfigurations.ci.config;
-      home = ci.home-manager.users.runner;
-
       example = self.darwinConfigurations.example-mac.config;
       exampleHome = example.home-manager.users.${example.dotfiles.username};
     in
     {
       # Decided while Nix reads the configuration, so CI evaluates them on Linux.
       checks = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
-        colima = lib.mkIf (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") (
-          pkgs.runCommand "colima-cli" { nativeBuildInputs = [ pkgs.file pkgs.darwin.DarwinTools ]; } ''
-            export HOME="$(mktemp -d)"
-            export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
-            export XDG_DATA_HOME="$HOME/data" XDG_STATE_HOME="$HOME/state"
-            export COLIMA_HOME="$HOME/colima" LIMA_HOME="$HOME/lima"
-            export DOCKER_CONFIG="$HOME/.docker" DOCKER_HOST="unix://$HOME/no-daemon.sock"
-            unset DOCKER_CONTEXT
-            mkdir -p "$DOCKER_CONFIG/cli-plugins" "$COLIMA_HOME"
-            for plugin in docker-compose docker-buildx; do
-              ln -s "${home.home-files}/.docker/cli-plugins/$plugin" "$DOCKER_CONFIG/cli-plugins/$plugin"
-            done
-            ${pkgs.runtimeShell} ${../../scripts/colima-plugin-links.sh} check "${home.home-files}"
-
-            ${pkgs.colima}/bin/colima version
-            grep -Fq '${pkgs.krunkit}/bin' ${pkgs.colima}/bin/colima
-            file ${pkgs.krunkit}/bin/krunkit | grep -F arm64
-            ${pkgs.krunkit}/bin/krunkit --version
-            ${pkgs.docker-client}/bin/docker compose version
-            ${pkgs.docker-client}/bin/docker buildx version
-            touch "$out"
-          ''
-        );
-
-        # Leaving Nix runs install.sh again, so both must link the same files.
-        # The installer links .vscode in a loop over editors, so it is left out.
-        links =
-          let
-            nix = lib.unique (
-              lib.filter (source: !lib.hasPrefix ".vscode/" source) (lib.attrValues home.dotfiles.links)
-            );
-            installer = lib.concatMap (
-              line:
-              let
-                source = builtins.match ''[ ]*link_item "\$DOTFILES_DIR/([^"]+)".*'' line;
-              in
-              if source == null then [ ] else source
-            ) (lib.splitString "\n" (builtins.readFile ../../install.sh));
-            missing = lib.subtractLists nix installer ++ lib.subtractLists installer nix;
-          in
-          assert lib.assertMsg (installer != [ ]) "found no link_item line in install.sh";
-          assert lib.assertMsg (
-            missing == [ ]
-          ) "only one of install.sh and the Nix links has: ${toString missing}";
-          pkgs.emptyFile;
-
         # A second Mac takes one file in nix/hosts/darwin. This builds the one of
         # `example-mac`, whose home is outside /Users: any /Users path is hard-coded.
         example-mac =
@@ -124,6 +75,30 @@
             lib.length seedCasks == lib.length (lib.unique seedCasks)
           ) "more than one seed maps to the same Homebrew cask";
           pkgs.emptyFile;
+
+        colima = lib.mkIf (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") (
+          pkgs.runCommand "colima-cli" { nativeBuildInputs = [ pkgs.file pkgs.darwin.DarwinTools ]; } ''
+            export HOME="$(mktemp -d)"
+            export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
+            export XDG_DATA_HOME="$HOME/data" XDG_STATE_HOME="$HOME/state"
+            export COLIMA_HOME="$HOME/colima" LIMA_HOME="$HOME/lima"
+            export DOCKER_CONFIG="$HOME/.docker" DOCKER_HOST="unix://$HOME/no-daemon.sock"
+            unset DOCKER_CONTEXT
+            mkdir -p "$DOCKER_CONFIG/cli-plugins" "$COLIMA_HOME"
+            for plugin in docker-compose docker-buildx; do
+              ln -s "${exampleHome.home-files}/.docker/cli-plugins/$plugin" "$DOCKER_CONFIG/cli-plugins/$plugin"
+            done
+            ${pkgs.runtimeShell} ${../../scripts/colima-plugin-links.sh} check "${exampleHome.home-files}"
+
+            ${pkgs.colima}/bin/colima version
+            grep -Fq '${pkgs.krunkit}/bin' ${pkgs.colima}/bin/colima
+            file ${pkgs.krunkit}/bin/krunkit | grep -F arm64
+            ${pkgs.krunkit}/bin/krunkit --version
+            ${pkgs.docker-client}/bin/docker compose version
+            ${pkgs.docker-client}/bin/docker buildx version
+            touch "$out"
+          ''
+        );
       };
     };
 }

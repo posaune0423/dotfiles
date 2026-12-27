@@ -2,54 +2,16 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { LINKS, outdated, sha256, withHash } from "./start-files";
+import { pinnedFile, sha256, windowsWithHashes } from "./start-files";
+import pins from "./start-pins.json";
 
 const read = (path: string) => readFileSync(join(import.meta.dir, "..", path), "utf8");
-const old = "0".repeat(64);
 const hash = "a".repeat(64);
+const readmeUnix = [...read("README.md").matchAll(/^```sh\n([\s\S]*?)^```/mg)].map((match) => match[1]);
 
-test("the hashes in the repository are right", () => {
-  expect([...outdated(read).keys()]).toEqual([]);
-});
-
-test("the README passes an explicit revision to either fresh Unix setup", () => {
-  const commands = read("README.md").match(/sh ~\/dotfiles-start\.sh[^\n]*/g);
-  expect(commands).toEqual([
-    'sh ~/dotfiles-start.sh --revision "$dotfiles_revision"',
-    'sh ~/dotfiles-start.sh --revision "$dotfiles_revision"',
-  ]);
-});
-
-test("the Windows quick start asks for a full commit and passes it to the installer", () => {
-  const command = read("README.md").match(/```powershell\n([\s\S]*?)```/)?.[1] ?? "";
-  expect(command).toContain("$dotfilesRevision = Read-Host");
-  expect(command).toContain("[0-9a-f]{40}");
-  expect(command).toContain('-File "$HOME\\dotfiles-start.ps1" -Revision $dotfilesRevision');
-});
-
-test("a hash is replaced on the same line and on the next one, in every place", () => {
-  expect(withHash(`x start/unix.sh'; ${old}'\nstart/unix.sh -o f\necho "${old}  f"`, "start/unix.sh", hash)).toBe(
-    `x start/unix.sh'; ${hash}'\nstart/unix.sh -o f\necho "${hash}  f"`,
-  );
-});
-
-test("the hash of another file stays", () => {
-  const text = `start/unix.sh ${old}\nstart/windows.ps1 ${old}`;
-  expect(withHash(text, "start/unix.sh", hash)).toBe(`start/unix.sh ${hash}\nstart/windows.ps1 ${old}`);
-  expect(() => withHash(`start/unix.sh.old ${old}`, "start/unix.sh", hash)).toThrow();
-});
-
-test("a change in one file reaches the files that name it, in one run", () => {
-  const files = new Map([
-    ["start/unix.sh", "one"],
-    ["start/windows.winget", "two"],
-    ["start/windows.ps1", `start/unix.sh ${old}\nstart/windows.winget ${old}\n`],
-    ["README.md", `start/unix.sh ${old}\nstart/windows.ps1 ${old}\n`],
-  ]);
-  const changed = outdated((path) => files.get(path) ?? "");
-  expect([...changed.keys()]).toEqual(["start/windows.ps1", "README.md"]);
-  expect(changed.get("README.md")).toContain(`start/windows.ps1 ${sha256(changed.get("start/windows.ps1") ?? "")}`);
-  expect(new Set(LINKS.map((link) => link.holder))).toEqual(new Set(changed.keys()));
+test("the Windows script checks the working-tree dependencies", () => {
+  const windows = read("start/windows.ps1");
+  expect(windowsWithHashes(windows, (file) => sha256(read(file)))).toBe(windows);
 });
 
 test("the start command and CI install the same Nix", () => {
@@ -122,6 +84,80 @@ describe("start/unix.sh stops", () => {
   };
   const nothing = { code: 1, calls: "", home: [] };
   const clonePath = (home: string) => join(home, "ghq/github.com/posaune0423/dotfiles");
+
+  for (const [index, system] of ["Darwin", "Linux"].entries()) {
+    test(`the ${system} README command runs, repeats, and refuses changed or missing downloads`, async () => {
+      const revision = system === "Darwin" ? pins.mac.revision : pins.linux.revision;
+      const launcher = readmeUnix[index];
+      expect(launcher).toBeString();
+      const shaCommand = Bun.which("sha256sum", { PATH: "/usr/bin:/bin:/sbin" }) ?? "/usr/bin/shasum -a 256";
+      const { env, left } = prepare({
+        uname: `case "$1" in -s) echo ${system} ;; -m) echo ${system === "Darwin" ? "arm64" : "x86_64"} ;; *) echo setup-test ;; esac`,
+        "xcode-select": "exit 0",
+        git: `case "$1" in
+          clone) for clone do :; done; mkdir "$clone/.git" ;;
+          --no-optional-locks) echo ${revision} ;;
+        esac`,
+        nix: "exit 0",
+        curl: `while [ "$#" -gt 0 ]; do
+          case "$1" in https://*) url=$1 ;; -o) shift; target=$1 ;; esac
+          shift
+        done
+        case "$url" in
+          https://raw.githubusercontent.com/posaune0423/dotfiles/${revision}/start/unix.sh)
+            case "$SETUP_DOWNLOAD" in
+              intact) cp "$TMPDIR/pinned-unix.sh" "$target" ;;
+              live) exec /usr/bin/curl -q -fsSL --proto "=https" --proto-redir "=https" "$url" -o "$target" ;;
+              tampered) printf '#!/bin/sh\\necho executed >> "$TMPDIR/calls"\\n' > "$target" ;;
+              *) exit 22 ;;
+            esac ;;
+          https://github.com/Homebrew/brew/releases/download/*/Homebrew.pkg) touch "$target" ;;
+          *) exit 22 ;;
+        esac`,
+        // Only the fake Homebrew payload needs a stand-in hash. The README uses the real hashes.
+        sha256sum: `case "$1" in
+          */Homebrew.pkg.unchecked) printf '%s  %s\\n' '${/^HOMEBREW_SHA256=(.+)$/m.exec(pinnedFile(revision, "start/unix.sh").toString())?.[1]}' "$1" ;;
+          *) exec ${shaCommand} "$@" ;;
+        esac`,
+        pkgutil: 'echo "Developer ID Installer: Homebrew (927JGANW46)"',
+        sudo: "exit 0",
+      });
+      writeFileSync(join(env.TMPDIR, "pinned-unix.sh"), pinnedFile(revision, "start/unix.sh"));
+      const run = async (mode: string) => {
+        let output = "";
+        let answered = false;
+        const launched = Bun.spawn(["/bin/sh", "-c", launcher], {
+          env: { ...env, SETUP_DOWNLOAD: mode },
+          terminal: {
+            data(terminal, data) {
+              output += new TextDecoder().decode(data);
+              if (answered || !output.includes("Go on?")) return;
+              answered = true;
+              terminal.write("y\n");
+            },
+          },
+        });
+        const code = await launched.exited;
+        launched.terminal?.close();
+        expect(readdirSync(env.TMPDIR).filter((name) => name.startsWith("dotfiles-setup."))).toEqual([]);
+        return { code, answered, output };
+      };
+      for (const mode of ["tampered", "unavailable"]) {
+        expect(await run(mode)).toMatchObject({ code: mode === "tampered" ? 1 : 22, answered: false });
+        expect(left().home).toEqual([]);
+        expect(left().calls.split("\n").every((line) => /^(curl|sha256sum) /.test(line))).toBe(true);
+      }
+      const success = process.env.DOTFILES_TEST_LIVE_DOWNLOAD === "1" ? "live" : "intact";
+      expect(await run(success)).toMatchObject({ code: 0, answered: true, output: expect.stringContaining("[ok] done.") });
+      const workingCopy = join(clonePath(env.HOME), "local-edit");
+      writeFileSync(workingCopy, "uncommitted");
+      expect(await run(success)).toMatchObject({ code: 0, answered: true });
+      expect(readFileSync(workingCopy, "utf8")).toBe("uncommitted");
+      const calls = left().calls.split("\n");
+      expect(calls.filter((line) => line.startsWith("git clone "))).toHaveLength(1);
+      expect(calls.filter((line) => line.startsWith("nix run .#apply"))).toHaveLength(2);
+    }, 15000);
+  }
 
   test("without a commit, with a wrong option, or on another system", () => {
     expect(start(["--yes", "--revision"])).toMatchObject({ ...nothing, text: "[fail] --revision needs a commit\n" });
