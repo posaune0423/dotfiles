@@ -15,7 +15,7 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 | dotfileのリンク | `nix/modules/home/programs/`(1プログラム1ファイル) |
 | システム設定 | `nix/modules/darwin/defaults.nix`。キーリピートとRaycastは`.config/macos/defaults.conf`と`.config/raycast/defaults.conf` |
 | ネットワーク設定 | `.config/macos/network/`(flakeが読む) |
-| サービス | `nix/modules/home/programs/openclaw.nix`、`nix/modules/darwin/` |
+| サービス | `nix/modules/darwin/` |
 | 残りのcaskとApp Store | `.config/homebrew/Brewfile`(flakeが読む。残す理由も書いてある) |
 | flakeの入り口、検査、`nix run`のコマンド | `nix/flake/` |
 
@@ -29,7 +29,7 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 - システム設定(27項目)とRaycastの設定(9項目)は、`just apply`のたびに宣言の値に戻ります。画面で変えた値を残すには、`nix/modules/darwin/defaults.nix`か`.conf`にも書いてください。
 - PATHと`EDITOR`は`.config/zsh`と`.config/fish`が作ります。nix-darwinのzshとbashの設定は無効です。有効にすると、親プロセスから受け継いだPATHが消えます。
 - macOSのアカウント名と、公開できないサービスはリポジトリに置きません。`just build`が`--impure`でアカウント名を読み、`~/.config/dotfiles-private/darwin.nix`があれば取り込みます。
-- 秘密情報はflakeに書きません。Nix storeはこのMacの全ユーザーが読めます。OpenClawは、起動時に今のenvファイルを読みます。
+- 秘密情報はflakeに書きません。Nix storeはこのMacの全ユーザーが読めます。
 
 ### miseのshimをPATHの先頭に残す理由
 
@@ -56,7 +56,7 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、28個のツールも8個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。例外は`openclaw`で、自分のフォルダを片付けるだけのスクリプトを1つ、名前を挙げて実行します。Claude Codeは自動更新が止まるので、更新は`just update claude-code`で行います。
+`nix/packages`のものは、19個のツールも6個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。Claude Codeは自動更新が止まるので、更新は`just update claude-code`で行います。
 
 Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作ります。`just update`のあとに`claude-code`の評価で失敗したら、nixpkgs側の引数の名前が変わっています。`nix/packages/default.nix`を直すか、`flake.lock`を戻してください。
 
@@ -77,7 +77,6 @@ Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作り�
 |---|---|---|
 | codex | Rustのソースから作る。キャッシュ無しでは17個のビルドと692MBの取得。署名はビルドごとに変わり、キーチェーンの許可が外れる | OpenAIが配るバイナリ。署名もそのまま |
 | claude-code | Anthropicが配るバイナリを包む | 同じバイナリ |
-| openclaw | ソースから作る。7個のビルドと303MBの取得 | 公式のnpmパッケージ |
 
 ソースから作る時間を避けるには`cache.numtide.com`を信頼する必要があります。`nix/packages`なら、開発元のファイルをハッシュで固定するだけで済みます。
 
@@ -202,20 +201,9 @@ grep -rl '\.local/bin/claude' ~/.orca/bots ~/Library/LaunchAgents
 - 確認: 普段使うアプリを一通り開く。
 - 戻し方: `brew install --cask <cask>`で入れ直します。
 
-### 6. OpenClaw
+### 6. OpenClaw(取りやめ)
 
-`stages.openclaw`を`true`にし、次を実行します。
-
-```sh
-launchctl bootout gui/$(id -u)/ai.openclaw.gateway
-mv ~/Library/LaunchAgents/ai.openclaw.gateway.plist ~/.openclaw/backups/
-just build && just apply
-```
-
-- `openclaw gateway uninstall`は使いません。秘密情報の入ったenvファイルを残すためです。
-- 今後は`openclaw gateway install`と`openclaw update`を使いません。plistがmise用の内容に戻ります。
-- 確認: `openclaw gateway status`とチャットへの返信。
-- 戻し方: `stages.openclaw`を`false`にして切り替え、退避したplistを戻して`launchctl bootstrap gui/$(id -u) <plist>`。
+使わなくなったので、Nixには移しません。
 
 ### 7. tailscaled
 
@@ -271,7 +259,7 @@ done
 - miseのグローバルツールと、どのプロジェクトも指定していないランタイム: `~/.local/share/mise/installs`(全体で16GB)の一部。プロジェクトが指定しているRuby、Node.js、Pythonの版と、mise自体は残します。
 - Homebrewのformula: 下の表で移行先がNix、または「不要」のもの。
 - Homebrewのtap: `antoniorodr/memo`、`microsoft/apm`、`steipete/tap`、`streamingfast/tap`。
-- Homebrewのcask: 手順5で外した17個と、記録だけ残っている`arc`。
+- Homebrewのcask: 手順5で外したもの、記録だけ残っている`arc`と`spark-app`、使わなくなった`aside`、`audacity`、`beekeeper-studio`、`raspberry-pi-imager`、`comfy`、`loom`、`visual-studio-code`、`termius`、`android-commandlinetools`。
 - `nix profile`に入れた`comma`。`nix/tools.nix`に移りました。
 - PostgreSQLのデータフォルダは消しません。
 
@@ -284,9 +272,8 @@ done
 | ネットワーク設定 | 適用しない(`stages.networkProfile`は`false`)。手順8は、使うと決めたときだけ行う |
 | tailscaled | Homebrewに残す(`stages.tailscaled`は`false`)。手順7も同じ |
 | Apache Spark | 外す |
-| `serverless` v3、`cdktf-cli` | 残す |
 | `dojo`、`scarb` | 変えない。ホームの`.tool-versions`とmiseから動く |
-| nixpkgsで版が下がるもの | メジャーの系列は下げない。PostgreSQLのクライアントは18、MySQLのクライアントは今と同じ26.10系を`nix/packages`で用意した。`cfn-lint`、`supabase`、`aws`、`watchexec`、`cloud-sql-proxy`、`shellcheck`、`mcfly`、`cmark-gfm`、Nodeの小さな差は受け入れる |
+| nixpkgsで版が下がるもの | メジャーの系列は下げない。PostgreSQLのクライアントは18を用意した。`aws`、`watchexec`、`shellcheck`、`cmark-gfm`、Nodeの小さな差は受け入れる |
 | 標準のPython | 3.14(gsutilが3.15に対応していない)。`python3.15`も入る |
 | アプリの取得先 | 個人のリポジトリに任せず、`nix/packages/apps.json`で固定する |
 | 外部の内容を表示し、自分で更新するアプリ | Homebrewに残し、アプリ自身の更新を使う |
@@ -295,7 +282,7 @@ done
 ## オーナーが決めること
 
 1. `just update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。codexやClaude Codeのように更新の早いものがあるので、週1回を勧めます。
-2. Homebrewに残した9個のアプリ(Comfy、Discord、Figma、Loom、Notion、Slack、Telegram、VS Code、Zoom)のうち、Nixで版を固定したいものがあるか。`Brewfile`の各行に移し方があります。固定すると、更新は上のコマンドを実行したときだけになります。
+2. Homebrewに残した6個のアプリ(Discord、Figma、Notion、Slack、Telegram、Zoom)のうち、Nixで版を固定したいものがあるか。`Brewfile`の各行に移し方があります。固定すると、更新は上のコマンドを実行したときだけになります。
 
 ## プロジェクトの道具
 
@@ -305,11 +292,11 @@ done
 
 | 入手元 | CLIツールとフォント | Macアプリ |
 |---|---|---|
-| nixpkgs | 113 | 3 |
-| `nix/packages` | 27 | 8 |
+| nixpkgs | 101 | 2 |
+| `nix/packages` | 18 | 6 |
 | llm-agents.nix | 0 | 0 |
-| Homebrew | 2(`tailscale`、`android-commandlinetools`) | 30 |
-| App Store | 0 | 10 |
+| Homebrew | 1(`tailscale`) | 25 |
+| App Store | 0 | 7 |
 | mise | 0 | 0 |
 
 ## Macアプリの移行先
@@ -319,7 +306,6 @@ done
 | cask | 今の版 | 移行先 | パッケージ | 移行先の版 | 理由 |
 |---|---|---|---|---|---|
 | `appcleaner` | 3.7.0 | nixpkgs | `appcleaner` | 3.7 | - |
-| `beekeeper-studio` | 6.1.6 | nixpkgs | `beekeeper-studio` | 6.3.5 | - |
 | `ghostty` | 1.4.0 | nixpkgs | `ghostty-bin` | 1.4.0 | - |
 | `android-platform-tools` | 37.0.1 | nixpkgs | `android-tools` | 37.0.1 | - |
 | `antigravity-cli` | 1.4.8 | nixpkgs | `antigravity-cli` | 1.5.29 | - |
@@ -328,25 +314,19 @@ done
 | `font-symbols-only-nerd-font` | 3.5.1 | nixpkgs | `nerd-fonts.symbols-only` | 3.5.0 | - |
 | `font-udev-gothic-nf` | 2.2.0 | nixpkgs | `udev-gothic-nf` | 2.2.0 | - |
 | `activitywatch` | 0.14.1 | `apps.json` | `activitywatch` | 0.14.5 | nixpkgsはLinux用だけ |
-| `audacity` | 4.0.1 | `apps.json` | `audacity` | 4.0.2 | nixpkgs版は開発元の署名がなく、更新のたびにマイクの許可が要る |
 | `blender` | 5.2.3 | `apps.json` | `blender` | 5.3.1 | nixpkgs版は公式キャッシュになく、ビルドに数時間かかる |
 | `drawio` | 32.8.0 | `apps.json` | `drawio` | 33.0.9 | nixpkgs版は作り直したもので、今より古い |
 | `monitorcontrol` | 4.4.0 | `apps.json` | `monitorcontrol` | 4.4.0 | nixpkgs版は古く、開発元の署名がないのでアクセシビリティの許可が外れる |
 | `obsidian` | 1.14.5 | `apps.json` | `obsidian` | 1.16.2 | nixpkgs版は包み直しで開発元の署名が壊れる |
-| `raspberry-pi-imager` | v2.0.12 | `apps.json` | `raspberry-pi-imager` | 2.1.0 | nixpkgsはLinux用だけ |
 | `superwhisper` | 3.4.0 | `apps.json` | `superwhisper` | 3.9.1 | nixpkgsに無い |
 | `discord` | 0.0.427 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`discord`(nixpkgs) |
 | `slack` | 4.53.304 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`slack`(nixpkgs) |
-| `visual-studio-code` | 1.143.1 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`vscode`(nixpkgs) |
-| `comfy` | 1.1.8 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
 | `figma` | 126.13.7 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `loom` | 0.382.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
 | `notion` | 7.48.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
 | `telegram` | 13.5.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
 | `zoom` | 7.2.5 (90525) | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
 | `1password` | 8.12.50 | Homebrew | - | 8.12.50 | パスワード管理。自動更新を止めない。ブラウザ連携が`/Applications`を前提にする |
 | `arc` | - | 外した | - | - | Homebrewに記録だけが残り、アプリ本体がない |
-| `aside` | 1.0.1022.1 | Homebrew | - | 2.0.2651.161 | ブラウザ。セキュリティ修正の自動更新を止めない |
 | `firefox` | 158.0.1 | Homebrew | - | 162.0.2 | ブラウザ。セキュリティ修正の自動更新を止めない |
 | `google-chrome` | 159.0.8154.113 | Homebrew | - | 159.0.8154.113 | ブラウザ。セキュリティ修正の自動更新を止めない |
 | `thebrowsercompany-dia` | 1.63.0 | Homebrew | - | 1.63.0 | ブラウザ。セキュリティ修正の自動更新を止めない |
@@ -364,9 +344,7 @@ done
 | `obs` | 33.0.3 | Homebrew | - | 33.0.3 | 仮想カメラのシステム拡張。`/Applications`以外では読み込まれない |
 | `raycast` | 2.18.1.0 | Homebrew | - | 2.18.1.0 | nixpkgsは今より古く、暗号化されたデータベースを開けない可能性がある |
 | `signal` | 8.32.0 | Homebrew | - | 8.39.3 | 履歴の鍵がキーチェーンにあり、署名の違うnixpkgs版では開けない可能性がある |
-| `spark-app` | 3.34.0 | Homebrew | - | 3.3.2 | チェックサムが公開されておらず、Nixで固定できない |
-| `termius` | 10.2.1 | Homebrew | - | 10.4.1 | 同上 |
-| `android-commandlinetools` | 15859902 | Homebrew | - | 17093898 | 入れたSDKを自分のフォルダに置く。読み取り専用のNix storeでは動かない |
+| `readdle-spark` | 3.34.0 | Homebrew | - | 3.34.0 | メールのSpark Desktop。以前の`Brewfile`にあった`spark-app`は、同じ名前の別のアプリ |
 | `lm-studio` | - | 外した | - | - | `Brewfile`にあったが入っていない。使うなら`nix/apps.nix`に`lmstudio`を足す |
 
 ## 今のツールと移行先
@@ -381,7 +359,6 @@ done
 | mise | `ripgrep` | 15.2.0 | `ripgrep` | 16.0.0 |
 | mise | `yazi` | 26.9.1 | `yazi` | 26.9.1 |
 | mise | `zoxide` | 0.10.0 | `zoxide` | 0.11.0 |
-| mise | `pipx:ranger-fm` | 1.9.4 | `ranger` | 1.9.4-unstable-2026-11-26 |
 | mise | `cargo:viu` | 1.6.1 | `viu` | 1.7.0 |
 | mise | `jq` | 1.8.2 | `jq` | 1.8.2 |
 | mise | `sd` | 1.1.0 | `sd` | 1.1.0 |
@@ -401,7 +378,6 @@ done
 | mise | `tokei` | 15.0.0 | `tokei` | 15.0.0 |
 | mise | `fzf` | 0.74.5 | `fzf` | 0.76.0 |
 | mise | `peco` | 0.6.0 | `peco` | 0.6.0 |
-| mise | `aqua:cantino/mcfly` | 0.9.4 | `mcfly` | 0.9.3 |
 | mise | `aqua:dbrgn/tealdeer` | 1.9.1 | `tealdeer` | 1.9.1 |
 | mise | `neovim` | 0.12.6 | `neovim` | 0.13.0 |
 | mise | `tmux` | 3.7c | `tmux` | 3.8 |
@@ -415,10 +391,8 @@ done
 | mise | `terraform` | 1.17.0 | `dotfiles.terraform` | 1.17.3 |
 | mise | `act` | 0.2.89 | `act` | 0.2.99 |
 | mise | `railway` | 5.71.0 | `railway` | 5.77.1 |
-| mise | `supabase` | 2.122.0 | `supabase-cli` | 2.111.0 |
 | mise | `docker-cli` | 29.9.2 | `docker-client` | 29.10.1 |
 | mise | `cloudflared` | 2026.8.2 | `cloudflared` | 2026.11.1 |
-| mise | `aqua:ipfs/kubo` | 0.43.0 | `kubo` | 0.43.2 |
 | mise | `coreutils` | 0.12.0 | `uutils-coreutils` | 0.13.0 |
 | mise | `cmake` | 4.4.4 | `cmake` | 4.5.0 |
 | mise | `ffmpeg` | 9.0.2 | `ffmpeg` | 9.0.2 |
@@ -443,29 +417,15 @@ done
 | mise | `github:duneanalytics/cli` | 0.1.23 | `dotfiles.dune-cli` | 0.1.23 |
 | mise | `github:duckdb/duckdb` | 2.0.1 | `dotfiles.duckdb` | 2.0.1 |
 | mise | `node` | 26.15.1 | `nodejs_26` | 26.15.0 |
-| mise | `npm:node-gyp` | 13.0.1 | `node-gyp` | 13.1.0 |
 | mise | `npm:pnpm` | 10.32.1 | `pnpm_10` | 10.34.7 |
-| mise | `npm:serverless` | 3.40.0 | `dotfiles.serverless` | 3.40.0 |
-| mise | `npm:aws-cdk` | 2.1131.0 | `aws-cdk-cli` | 2.1142.0 |
-| mise | `npm:cdktf-cli` | 0.21.0 | `dotfiles.cdktf-cli` | 0.21.0 |
-| mise | `npm:@graphprotocol/graph-cli` | 0.98.1 | `dotfiles.graph-cli` | 0.98.1 |
-| mise | `npm:@metaplex-foundation/cli` | 0.0.13 | `dotfiles.metaplex-cli` | 0.0.13 |
-| mise | `npm:@softwaretechnik/dbml-renderer` | 1.0.31 | `dotfiles.dbml-renderer` | 1.0.31 |
-| mise | `npm:dev3000` | 0.0.59 | `dotfiles.dev3000` | 0.0.59 |
-| mise | `npm:nodemon` | 3.1.14 | `nodemon` | 3.1.14 |
-| mise | `npm:openclaw` | 2026.12.2 | `dotfiles.openclaw` | 2026.12.2 |
 | mise | `npm:tsx` | 4.22.4 | `tsx` | 4.23.12 |
 | mise | `npm:turbo` | 2.9.18 | `turbo` | 2.11.14 |
-| mise | `npm:vercel` | 48.12.1 | `dotfiles.vercel` | 48.12.1 |
 | mise | `npm:ntn` | 0.23.19 | `dotfiles.ntn` | 0.23.19 |
 | mise | `npm:wrangler` | 4.151.3 | `dotfiles.wrangler` | 4.151.3 |
 | mise | `npm:ctx7` | 0.5.12 | `ctx7` | 0.13.3 |
 | mise | `npm:portless` | 0.15.11 | `dotfiles.portless` | 0.15.11 |
 | mise | `python` | 3.14.10, 3.15.2 | `python3` | 3.14.10 |
 | mise | `uv` | 0.13.5 | `uv` | 0.13.13 |
-| mise | `pipx:cfn-lint` | 1.58.0 | `python3Packages.cfn-lint` | 1.43.3 |
-| mise | `pipx:git-remote-codecommit` | 1.17 | `git-remote-codecommit` | 1.18 |
-| mise | `pipx:snowflake-cli` | 3.31.0 | `snowflake-cli` | 3.33.0 |
 | mise | `ruby` | 4.0.9 | `ruby_4_0` | 4.0.10 |
 | mise | `go` | 1.27.3 | `go` | 1.27.4 |
 | mise | `java` | 27.0.1+0 | `jdk27` | 27.0.1.1 |
@@ -478,7 +438,6 @@ done
 | brew | `git` | 2.56.0_1 | `git` | 2.56.1 |
 | brew | `imagemagick` | 7.1.2-34 | `imagemagick` | 7.1.2-37 |
 | brew | `libpq` | 18.6_2 | `postgresql-client` | 18.7 |
-| brew | `mysql-client` | 26.10.0 | `dotfiles.mysql-client` | 26.10.0.1 |
 | brew | `poppler` | 26.10.0 | `poppler-utils` | 26.11.0 |
 | brew | `postgresql@14` | 14.24_1 | なし。nixpkgsはEOLで削除、brewも無効化済み。ダンプ後に外す | - |
 | brew | `postgresql@17` | 17.11_1 | `postgresql_17` | 17.12 |
@@ -490,7 +449,6 @@ done
 | brew | `tig` | 2.6.1 | `tig` | 2.6.1 |
 | brew | `tor` | 0.4.9.14_1 | `tor` | 0.4.9.18 |
 | brew | `tree` | 2.3.2 | `tree` | 2.3.2 |
-| brew | `ethereum` | 1.17.10 | `go-ethereum` | 1.17.11 |
 | brew | `antoniorodr/memo/memo` | 0.6.0 | `dotfiles.memo` | 0.7.0 |
 | brew | `microsoft/apm/apm` | 0.35.0 | `dotfiles.apm` | 0.40.3 |
 | brew | `steipete/tap/remindctl` | 0.3.9 | `dotfiles.remindctl` | 0.4.0 |
@@ -499,10 +457,9 @@ done
 | brew | `libx11` | 1.8.14 | 不要。miseのffmpeg用 | - |
 | brew | `libxcb` | 1.17.0 | 不要。miseのffmpeg用 | - |
 | brew | `sdl2-compat` | 2.32.74 | 不要。miseのffmpeg用 | - |
-| brew | `openssl@3` | 3.5.9 | 不要。miseのsheldonとsnowflake-cli用 | - |
+| brew | `openssl@3` | 3.5.9 | 不要。miseのsheldonなど用 | - |
 | brew | `libyaml` | 0.2.5 | プロジェクトのdev shell | - |
 | brew | `pkgconf` | 3.0.10 | `pkgconf` | 3.0.10 |
-| brew | `cloud-sql-proxy` | 2.28.1 | `google-cloud-sql-proxy` | 2.25.3 |
 | brew | `cmark-gfm` | 0.29.0.gfm.14 | `cmark-gfm` | 0.29.0.gfm.13 |
 | brew | `gitleaks` | 8.30.1 | `gitleaks` | 8.30.1 |
 

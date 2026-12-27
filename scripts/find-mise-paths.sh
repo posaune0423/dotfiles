@@ -17,7 +17,7 @@ search() {
 }
 
 FOUND="$(
-  for root in Library/LaunchAgents .orca/bots .openclaw/service-env .local/bin .config \
+  for root in Library/LaunchAgents .orca/bots .local/bin .config \
     .claude/settings.json .claude/hooks .codex/config.toml .codex/hooks.json "$@"; do
     search "$root"
   done | sort -u

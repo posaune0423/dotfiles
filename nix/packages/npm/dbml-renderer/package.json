@@ -1,8 +1,0 @@
-{
-  "name": "dotfiles-dbml-renderer",
-  "version": "1.0.31",
-  "private": true,
-  "dependencies": {
-    "@softwaretechnik/dbml-renderer": "1.0.31"
-  }
-}

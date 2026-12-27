@@ -33,7 +33,6 @@ in
     # Each of these can cut a running service or remote access, so each moves
     # to Nix in its own switch with its own rollback.
     stages = {
-      openclaw = stage "Run the OpenClaw gateway from Nix instead of mise.";
       tailscaled = stage "Run tailscaled from Nix instead of Homebrew.";
       networkProfile = stage "Apply the active TCP sysctl profile at boot.";
     };

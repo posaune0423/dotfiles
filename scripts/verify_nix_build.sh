@@ -39,13 +39,9 @@ aiand --version
 apm --version
 aws --version
 bun --version
-cdk --version
-cdktf --version
 cf --version
 claude --version
 codex --version
-d3k --version
-dbml-renderer --version
 deno --version
 duckdb --version
 dune --version
@@ -55,7 +51,6 @@ gcloud --version
 gh --version
 git --version
 go version
-graph --version
 gsutil version
 higgsfield --version
 java -version
@@ -64,15 +59,11 @@ just --version
 kotlin -version
 memo --version
 mise --version
-mplx --version
-mysql --version
-mysqldump --version
 nvim --version
 ngrok --version
 node --version
 npm --version
 ntn --version
-openclaw --version
 opencli --version
 pg_dump --version
 playwright-cli --version
@@ -86,14 +77,10 @@ qn --version
 remindctl --version
 ruby --version
 rustup --version
-serverless --version
 session-manager-plugin --version
-snow --version
 substreams --version
-supabase --version
 terraform --version
 uv --version
-vercel --version
 wrangler --version
 EOF
 

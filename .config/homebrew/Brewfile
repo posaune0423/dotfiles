@@ -17,7 +17,6 @@ brew "tailscale"
 
 # [Casks - own updater must stay on: browsers, secrets, and network access]
 cask "1password"
-cask "aside"
 cask "firefox"
 cask "google-chrome"
 cask "nordvpn"
@@ -27,14 +26,11 @@ cask "thebrowsercompany-dia"
 # The same reason as for the browsers. Any of these can still move to Nix: remove
 # its line here, run or use what its comment says, and list it in nix/apps.nix.
 # It then updates only when someone runs `just update`.
-cask "comfy"  # Nix: just update comfy --team 6FXBT88W8J
 cask "discord"  # Nix: discord in nixpkgs
 cask "figma"  # Nix: just update figma --team T8RA8NE3B7
-cask "loom"  # Nix: just update loom --team QGD2ZPXZZG
 cask "notion"  # Nix: just update notion --team LBQJ96FQ8D
 cask "slack"  # Nix: slack in nixpkgs
 cask "telegram"  # Nix: just update telegram --team 6N38VWS5BX
-cask "visual-studio-code"  # Nix: vscode in nixpkgs
 cask "zoom"  # Nix: just update zoom --team BJ4HAAB9B3
 
 # [Casks - agents that run code and update almost daily]
@@ -58,21 +54,14 @@ cask "obs"  # virtual camera
 cask "raycast"
 cask "signal"
 
-# [Casks - no checksum published, so Nix cannot pin the download]
-cask "spark-app"
-cask "termius"
-
-# [Casks - installs SDK packages into its own folder]
-cask "android-commandlinetools"
+# [Casks - shares its name with another app]
+cask "readdle-spark"  # Spark Desktop, the mail app; `spark-app` is a shortcut manager
 
 # [Mac App Store]
 mas "Bitwarden", id: 1352778147
-mas "GarageBand", id: 682658836
-mas "iMovie", id: 408981434
 mas "Keynote", id: 409183694
 mas "LINE", id: 539883307
 mas "Numbers", id: 409203825
 mas "Numbers Creator Studio", id: 361304891
 mas "Pages", id: 409201541
-mas "Remote Mouse", id: 403195710
 mas "Xcode", id: 497799835
