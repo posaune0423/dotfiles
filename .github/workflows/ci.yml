@@ -1,7 +1,10 @@
 name: CI
 
+# What nobody can skip, on every pull request. The hooks in lefthook.yml run most
+# of it before a push; the whole system is built in system.yml after the merge.
 on:
   push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
@@ -35,7 +38,7 @@ jobs:
           tool: just,shfmt,shellcheck,stylua,taplo-cli
 
       - name: Run format check
-        run: just format
+        run: ./scripts/format.sh --check
 
   lint:
     name: Lint Check (just lint)
@@ -97,9 +100,125 @@ jobs:
       - name: Verify Homebrew version lock
         run: sh scripts/verify_brew_lock.sh
 
+      - name: Verify that a failed check stops a build
+        run: |
+          sh scripts/verify_run_checks.sh
+          sh scripts/verify_build_apply.sh
+
   nix:
     name: Nix configuration
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.changed.outputs.packages }}
+      base: ${{ steps.changed.outputs.base }}
+      shortcuts: ${{ steps.changed.outputs.shortcuts }}
+      app_updates: ${{ steps.changed.outputs.app_updates }}
+      seeds: ${{ steps.changed.outputs.seeds }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Verify version selection, npm downloads, and the result job
+        run: bun test scripts/nix-bump.test.ts scripts/npm-tarballs.test.ts scripts/ci-result.test.ts
+
+      - name: Verify the update check
+        run: bun test scripts/app-update-check.test.ts
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      # The checks of the flake are assertions, so evaluating them runs them.
+      - name: Evaluate every configuration and check
+        run: |
+          nix flake check --no-build --all-systems
+          nix eval --impure --raw '.#darwinConfigurations.default.system.drvPath'
+
+      # With the tools that flake.lock pins, as on the Mac.
+      - name: Verify the git hooks
+        run: |
+          nix shell --inputs-from . nixpkgs#lefthook nixpkgs#gitleaks nixpkgs#just nixpkgs#shfmt nixpkgs#shellcheck \
+            --command sh scripts/verify_git_hooks.sh
+
+      # The path filter is here and not on the workflow: a required check that
+      # never starts blocks the pull request. The job `mac` judges the result.
+      - name: Find out which Mac jobs are needed
+        id: changed
+        env:
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
+            base=--main
+          else
+            base="$(git merge-base HEAD "${PR_BASE:-origin/$DEFAULT_BRANCH}")"
+          fi
+          sh scripts/ci-changed.sh "$base" >> "$GITHUB_OUTPUT"
+
+  packages:
+    name: Changed packages
+    needs: nix
+    if: needs.nix.outputs.packages == 'true'
     runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Take packages from earlier runs
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/nix-cache
+          key: nix-${{ hashFiles('flake.lock', 'nix/packages/**') }}
+          restore-keys: nix-
+
+      - name: Let Nix use them
+        run: sh scripts/ci-nix-cache.sh use "$HOME/nix-cache"
+
+      # The recipes check each vendor signature while they build.
+      - name: Build what changed
+        env:
+          BASE: ${{ needs.nix.outputs.base }}
+        run: |
+          set -- --argstr checkout "$PWD" --argstr head "$(git rev-parse HEAD)"
+          [ -z "$BASE" ] || set -- "$@" --argstr base "$BASE"
+          nix build --impure --keep-going --max-jobs 3 --print-build-logs --out-link result --file nix/changed.nix "$@" environment
+
+      # GitHub keeps the cache of a pull request apart from the one of main. A fork
+      # gets no write access at all.
+      - name: Collect the packages for later runs
+        if: steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        run: sh scripts/ci-nix-cache.sh save "$HOME/nix-cache"
+
+      - name: Keep them
+        if: steps.cache.outputs.cache-hit != 'true' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: actions/cache/save@v4
+        with:
+          path: ~/nix-cache
+          key: nix-${{ hashFiles('flake.lock', 'nix/packages/**') }}
+
+      - name: Run the tools and check the app signatures
+        run: sh scripts/verify_nix_build.sh --changed ./result
+
+  # Only when these recipes or scripts change. system.yml runs the same after the merge.
+  app_updates:
+    name: Nix app recipes and updates
+    needs: nix
+    if: needs.nix.outputs.app_updates == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -109,59 +228,40 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
-      - name: Verify version selection
-        run: bun test scripts/nix-bump.test.ts
-
       - name: Install Nix
         uses: ./.github/actions/install-nix
 
-      - name: Evaluate every configuration
-        run: |
-          nix flake check --no-build
-          nix eval --impure --raw '.#darwinConfigurations.default.system.drvPath'
+      - name: Build every app and ask Gatekeeper
+        run: sh scripts/app-updates.sh build
 
-      - name: Run the flake's checks
-        run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.links' '.#checks.aarch64-darwin.apps'
+      - name: Install, update, and roll back an app in a throwaway HOME
+        run: |
+          bun test scripts/app-apply.test.ts
+          sh scripts/verify_app_apply.sh
 
   # Self-updating apps, which are outside every configuration's closure (docs/seed-apps.md).
-  # About 6 GB, so only when their recipes change. Start it by hand to look for dead links.
-  nix-seeds:
+  # About 6 GB, so only when their recipes change. Start CI on main by hand to look for dead links.
+  seeds:
     name: Nix app seeds
-    if: github.event_name != 'push'
+    needs: nix
+    if: needs.nix.outputs.seeds == 'true'
     runs-on: macos-latest
     timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: 2
           persist-credentials: false
 
-      # HEAD is the merge commit of the pull request and HEAD^1 its base.
-      - name: Look for changed seeds
-        id: seeds
-        env:
-          EVENT: ${{ github.event_name }}
-        run: |
-          changed=true
-          if [ "$EVENT" = pull_request ] && git diff --quiet HEAD^1 HEAD -- flake.lock scripts/seed-apps.sh scripts/verify_seed_apps.sh \
-            nix/packages/seeds.json nix/packages/seeds.nix nix/packages/seed.nix nix/packages/dotfiles-seed.nix nix/packages/apps.nix nix/packages/signed-by.nix; then
-            changed=false
-          fi
-          echo "changed=$changed" >> "$GITHUB_OUTPUT"
-
       - name: Install Nix
-        if: steps.seeds.outputs.changed == 'true'
         uses: ./.github/actions/install-nix
 
       - name: Place apps in a throwaway folder
-        if: steps.seeds.outputs.changed == 'true'
         run: |
           nix build --out-link seed '.#dotfiles-seed'
           sh scripts/verify_seed_apps.sh ./seed/bin/dotfiles-seed
 
       - name: Build every seed and check its signature
-        if: steps.seeds.outputs.changed == 'true'
         run: |
           failed=""
           for name in $(jq -r 'keys[]' nix/packages/seeds.json); do
@@ -171,52 +271,10 @@ jobs:
           done
           [ -z "$failed" ] || { echo "failed:$failed" >&2; exit 1; }
 
-  # The whole system with a placeholder account. Nothing is activated.
-  nix-build:
-    name: Nix system build
-    if: github.event_name != 'push' || github.ref == 'refs/heads/main'
-    runs-on: macos-latest
-    timeout-minutes: 180
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Install Nix
-        uses: ./.github/actions/install-nix
-
-      # `default` is what `just nix-switch` activates. Only it uses the account
-      # that runs the build, here the runner's.
-      # Packages compiled here fail first, before the long downloads.
-      - name: Build the packages compiled from source
-        run: nix build --keep-going --no-link --print-build-logs '.#memo' '.#screenresolution'
-
-      - name: Build the system
-        run: |
-          df -h /nix
-          nix build --impure --keep-going --print-build-logs --out-link result '.#darwinConfigurations.default.system'
-          nix path-info -Sh ./result
-          df -h /nix
-
-      - name: Run the tools and check the app signatures
-        run: sh scripts/verify_nix_build.sh ./result
-
-      - name: Check that shells and links survive a switch
-        run: |
-          sh scripts/verify_nix_shell_env.sh ./result
-          sh scripts/verify_nix_links.sh ./result
-
-      - name: Check the step that copies the apps
-        run: |
-          sh scripts/verify_nix_apps.sh ./result
-          sudo sh scripts/verify_nix_apps.sh ./result
-
-      - name: Build the system with every stage on
-        run: nix build --keep-going --print-build-logs --out-link result-all '.#system-all-stages'
-
-  macos-app-shortcuts:
+  shortcuts:
     name: macOS app shortcuts
+    needs: nix
+    if: needs.nix.outputs.shortcuts == 'true'
     runs-on: macos-latest
     steps:
       - name: Checkout
@@ -232,3 +290,21 @@ jobs:
 
       - name: Verify workflows and shortcut settings
         run: bun --no-env-file --no-install test scripts/macos-app-shortcuts.test.ts
+
+  # The one to require for all Mac jobs. GitHub counts a skipped job as passed, also
+  # when it was skipped because `nix` failed.
+  mac:
+    name: Mac checks
+    needs: [nix, packages, shortcuts, app_updates, seeds]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Every needed Mac job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: printf '%s' "$NEEDS" | sh scripts/ci-result.sh

@@ -13,13 +13,8 @@ path_prepend "$HOME/bin"
 # --- User-local CLI installs (pip/pipx --user, etc.) ---
 path_prepend "$HOME/.local/bin"
 
-# --- Nix (every global tool; nix/tools.nix) ---
-path_prepend "${DOTFILES_NIX_BIN:-/run/current-system/sw/bin}"
-
-# --- mise shims (work repositories that pin tools) ---
-# First on purpose: a shim runs the version the current project pins, and
-# passes through to the Nix tool behind it when the project pins nothing.
-path_prepend "${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims"
+# --- Nix tools and mise project versions ---
+[[ -r "$HOME/.config/mise/path.sh" ]] && source "$HOME/.config/mise/path.sh"
 
 # --- Node / JS ---
 

@@ -1,11 +1,18 @@
-{ config, pkgs, ... }:
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
 let
-  inherit (config.dotfiles) username;
+  inherit (config.dotfiles) username homeDirectory hostName;
 in
 {
   system.stateVersion = 6;
   system.primaryUser = username;
-  users.users.${username}.home = "/Users/${username}";
+  users.users.${username}.home = homeDirectory;
+  networking.hostName = lib.mkDefault hostName;
+  networking.computerName = lib.mkDefault hostName;
 
   nix.settings = {
     experimental-features = [

@@ -9,16 +9,6 @@
       "com.1password.1password"
     ]
   },
-  "aside": {
-    "version": "2.0.2651.161",
-    "url": "https://releases.aside.com/dev-updater/Aside-2.0.2651.161-arm64.dmg",
-    "sha256": "231f0d924ec6e662aa480800d99209636d757643a6f2534685f19a66b317d9b3",
-    "app": "Aside.app",
-    "team": "8CPD4K4TBB",
-    "ids": [
-      "at.studio.AsideBrowser"
-    ]
-  },
   "chatgpt": {
     "version": "26.1218.51550",
     "url": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1218.51550.zip",
@@ -37,16 +27,6 @@
     "team": "Q6L2SF6YDW",
     "ids": [
       "com.anthropic.claudefordesktop"
-    ]
-  },
-  "comfy": {
-    "version": "1.4.0,2612235e8f4sqz4",
-    "url": "https://download.todesktop.com/241012ess7yxs0e/Comfy%20Desktop%201.4.0%20-%20Build%202612235e8f4sqz4-arm64-mac.zip",
-    "sha256": "63275401f65ccf82d181f12c5d1590041bef59ddab6aa9909e9c9b6b0876dbca",
-    "app": "Comfy Desktop.app",
-    "team": "6FXBT88W8J",
-    "ids": [
-      "com.todesktop.241012ess7yxs0e"
     ]
   },
   "discord": {
@@ -124,17 +104,6 @@
       "grok-build": "Contents/Resources/app/bin/grok-build"
     }
   },
-  "loom": {
-    "version": "2.0.88",
-    "url": "https://packages.loom.com/mac/Loom-2.0.88.zip",
-    "sha256": "a3cedb92858ae784c6a7cda72079a94b108c420ae6f445be7aa0e2db7b8c8919",
-    "app": "Loom.app",
-    "team": "QGD2ZPXZZG",
-    "ids": [
-      "com.loom.desktop.native",
-      "com.loom.desktop"
-    ]
-  },
   "notion": {
     "version": "7.48.0",
     "url": "https://desktop-release.notion-static.com/Notion-7.48.0-arm64.dmg",
@@ -191,8 +160,7 @@
     "team": "3L68KQB4HG",
     "ids": [
       "com.readdle.SparkDesktop"
-    ],
-    "cask": "spark-app"
+    ]
   },
   "signal": {
     "version": "8.39.3",
@@ -233,19 +201,5 @@
     "ids": [
       "company.thebrowser.dia"
     ]
-  },
-  "visual-studio-code": {
-    "version": "1.151.1",
-    "url": "https://update.code.visualstudio.com/1.151.1/darwin-arm64/stable",
-    "sha256": "c802ae7f615d363eb5c1b7e69618b8abf5d7423be6cf513966054431a018e643",
-    "app": "Visual Studio Code.app",
-    "team": "UBF8T346G9",
-    "ids": [
-      "com.microsoft.VSCode"
-    ],
-    "bins": {
-      "code": "Contents/Resources/app/bin/code",
-      "code-tunnel": "Contents/Resources/app/bin/code-tunnel"
-    }
   }
 }

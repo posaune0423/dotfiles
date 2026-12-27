@@ -1,13 +1,13 @@
 # 自分で更新するアプリを、Nixで1回だけ置く
 
-ブラウザやSlackのように自分で更新するアプリを、Nixが`/Applications`に1回だけ置き、そのあとの更新はアプリに任せる仕組みです。Homebrewのcaskの代わりになります。対象は23個で、一覧は`nix/packages/seeds.json`です。
+ブラウザやSlackのように自分で更新するアプリを、Nixが`/Applications`に1回だけ置き、そのあとの更新はアプリに任せる仕組みです。Homebrewのcaskの代わりになります。対象は19個で、一覧は`nix/packages/seeds.json`です。
 
 > [!IMPORTANT]
 > まだ有効にしていません。`stages.seedApps`を`true`にすると有効になります。決めるのはオーナーです。
 
 ## 動き
 
-切り替え(`just nix-switch`)のたびに、`dotfiles-seed place`が普通のユーザーの権限で動きます。
+切り替え(`just apply`)のたびに、`dotfiles-seed place`が普通のユーザーの権限で動きます。
 
 1. 同じ名前のもの(リンク切れも含む)が`/Applications`にあるか、同じバンドルIDのアプリが`/Applications`か`~/Applications`にあれば、何もしません。上書き、版の変更、削除はしません。
 2. 無いアプリだけを、開発元のURLからSHA-256を固定してダウンロードします。
@@ -25,14 +25,14 @@ nix run '.#dotfiles-seed' -- plan           # 何をするかを見る。何も�
 nix run '.#dotfiles-seed' -- check signal   # 置かずに、ダウンロードと検査だけをする
 ```
 
-2026-12-27に今のMacで`plan`を実行し、23個すべてが`[keep]`になりました。このMacで有効にしても、アプリは変わりません。
+2026-12-27に今のMacで`plan`を実行し、19個すべてが`[keep]`になりました。このMacで有効にしても、アプリは変わりません。
 
 ## 一覧を新しく保つ
 
 ```sh
-just nix-bump seeds        # 23個のうち22個をまとめて上げる
-just nix-bump seed/signal  # 1つだけ上げる
-just nix-update            # Google Chrome(nixpkgsが版ごとのURLを固定している)
+just update seeds        # 19個のうち18個をまとめて上げる
+just update seed/signal  # 1つだけ上げる
+just update nixpkgs      # Google Chrome(nixpkgsが版ごとのURLを固定している)
 ```
 
 版はHomebrewの公式APIから取ります。Orcaだけは開発元のGitHub Releasesからです。公開から6時間たった版を選びます。
@@ -43,8 +43,7 @@ just nix-update            # Google Chrome(nixpkgsが版ごとのURLを固定し
 |---|---|---|
 | Raycast | 14、30、60、90日前 | 180日前 |
 | Telegram | 30日前より古いもの | 14日前 |
-| Aside | 90日前より古いもの | 60日前 |
-| 1Password、ChatGPT、Claude、Comfy、Discord、Docker Desktop、Figma、Granola、Loom、Notion、OBS、VS Code | - | 90日前と180日前 |
+| 1Password、ChatGPT、Claude、Discord、Docker Desktop、Figma、Granola、Notion、OBS | - | 90日前と180日前 |
 | Signal | - | 180日前 |
 
 SlackはどのURLも403を返し、消えたのかを判断できませんでした。Firefox、Spark、Dia、Cursor、Orca、Chromeの古い版は調べていません。
@@ -60,24 +59,17 @@ caskの中身が別の名前のアプリに変わったときは、`nix-bump`が
 | アプリ | 入っている版 | 最新版 |
 |---|---|---|
 | Firefox | 158.0.1 | 162.0.2 |
-| Aside | 1.0.1022.1 | 2.0.2651.161 |
-| VS Code | 1.143.1 | 1.151.1 |
 | Signal | 8.32.0 | 8.39.3 |
 | Docker Desktop(起動中) | 4.97.0 | 4.103.0 |
-| Comfy | 1.1.8 | 1.4.0 |
-| Loom | 0.382.0 | 2.0.88 |
 
-今は`just update`の`brew upgrade --greedy`が、こうしたアプリも上げます。Homebrewの記録を外すと、この手段がなくなります。このため、**今のMacでは記録を残したまま`stages.seedApps`を有効にし、記録はHomebrewをやめると決めたときに外す**ことを勧めます。
+今は`just update-homebrew`の`brew upgrade --greedy`が、こうしたアプリも上げます。Homebrewの記録を外すと、この手段がなくなります。このため、**今のMacでは記録を残したまま`stages.seedApps`を有効にし、記録はHomebrewをやめると決めたときに外す**ことを勧めます。
 
 ## 対象と、外したもの
 
 次の点を直して入れました。
 
 - `google-chrome`: Homebrewの定義にはチェックサムがありません。nixpkgsが、Googleの版ごとのURLとハッシュを持っています。
-- `spark-app`: **`Brewfile`の`spark-app`は別のアプリです。** ショートカット管理の「Spark」(3.3.2)で、今使っているメールの「Spark Desktop」(3.34.0)のcaskは`readdle-spark`です。`seeds.json`には`readdle-spark`を入れました。`Brewfile`は変えていないので、有効にする前に新しいMacを作ると、別のSparkが入ります。
 - `grok-build-app`: caskが入れるのは`Grok Build.app`ですが、バンドルIDはCursorと同じです。今のMacの`Cursor.app`を入っているものとして扱います。
-
-`termius`は外しました。配布は`Termius.dmg`という同じ名前のURLだけで、版ごとのURLもチェックサムもありません。中身が変わるとハッシュが合わなくなります。App Storeに無料の[Termius](https://apps.apple.com/jp/app/id1176074088)があり、`mas`で入れられます。ただしバンドルIDが違う(`com.termius.mac`と、今の`com.termius-dmg.mac`)ので、データは同期し直す見込みです。
 
 ## Homebrewの記録だけを外す
 
@@ -104,14 +96,13 @@ brew list --cask | grep -x signal   # 何も出なければ外れている
 ```
 
 - 戻すには`mv "$kept/signal" "$(brew --caskroom)/"`。
-- `spark-app`には、本体のない別アプリの記録があります。同じように移せます。`cursor`は`grok-build-app`へのリンクなので、一緒に移します。
-- `granola`にはもともと記録がありません。
-- `firefox`と`obs`のコマンドは記録のフォルダの中にあり、移すと切れます。`/opt/homebrew/bin`の2つのリンクも消します。`code`、`code-tunnel`、`cursor`、`orca`は、Nixが同じ名前のコマンドを用意します。
+- `cursor`は`grok-build-app`へのリンクなので、一緒に移します。
+- `firefox`と`obs`のコマンドは記録のフォルダの中にあり、移すと切れます。`/opt/homebrew/bin`の2つのリンクも消します。`cursor`と`orca`は、Nixが同じ名前のコマンドを用意します。
 - 記録を外したあとに`brew bundle --global`を手で実行しないでください。`Brewfile`に行が残っているので、Homebrewが既存のアプリをもう一度管理に入れようとします(`--adopt`)。Homebrewをやめると決めたら、`Brewfile`の行も消します。
 
 ## 残りをNixで入れられるか
 
-有効にしたあとHomebrewに残るのは、cask9個と`tailscale`です。
+有効にしたあとHomebrewに残るのは、cask6個と`tailscale`です。
 
 pkg形式のものは、固定したpkgの署名を確かめ、切り替えのとき(rootで動く)に`/usr/sbin/installer`で入れる方法が考えられます。`pkgutil`の受領記録がなければ1回だけ実行する形です。nix-darwinにこの機能はなく、自作になります。共通の欠点は次のとおりです。
 
@@ -129,37 +120,29 @@ pkg形式のものは、固定したpkgの署名を確かめ、切り替えの�
 | `karabiner-elements` | できる | あり(G43BCU2T37) | pkgを実行 | dmgの中のpkgを取り出す。動作中のKarabinerを強制終了し、サービスを登録し直す。nix-darwinのモジュールは15.7.0用で、17系の設定と合わない |
 | `azookey` | できる | あり(9S3UXHYP65) | pkgを実行 | 自分で更新するかは未確認。pkgの版が`0`なので、受領記録から版がわからない |
 | `blackhole-2ch` | できる | あり(Q5C99V536K) | pkgを実行 | 自分では更新しない。nixpkgsの0.7.1はソースから作るので開発元の署名がなく、`/Library`へのコピーも自作になる |
-| `google-japanese-ime` | **できない** | あり(EQHXZ8M8AV) | なし | URLが`latest`だけで、チェックサムもない。中身が変わるとハッシュが合わなくなる(前回の変更は2026-11-26)。署名だけを見て入れることはできるが、検査を弱めることになるので勧めない |
 | `logi-options+` | **できない** | あり(QED4VVPZWA) | なし | URLが1つだけ。中身は小さなインストーラーで、本体は実行時に取得する見込み。固定しても本体は固定できない |
-| `android-commandlinetools` | できる | - | 固定したzipをホームのフォルダに1回だけ展開する | SDK(今は7.9GB)がHomebrewのフォルダにあり、移す必要がある。nixpkgsの`androidenv`は読み取り専用で、`sdkmanager`で足せない |
 | `tailscale` | できる | - | `stages.tailscaled`(用意済み) | リモート接続が一度切れる。[移行手順](nix-migration.md)の手順7 |
 
 App Storeの10個も、今は`brew bundle`が`mas`を呼んで入れています。`mas`はnixpkgsにあるので、呼び出しを自作すればHomebrewは要りません。
 
-### Homebrewを0にできるか
-
-**今のままでは0にできません。** 固定できない`google-japanese-ime`と`logi-options+`が残ります。0にするには、この2つを手で入れるか、使うのをやめます。加えて、5つのpkg、Android、`mas`の処理を自作し、`termius`をApp Store版に替え、`tailscale`を移します。
-
-rootで動く処理を自作して保守する手間に対して、得られるのはHomebrewが無くなることだけです。23個をこの仕組みに移し、残りはHomebrewに置いたままにすることを勧めます。
+Homebrewを0にする作業は、続きのPRで行います。
 
 ## 入手元ごとの数
 
 | 入手元 | 今 | `stages.seedApps`を有効にしたあと |
 |---|---|---|
-| Nixで1回だけ置き、アプリが更新 | 0 | 23 |
-| Nixで版を固定(nixpkgs 3、`apps.json` 8) | 11 | 11 |
-| Homebrewのcask | 32 | 9 |
+| Nixで1回だけ置き、アプリが更新 | 0 | 19 |
+| Nixで版を固定(nixpkgs 2、`apps.json` 6) | 8 | 8 |
+| Homebrewのcask | 25 | 6 |
 | Homebrewのformula | 1 | 1(`tailscale`) |
 | App Store | 10 | 10 |
-
-`android-commandlinetools`もcaskに数えています。
 
 ## 自動更新のPR(#51)との関係
 
 [#51](https://github.com/posaune0423/dotfiles/pull/51)は、Nixで固定したアプリの新しい版を自動で入れる仕組みです。
 
-- 要らなくなるもの: 9個のうち8個(Zoom以外)を`~/Applications/Nix Apps`で更新する部分。この方法なら、アプリが自分で更新します。
-- 役に立つもの: `apps.json`の8個の版を自動で上げる部分。`seeds.json`を月に1回上げる処理も、同じワークフローに足せます(未実装)。
+- 要らなくなるもの: 6個のうち5個(Zoom以外)を`~/Applications/Nix Apps`で更新する部分。この方法なら、アプリが自分で更新します。
+- 役に立つもの: `apps.json`の6個の版を自動で上げる部分。`seeds.json`を月に1回上げる処理も、同じワークフローに足せます(未実装)。
 - Zoomは、アプリだけを取り出す#51の方法か、Homebrewに残すかの二択です。
 
-どちらを先にマージしても構いません。`nix/packages/apps.nix`と`signed-by.nix`の変更は同じ内容です。ほかに同じ場所へ行を足したファイルがいくつかあるので、後のPRでは競合を直します。
+#51で追加した署名検査を使うため、#51を先にマージします。#52の差分は初回設置の機能だけです。

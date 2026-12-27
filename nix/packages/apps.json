@@ -6,13 +6,6 @@
     "app": "ActivityWatch.app",
     "team": "XM9GC3SUL2"
   },
-  "audacity": {
-    "version": "4.0.2",
-    "url": "https://github.com/audacity/audacity/releases/download/Audacity-4.0.2/audacity-macOS-4.0.2-arm64.dmg",
-    "sha256": "fd462da6204cbf9758b44c7ce1c29d5fe5cab4f31ba308d33c125f1b170401c3",
-    "app": "Audacity 4.app",
-    "team": "6EPAF2X3PR"
-  },
   "blender": {
     "version": "5.3.1",
     "url": "https://download.blender.org/release/Blender5.3/blender-5.3.1-macos-arm64.dmg",
@@ -44,18 +37,53 @@
     },
     "team": "6JSW4SJWN9"
   },
-  "raspberry-pi-imager": {
-    "version": "2.1.0",
-    "url": "https://github.com/raspberrypi/rpi-imager/releases/download/v2.1.0/imager_2.1.0.dmg",
-    "sha256": "3632c03a55bf31a3d061ce344a70f4bdd5a86104e01605fae4ec2e6a8001a8b8",
-    "app": "Raspberry Pi Imager.app",
-    "team": "8RDZTRXE62"
-  },
   "superwhisper": {
     "version": "3.9.1",
     "url": "https://builds.superwhisper.com/v3.9.1/superwhisper.zip",
     "sha256": "203f3e8491146cedc85e5a6264a98d6c24d93cbd49a9a9a03d4243d0451e7559",
     "app": "superwhisper.app",
     "team": "XDP69BYUP9"
+  },
+  "discord": {
+    "version": "0.0.429",
+    "url": "https://stable.dl2.discordapp.net/distro/app/stable/osx/universal/0.0.429/Discord.dmg",
+    "sha256": "7372306e80395be681a387b18c6d41d6ee27e631d7172081a455ce7688fdf576",
+    "app": "Discord.app",
+    "team": "53Q6R32WPB"
+  },
+  "figma": {
+    "version": "126.13.7",
+    "url": "https://desktop.figma.com/mac-arm/Figma-126.13.7.zip",
+    "sha256": "1a79d5ba9ee81b4a5c0be6c0df990804f6b73a93e338b9eb305d55b357fb4f44",
+    "app": "Figma.app",
+    "team": "T8RA8NE3B7"
+  },
+  "notion": {
+    "version": "7.48.0",
+    "url": "https://desktop-release.notion-static.com/Notion-7.48.0-arm64.dmg",
+    "sha256": "d9138909b74e7c40666f714e0d7cd79e11129e77260c1246ae40b4314d871c8b",
+    "app": "Notion.app",
+    "team": "LBQJ96FQ8D"
+  },
+  "slack": {
+    "version": "4.53.304",
+    "url": "https://downloads.slack-edge.com/desktop-releases/mac/arm64/4.53.304/Slack-4.53.304-macOS.dmg",
+    "sha256": "70da5cd541b5f7843f496e152c5e18e9f00dbc7a49bd192262e8c39c26710ba3",
+    "app": "Slack.app",
+    "team": "BQR82RBBHL"
+  },
+  "telegram": {
+    "version": "13.5.0,283726",
+    "url": "https://osx.telegram.org/updates/Telegram-13.5.0.283726.app.zip",
+    "sha256": "22d3f1f6af7a04841829d4dc6ee3b05731d20d7d6d2bb412c9e58c4ba650e75a",
+    "app": "Telegram.app",
+    "team": "6N38VWS5BX"
+  },
+  "zoom": {
+    "version": "7.3.0.93366",
+    "url": "https://cdn.zoom.us/prod/7.3.0.93366/arm64/zoomusInstallerFull.pkg",
+    "sha256": "af3b334d0c3f31c2d9eae9cf146ca1ec638257ab336eb17be359e5d67d09459e",
+    "app": "zoom.us.app",
+    "team": "BJ4HAAB9B3"
   }
 }

@@ -387,7 +387,7 @@ function provision() {
   // Report conflicts before installing anything. Plan again below because clients may save meanwhile.
   planClients(clients, entry);
   if (!officialServer(binary)) {
-    if (action === "codex") throw new Error("Install the official server with just blender-mcp first.");
+    if (action === "codex") throw new Error("Install the official server with just setup-blender-mcp first.");
     run("uv", ["tool", "install", "--python", "3.14", `git+${git}@v${version}#subdirectory=mcp`]);
     if (!officialServer(binary))
       throw new Error(`The installed server does not match Blender Lab v${version}`);

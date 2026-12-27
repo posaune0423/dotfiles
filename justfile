@@ -7,84 +7,77 @@ set shell := ["sh", "-eu", "-c"]
 default:
     @just --list --unsorted
 
-# Run dotfiles installer
-install:
-    ./install.sh
-
-# Update Homebrew (formulae + casks) and Mac App Store apps
-update:
-    ./scripts/update.sh
-
-# Build this Mac's configuration without activating it, then list what changes
-nix-build:
+# Build this Mac's environment into ./result, list what changes, and test it (changes nothing)
+[group('daily')]
+build:
     nix run '.#build'
 
-# Check the tools, app signatures, shells, links, and app copy step of the last `just nix-build` result
-nix-verify:
-    sh scripts/verify_nix_build.sh ./result
-    sh scripts/verify_nix_shell_env.sh ./result
-    sh scripts/verify_nix_links.sh ./result
-    sh scripts/verify_nix_apps.sh ./result
+# Make the tested ./result the running environment (asks for the sudo password)
+[group('daily')]
+[positional-arguments]
+apply *args:
+    nix run '.#apply' -- "$@"
 
-# Activate the last `just nix-build` result (asks for the sudo password)
-nix-switch:
-    nix run '.#switch'
-
-# Return to the previous generation (asks for the sudo password)
-nix-rollback:
+# Return to the environment before the last apply (asks for the sudo password)
+[group('daily')]
+rollback:
     nix run '.#rollback'
 
-# Evaluate every configuration and run the flake's checks
-nix-check:
-    nix flake check --max-jobs 2 --cores 2
-
-# Move every flake input, or only the named ones
-nix-update *inputs:
-    nix run '.#update' -- {{ inputs }}
-
-# Move a tool or app from nix/packages (list | outdated | <name> [--now] [--version <version>])
+# Move all flake inputs and pinned tools and apps, or only <name> [--now | --version <version>]
+[group('daily')]
 [positional-arguments]
-nix-bump *args="list":
+update *args:
     @bun --no-env-file --no-install scripts/nix-bump.ts "$@"
 
-# List files outside this repository that still name a mise path
-[positional-arguments]
-mise-paths *args:
-    @sh scripts/find-mise-paths.sh "$@"
+# Run every check: lint, flake, and tests (scripts/checks.txt)
+[group('daily')]
+check:
+    @sh scripts/run-checks.sh < scripts/checks.txt
 
-# Check, pin, or bump Homebrew formulae held by Brewfile.lock (check | pin | bump <formula>)
-brew-lock *args="check":
-    ./scripts/brew-lock.sh {{ args }}
+# Check formatting and run shellcheck (the quick part of check)
+[group('daily')]
+lint:
+    ./scripts/format.sh --check
+    @echo "Running shellcheck..."
+    @shellcheck -S error -s sh install.sh .config/mise/path.sh
+    @shellcheck -S error -s bash .bash_profile .zshenv .zprofile .zshrc
+    @echo "Done."
 
-# Provision Blender Lab MCP or migrate and verify user-level MCP registrations
+# Rewrite files with the formatters
+[group('daily')]
+format:
+    ./scripts/format.sh
+
+# Show or apply the app-switching shortcuts (status | table | validate | [--dry-run] apply)
+[group('one feature')]
 [positional-arguments]
-blender-mcp *args="setup":
+app-shortcuts *args="status":
+    bun --no-env-file --no-install scripts/macos-app-shortcuts.ts "$@"
+
+# Set up Blender's MCP server (setup | migrate | verify | codex | cleanup)
+[group('one feature')]
+[positional-arguments]
+setup-blender-mcp *args="setup":
     @bun install --frozen-lockfile --ignore-scripts --silent
     @BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun --no-env-file --no-install scripts/blender-mcp.ts "$@"
 
-# Validate, show, or apply app-switching shortcuts
+# Update Homebrew and App Store apps
+[group('until the move to Nix is finished')]
+update-homebrew:
+    ./scripts/update.sh
+
+# Hold Homebrew formulae at the versions in Brewfile.lock (check | pin | bump <formula>)
+[group('until the move to Nix is finished')]
+pin-homebrew *args="check":
+    ./scripts/brew-lock.sh {{ args }}
+
+# List files outside this repository that still name a mise path
+[group('until the move to Nix is finished')]
 [positional-arguments]
-macos-app-shortcuts *args="status":
-    bun --no-env-file --no-install scripts/macos-app-shortcuts.ts "$@"
+find-mise-paths *args:
+    @sh scripts/find-mise-paths.sh "$@"
 
-# Verify app-shortcut plists and CLI behavior (macOS)
-test-macos-app-shortcuts: (macos-app-shortcuts "validate")
-    bun --no-env-file --no-install test scripts/macos-app-shortcuts.test.ts
-
-# Check formatting (sh/zsh/fish/lua/toml/json)
-format:
-    ./scripts/format.sh --check
-
-# Apply formatting (sh/zsh/fish/lua/toml/json)
-format-fix:
-    ./scripts/format.sh
-
-# Run format checks + shellcheck
-lint: format
-    @echo "Running shellcheck..."
-    @shellcheck -S error -s sh install.sh
-    @shellcheck -S error -s bash .zshenv .zprofile .zshrc
-    @echo "Done."
-
-# Apply format fixes then run lint
-lint-fix: format-fix lint
+# Link the dotfiles without Nix, then set up MCP and Superwhisper (install.sh)
+[group('until the move to Nix is finished')]
+setup:
+    ./install.sh

@@ -124,7 +124,7 @@ while IFS=$'\t' read -r name app team ids <&3; do
     if place "$name" "$app" "$team" "$ids" < /dev/null; then
       echo "[ok] $name: $DIR/$app"
     else
-      echo "[fail] $name was not placed; \`just nix-bump seed/$name\` moves it to a newer version" >&2
+      echo "[fail] $name was not placed; \`just update seed/$name\` moves it to a newer version" >&2
       FAILED="$FAILED $name"
     fi
     [ -z "$STAGING" ] || rm -rf "$STAGING"

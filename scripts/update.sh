@@ -1,7 +1,7 @@
 #!/bin/sh
 # Update every package manager this repository owns in one pass:
 # Homebrew (formulae + casks) and Mac App Store apps. CLI tools move with
-# `just nix-update` and `just nix-bump`, which change tracked lock files.
+# `just update`, which changes tracked lock files.
 # A failing step does not stop later ones; the exit status reports any failure.
 set -u
 

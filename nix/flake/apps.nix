@@ -20,27 +20,26 @@
     in
     {
       apps = {
-        build = app "Build this Mac's configuration into ./result without activating it" ''
-          nix build --impure --max-jobs 2 --cores 2 --out-link result \
-            '.#darwinConfigurations.default.system' "$@"
-          if [ -e /run/current-system ]; then
-            nix store diff-closures /run/current-system ./result
+        build = app "Build this Mac's environment into ./result and test it, without activating it" ''
+          # A Mac has its own file in nix/hosts/darwin once its name matches one.
+          # DOTFILES_HOST picks the file before the first `apply` sets that name.
+          host="''${DOTFILES_HOST:-$(/usr/sbin/scutil --get LocalHostName 2> /dev/null || true)}"
+          if [ -z "$host" ] || [ ! -e "nix/hosts/darwin/$host.nix" ]; then
+            if [ -n "''${DOTFILES_HOST:-}" ]; then
+              echo "nix/hosts/darwin/$host.nix does not exist" >&2
+              exit 1
+            fi
+            host=default
           fi
+          echo "building the configuration nix/hosts/darwin/$host.nix" >&2
+          exec /bin/sh scripts/build.sh "darwinConfigurations.$host.system" "$@"
         '';
-        switch = app "Activate ./result (asks for the sudo password)" ''
-          if [ ! -x ./result/activate ]; then
-            echo "run the build app first" >&2
-            exit 1
-          fi
-          sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f ./result)"
-          sudo ./result/activate
+        apply = app "Activate the tested ./result (asks for the sudo password)" ''
+          exec /bin/sh scripts/apply.sh "$@"
         '';
         rollback = app "Return to the previous generation (asks for the sudo password)" ''
           sudo nix-env -p /nix/var/nix/profiles/system --rollback
           sudo /nix/var/nix/profiles/system/activate
-        '';
-        update = app "Move every flake input, or only the named ones, to its newest revision" ''
-          nix flake update "$@"
         '';
       };
     };

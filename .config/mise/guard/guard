@@ -1,0 +1,60 @@
+#!/bin/sh
+# Keeps a project from getting the Nix version of Node.js, Python, or Ruby when it
+# pins another one. This folder sits on PATH between the mise shims and the Nix
+# tools, so it runs only when a shim found nothing to run, or when mise has no
+# shim for the command yet. mise itself only warns there and runs the next command
+# on PATH, for example when it cannot reach the list of versions for "3.3".
+#
+# No pin here: run the Nix tool. A pin: let mise install and run it, or fail.
+set -u
+
+command=${0##*/}
+shims=${MISE_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/mise}/shims
+# The mise from Nix, which the shims belong to. PATH can name an older one first,
+# for example ~/.local/bin/mise in a session that Orca starts.
+mise=${DOTFILES_NIX_BIN:-/run/current-system/sw/bin}/mise
+[ -x "$mise" ] || mise=$(command -v mise) || mise=
+case $command in
+  node | npm | npx) tool=node ;;
+  python | python3 | pip | pip3) tool=python ;;
+  *) tool=ruby ;;
+esac
+
+if [ -n "$mise" ]; then
+  # Offline, mise prints the pin as it is written, and nothing without one. Online it
+  # also prints nothing when it cannot look the version up.
+  pin=$(MISE_OFFLINE=1 "$mise" current "$tool" 2> /dev/null) || {
+    MISE_OFFLINE=1 "$mise" current "$tool" >&2
+    exit 1
+  }
+  if [ -n "$pin" ] && [ "$pin" != system ]; then
+    here="$command $PWD"
+    # A shim waits 3 seconds for the list of versions, `mise install` long enough.
+    # With mise's 3 retries, Ruby would take 40 seconds to fail without a network.
+    # It links every shim to the first mise on PATH, so that has to be this one.
+    # Coming back here after that means that mise cannot help.
+    if [ "${DOTFILES_MISE_GUARD:-}" != "$here" ] &&
+      { "$mise" which "$command" > /dev/null 2>&1 || PATH="${mise%/*}:$PATH" MISE_HTTP_RETRIES=1 "$mise" install "$tool" >&2; }; then
+      DOTFILES_MISE_GUARD="$here" exec "$mise" exec -- "$command" "$@"
+    fi
+    echo "$command: this folder pins $tool $pin, and mise could not provide it." >&2
+    echo "Fix what mise reports above, then try again. The Nix version was not used instead." >&2
+    exit 1
+  fi
+fi
+
+IFS=:
+for dir in $PATH; do
+  next=$dir/$command
+  # Never this script or a mise shim again, however PATH spells their folders and
+  # whichever mise a shim links to.
+  if [ -f "$next" ] && [ -x "$next" ] && ! [ "$next" -ef "$0" ] && ! [ "$dir" -ef "$shims" ]; then
+    case $(/usr/bin/readlink -f "$next") in
+      */mise) continue ;;
+    esac
+    unset IFS
+    exec "$next" "$@"
+  fi
+done
+echo "$command: command not found" >&2
+exit 127

@@ -50,7 +50,7 @@ test("cleanup retains a matching file if Python is missing, and skips unrelated 
   expect(result.stdout).toBe("");
   expect(readFileSync(file, "utf8")).toBe(source);
   // Use the system interpreter in the isolated home, bypassing any user-specific shims.
-  const path = Bun.which("python3", { path: "/usr/bin:/bin" }) ?? Bun.which("python3");
+  const path = Bun.which("python3", { PATH: "/usr/bin:/bin" }) ?? Bun.which("python3");
   if (!path) throw new Error("This syntax-check regression needs python3.");
   symlinkSync(path, join(bin, "python3"));
   write(file, `${source}broken = )\n`);

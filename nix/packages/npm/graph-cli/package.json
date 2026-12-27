@@ -1,8 +1,0 @@
-{
-  "name": "dotfiles-graph-cli",
-  "version": "0.98.1",
-  "private": true,
-  "dependencies": {
-    "@graphprotocol/graph-cli": "0.98.1"
-  }
-}

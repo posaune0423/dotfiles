@@ -12,11 +12,6 @@ let
       package = "@aiand/cli";
       bins = [ "aiand" ];
     };
-    # HashiCorp archived cdktf; nixpkgs only has the cdktn fork.
-    cdktf-cli = {
-      package = "cdktf-cli";
-      bins = [ "cdktf" ];
-    };
     cf = {
       package = "cf";
       bins = [
@@ -28,42 +23,13 @@ let
       package = "@openai/codex";
       bins = [ "codex" ];
     };
-    dbml-renderer = {
-      package = "@softwaretechnik/dbml-renderer";
-      bins = [ "dbml-renderer" ];
-    };
-    dev3000 = {
-      package = "dev3000";
-      bins = [
-        "dev3000"
-        "d3k"
-      ];
-    };
-    # nixpkgs' graph-cli is an unrelated CSV plotting tool.
-    graph-cli = {
-      package = "@graphprotocol/graph-cli";
-      bins = [ "graph" ];
-    };
-    metaplex-cli = {
-      package = "@metaplex-foundation/cli";
-      bins = [ "mplx" ];
-    };
     ntn = {
       package = "ntn";
       bins = [ "ntn" ];
+      platforms = lib.platforms.darwin;
       # What `install.cjs install` does: put this platform's binary in bin/.
       postInstall = ''
         install -m755 "$packageRoot/dist/ntn-darwin-arm64/ntn" "$packageRoot/bin/ntn"
-      '';
-    };
-    openclaw = {
-      package = "openclaw";
-      bins = [ "openclaw" ];
-      # Its postinstall prunes files inside this folder and removes the marker
-      # that otherwise makes every start try to finish the installation.
-      postInstall = ''
-        node "$packageRoot/scripts/postinstall-bundled-plugins.mjs"
-        [ ! -e "$packageRoot/.openclaw-lifecycle-pending" ]
       '';
     };
     opencli = {
@@ -77,21 +43,6 @@ let
     portless = {
       package = "portless";
       bins = [ "portless" ];
-    };
-    # nixpkgs dropped serverless: v3 is unmaintained and v4 has no usable source.
-    serverless = {
-      package = "serverless";
-      bins = [
-        "serverless"
-        "sls"
-      ];
-    };
-    vercel = {
-      package = "vercel";
-      bins = [
-        "vercel"
-        "vc"
-      ];
     };
     wrangler = {
       package = "wrangler";
@@ -114,6 +65,7 @@ let
     };
   };
 
+  releases = lib.importJSON ./releases.json;
   releaseBinary =
     name: spec:
     let
@@ -145,17 +97,64 @@ let
           '') spec.bins
         )}
       '';
-      meta.mainProgram = lib.head (lib.attrNames spec.bins);
+      meta = {
+        mainProgram = lib.head (lib.attrNames spec.bins);
+        platforms = lib.platforms.darwin; # the pinned assets
+      };
     };
 in
 npmClis
-// lib.mapAttrs releaseBinary (lib.importJSON ./releases.json)
+// lib.mapAttrs releaseBinary releases
 // {
-  # `manifest` is nixpkgs' own argument. If `just nix-update` brings a nixpkgs
+  # jdx's own build. The one in nixpkgs cannot speak TLS 1.3, which the server
+  # behind its signature checks requires, so it installs no Ruby.
+  mise = (releaseBinary "mise" releases.mise).overrideAttrs {
+    # Without a wrapper: mise acts on the name it is called by, and links its
+    # shims to its own path. The archive's fish file is left out on purpose; it
+    # would activate mise in every fish.
+    installPhase = ''
+      install -Dm755 mise/bin/mise $out/bin/mise
+      ${import ./signed-by.nix "4993Y37DX6" "$out/bin/mise"}
+      install -Dm644 mise/man/man1/mise.1 $out/share/man/man1/mise.1
+      mkdir -p $out/lib/mise
+      touch $out/lib/mise/.disable-self-update
+      export HOME=$TMPDIR
+      for shell in bash fish zsh; do
+        $out/bin/mise completion $shell > mise.$shell
+      done
+      install -Dm644 mise.bash $out/share/bash-completion/completions/mise.bash
+      install -Dm644 mise.fish $out/share/fish/vendor_completions.d/mise.fish
+      install -Dm644 mise.zsh $out/share/zsh/site-functions/_mise
+    '';
+  };
+
+  # `manifest` is nixpkgs' own argument. If `just update` brings a nixpkgs
   # that renamed it, evaluation fails here, before anything is built.
   claude-code = pkgs.claude-code.override { manifest = lib.importJSON ./claude-code.json; };
 
-  mysql-client = pkgs.callPackage ./mysql-client.nix { };
+  # HashiCorp's own build. cache.nixos.org has none because of the licence, and
+  # compiling it with its tests takes CI eight minutes.
+  terraform =
+    let
+      lock = lib.importJSON ./terraform.json;
+    in
+    pkgs.stdenvNoCC.mkDerivation {
+      pname = "terraform";
+      inherit (lock) version;
+      src = pkgs.fetchurl { inherit (lock) url sha256; };
+      nativeBuildInputs = [ pkgs.unzip ];
+      sourceRoot = ".";
+      # Any change to the file breaks HashiCorp's code signature.
+      dontFixup = true;
+      installPhase = ''
+        install -Dm755 terraform $out/bin/terraform
+        ${import ./signed-by.nix "D38WU7D763" "$out/bin/terraform"}
+      '';
+      meta = {
+        license = lib.licenses.bsl11;
+        mainProgram = "terraform";
+      };
+    };
 
   # Apple Notes CLI from the antoniorodr/memo tap.
   memo = pkgs.python3Packages.buildPythonApplication {
@@ -181,7 +180,11 @@ npmClis
       ":"
       (lib.makeBinPath [ pkgs.fzf ])
     ];
-    meta.mainProgram = "memo";
+    passthru.ciCache = true;
+    meta = {
+      mainProgram = "memo";
+      platforms = lib.platforms.darwin;
+    };
   };
 
   screenresolution = pkgs.stdenv.mkDerivation {
@@ -195,6 +198,10 @@ npmClis
     installPhase = ''
       install -Dm755 screenresolution $out/bin/screenresolution
     '';
-    meta.mainProgram = "screenresolution";
+    passthru.ciCache = true;
+    meta = {
+      mainProgram = "screenresolution";
+      platforms = lib.platforms.darwin;
+    };
   };
 }

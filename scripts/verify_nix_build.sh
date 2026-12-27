@@ -2,7 +2,14 @@
 # Try out a built system without activating it: every command below must run,
 # and every app must still have an intact code signature.
 #   sh scripts/verify_nix_build.sh [./result]
+#   sh scripts/verify_nix_build.sh --changed ./result   (only what is in there)
 set -eu
+
+CHANGED=0
+if [ "${1:-}" = --changed ]; then
+  CHANGED=1
+  shift
+fi
 
 SYSTEM="$(CDPATH='' cd -- "${1:-./result}" && pwd -P)"
 BIN="$SYSTEM/sw/bin"
@@ -12,6 +19,7 @@ FAIL=0
 
 # `command arguments`, run with an empty HOME and only this system on PATH.
 while read -r name args; do
+  if [ "$CHANGED" -eq 1 ] && [ ! -e "$BIN/$name" ]; then continue; fi
   # shellcheck disable=SC2086 # args is a word list
   if (
     cd "$WORK_DIR"
@@ -31,13 +39,9 @@ aiand --version
 apm --version
 aws --version
 bun --version
-cdk --version
-cdktf --version
 cf --version
 claude --version
 codex --version
-d3k --version
-dbml-renderer --version
 deno --version
 duckdb --version
 dune --version
@@ -47,7 +51,6 @@ gcloud --version
 gh --version
 git --version
 go version
-graph --version
 gsutil version
 higgsfield --version
 java -version
@@ -56,15 +59,11 @@ just --version
 kotlin -version
 memo --version
 mise --version
-mplx --version
-mysql --version
-mysqldump --version
 nvim --version
 ngrok --version
 node --version
 npm --version
 ntn --version
-openclaw --version
 opencli --version
 pg_dump --version
 playwright-cli --version
@@ -78,19 +77,15 @@ qn --version
 remindctl --version
 ruby --version
 rustup --version
-serverless --version
 session-manager-plugin --version
-snow --version
 substreams --version
-supabase --version
 terraform --version
 uv --version
-vercel --version
 wrangler --version
 EOF
 
 for command in darwin-rebuild darwin-uninstaller screenresolution; do
-  if [ ! -x "$BIN/$command" ]; then
+  if [ "$CHANGED" -eq 0 ] && [ ! -x "$BIN/$command" ]; then
     echo "[fail] $command is missing" >&2
     FAIL=1
   fi
@@ -98,6 +93,7 @@ done
 
 # A broken signature stops the app from opening or loses its permissions.
 for app in "$SYSTEM"/Applications/*.app; do
+  [ -e "$app" ] || continue
   name="$(basename "$app")"
   if /usr/bin/codesign --verify --deep --strict "$app" 2> "$WORK_DIR/out"; then
     team="$(/usr/bin/codesign -dv "$app" 2>&1 | sed -n 's/^TeamIdentifier=//p')"

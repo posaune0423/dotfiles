@@ -9,7 +9,6 @@
 pkgs: {
   nixpkgs = with pkgs; [
     appcleaner
-    beekeeper-studio
     ghostty-bin
 
     android-tools
@@ -26,14 +25,17 @@ pkgs: {
   # The vendor's own build, pinned in nix/packages/apps.json.
   vendor = with pkgs.dotfilesApps; [
     activitywatch # nixpkgs: Linux only
-    audacity # nixpkgs: ad-hoc signed, records audio
     blender # nixpkgs: not in the binary cache, hours to build
     drawio # nixpkgs: rebuilt, older than the installed version
     monitorcontrol # nixpkgs: older, ad-hoc signed, needs accessibility access
     obsidian # nixpkgs: wrapping the app breaks its signature
-    raspberry-pi-imager # nixpkgs: Linux only
     superwhisper
   ];
+
+  # Names in apps.json that `dotfiles-apps` puts into ~/Applications/Nix Apps and
+  # keeps current without sudo (docs/app-updates.md). The other names in apps.json
+  # that are in no list here are recipes for apps the Brewfile still installs.
+  user = [ ];
 
   # Homebrew's names for everything above; the Brewfile must not repeat them.
   casks = [
@@ -41,8 +43,6 @@ pkgs: {
     "android-platform-tools"
     "antigravity-cli"
     "appcleaner"
-    "audacity"
-    "beekeeper-studio"
     "blender"
     "drawio"
     "font-symbols-only-nerd-font"
@@ -51,7 +51,6 @@ pkgs: {
     "monitorcontrol"
     "ngrok"
     "obsidian"
-    "raspberry-pi-imager"
     "session-manager-plugin"
     "superwhisper"
   ];

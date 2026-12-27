@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { compareVersions, createBumper, lockCask, pick, stableNpmVersions } from "./nix-bump";
+import { compareVersions, createBumper, flakeInputs, lockCask, pick, stableNpmVersions } from "./nix-bump";
 
 const now = new Date("2026-12-25T00:00:00Z");
 const OLD = "2026-12-01T00:00:00Z";
@@ -104,7 +104,8 @@ describe("bumping", () => {
 
   const put = (path: string, value: unknown) => writeFileSync(join(packages, path), JSON.stringify(value));
   const get = (path: string) => JSON.parse(readFileSync(join(packages, path), "utf8"));
-  const bumper = (run: (command: string[]) => string = () => "") =>
+  const HASH = `sha256-${"A".repeat(43)}=`;
+  const bumper = (run: (command: string[], cwd: string) => string = () => HASH) =>
     createBumper({
       packages,
       now,
@@ -113,9 +114,9 @@ describe("bumping", () => {
         if (!page) throw new Error(`unexpected request: ${url}`);
         return typeof page[1] === "string" ? page[1] : JSON.stringify(page[1]);
       },
-      run(command) {
+      run(command, cwd) {
         commands.push(command);
-        return run(command);
+        return run(command, cwd);
       },
     });
   const release = (tag: string, at: string, digest: string | null = `sha256:${"b".repeat(64)}`) => ({
@@ -135,11 +136,7 @@ describe("bumping", () => {
     put("releases.json", { tool: { repo: "acme/tool", tag: "v1.0.0", asset: "tool_{version}.zip", sha256: "0", bins: { tool: "tool" } } });
     put("sources.json", { built: { repo: "acme/built", tag: "v1.0.0", hash: "sha256-old" } });
     put("claude-code.json", { version: "2.1.0", buildDate: OLD });
-    put("mysql-client.json", {
-      version: "26.10.0",
-      url: "https://cdn.mysql.com/Downloads/MySQL-26.10/mysql-26.10.0-macos15-arm64.tar.gz",
-      hash: "sha256-old",
-    });
+    put("terraform.json", { version: "1.0.0", url: "https://example.com/terraform_1.0.0_darwin_arm64.zip", sha256: "0" });
     put("apps.json", {
       app: { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345" },
     });
@@ -161,8 +158,6 @@ describe("bumping", () => {
       "claude-code-releases/latest": "2.1.9\n",
       "2.1.5/manifest.zst.json": { version: "2.1.5", buildDate: OLD, platforms: {} },
       "2.1.9/manifest.zst.json": { version: "2.1.9", buildDate: YOUNG, platforms: {} },
-      "formula/mysql-client.json": { versions: { stable: "26.11.0" }, ruby_source_path: "Formula/m/mysql-client.rb" },
-      "homebrew-core/commits": [{ commit: { committer: { date: OLD } } }],
       "cask/app.json": {
         version: "2.0.0",
         url: "https://example.com/2.dmg",
@@ -170,6 +165,18 @@ describe("bumping", () => {
         ruby_source_path: "Casks/a/app.rb",
         artifacts: [{ app: ["App.app"] }],
       },
+      "releases/terraform?limit": [
+        { version: "1.2.0-rc1", timestamp_created: OLD, is_prerelease: true },
+        { version: "1.1.0", timestamp_created: OLD, is_prerelease: false },
+      ],
+      "releases/terraform/1.1.0": {
+        builds: [
+          { os: "linux", arch: "arm64", url: "https://example.com/terraform_1.1.0_linux_arm64.zip" },
+          { os: "darwin", arch: "arm64", url: "https://example.com/terraform_1.1.0_darwin_arm64.zip" },
+        ],
+        url_shasums: "https://example.com/terraform_1.1.0_SHA256SUMS",
+      },
+      terraform_1: `${"d".repeat(64)}  terraform_1.1.0_linux_arm64.zip\n${"e".repeat(64)}  terraform_1.1.0_darwin_arm64.zip\n`,
       "homebrew-cask/commits": [{ commit: { committer: { date: OLD } } }],
     };
   });
@@ -182,6 +189,26 @@ describe("bumping", () => {
     expect(get("npm/web/package.json")).toMatchObject({ version: "1.1.0", dependencies: { "@acme/web": "1.1.0" } });
     expect(commands[0]).toContain("--ignore-scripts");
     expect(before()).toBe("--before=2026-12-22T00:00:00.000Z");
+    expect(readFileSync(join(packages, "npm/web/tarballs.hash"), "utf8")).toBe(`${HASH}\n`);
+  });
+
+  test("npm: a tarball that does not match the lock changes nothing", async () => {
+    const failing = bumper((command) => {
+      if (command.some((argument) => argument.endsWith("npm-tarballs.mjs"))) throw new Error("wrong content");
+      return "";
+    });
+    await expect(failing.bump("web", { now: false })).rejects.toThrow("nothing was changed");
+    expect(get("npm/web/package.json").version).toBe("1.0.0");
+    expect(existsSync(join(packages, "npm/web/tarballs.hash"))).toBe(false);
+  });
+
+  test("terraform: takes the checksum of the build for this Mac", async () => {
+    expect(await bumper().bump("terraform", { now: false })).toBe("1.1.0");
+    expect(get("terraform.json")).toEqual({
+      version: "1.1.0",
+      url: "https://example.com/terraform_1.1.0_darwin_arm64.zip",
+      sha256: "e".repeat(64),
+    });
   });
 
   test("npm: --now lifts the age rule, --version keeps it for dependencies", async () => {
@@ -216,6 +243,44 @@ describe("bumping", () => {
     expect(get("releases.json").tool.tag).toBe("v1.0.0");
   });
 
+  describe("release with an attestation", () => {
+    const WORKFLOW = "acme/tool/.github/workflows/release.yml";
+    const CONTENT = "the asset";
+    const digest = `sha256:${new Bun.CryptoHasher("sha256").update(CONTENT).digest("hex")}`;
+    // gh, where the download succeeds and the check of the attestation is up to the test.
+    const gh = (content: string, verify: () => string) => (command: string[], cwd: string) => {
+      if (command[1] === "attestation") return verify();
+      writeFileSync(join(cwd, "tool_1.1.0.zip"), content);
+      return "";
+    };
+    beforeEach(() => {
+      const { tool } = get("releases.json");
+      put("releases.json", { tool: { ...tool, attested: WORKFLOW } });
+      pages["repos/acme/tool/releases"] = [release("v1.1.0", OLD, digest)];
+    });
+
+    test("moves after the release workflow is confirmed for this tag", async () => {
+      expect(await bumper(gh(CONTENT, () => "")).bump("tool", { now: false })).toBe("1.1.0");
+      expect(get("releases.json").tool).toMatchObject({ tag: "v1.1.0", sha256: digest.slice(7), attested: WORKFLOW });
+      const verify = commands.find((command) => command[1] === "attestation")!.join(" ");
+      expect(verify).toContain(`--signer-workflow ${WORKFLOW} --source-ref refs/tags/v1.1.0 --deny-self-hosted-runners`);
+    });
+
+    test("stays when the attestation does not verify", async () => {
+      const refused = gh(CONTENT, () => {
+        throw new Error("no matching attestation");
+      });
+      await expect(bumper(refused).bump("tool", { now: false })).rejects.toThrow("nothing was changed");
+      expect(get("releases.json").tool.tag).toBe("v1.0.0");
+    });
+
+    test("stays when the downloaded file is not the one in the release", async () => {
+      await expect(bumper(gh("another file", () => "")).bump("tool", { now: false })).rejects.toThrow("nothing was changed");
+      expect(get("releases.json").tool.tag).toBe("v1.0.0");
+      expect(commands.some((command) => command[1] === "attestation")).toBe(false);
+    });
+  });
+
   test("source: takes the hash that Nix reports for the tag", async () => {
     expect(await bumper(() => '{"hash":"sha256-new"}').bump("built", { now: false })).toBe("1.1.0");
     expect(commands[0]).toEqual(["nix", "flake", "prefetch", "--json", "github:acme/built/v1.1.0"]);
@@ -226,15 +291,6 @@ describe("bumping", () => {
     expect(await bumper().bump("claude-code", { now: false })).toBe("2.1.5");
     expect(get("claude-code.json").version).toBe("2.1.5");
     expect(await bumper().bump("claude-code", { now: true })).toBe("2.1.9");
-  });
-
-  test("MySQL: moves the version and the series in the URL", async () => {
-    expect(await bumper(() => '{"hash":"sha256-new"}').bump("mysql-client", { now: false })).toBe("26.11.0");
-    expect(get("mysql-client.json")).toEqual({
-      version: "26.11.0",
-      url: "https://cdn.mysql.com/Downloads/MySQL-26.11/mysql-26.11.0-macos15-arm64.tar.gz",
-      hash: "sha256-new",
-    });
   });
 
   test("app: moves the download and keeps the signing team", async () => {
@@ -260,8 +316,8 @@ describe("bumping", () => {
     pages["homebrew-cask/commits"] = [{ commit: { committer: { date: "2026-12-24T19:00:00Z" } } }];
     expect(await bumper().bump("seed/app", { now: false })).toBe("1.0.0");
     pages["homebrew-cask/commits"] = [{ commit: { committer: { date: "2026-12-24T17:00:00Z" } } }];
-    expect(await bumper().bump("app", { now: false })).toBe("1.0.0");
     expect(await bumper().bump("seed/app", { now: false })).toBe("2.0.0");
+    expect(get("apps.json").app.version).toBe("1.0.0");
     expect(get("seeds.json").app).toEqual({
       version: "2.0.0",
       url: "https://example.com/2.dmg",
@@ -287,13 +343,13 @@ describe("bumping", () => {
     });
     pages["repos/acme/tool/releases"] = [release("v1.3.0", OLD, null)];
     await expect(bumper().bump("seed/hub", { now: false })).rejects.toThrow("no SHA-256");
-    await expect(bumper().bump("seed/browser", { now: false })).rejects.toThrow("nix-update");
+    await expect(bumper().bump("seed/browser", { now: false })).rejects.toThrow("just update nixpkgs");
   });
 
   test("stays put when there is nothing newer, and names an unknown tool", async () => {
     pages["repos/acme/tool/releases"] = [release("v0.9.9", OLD)];
     expect(await bumper().bump("tool", { now: true })).toBe("1.0.0");
-    await expect(bumper().bump("ripgrep", { now: false })).rejects.toThrow("nix-update");
+    await expect(bumper().bump("ripgrep", { now: false })).rejects.toThrow("just update nixpkgs");
   });
 
   test("outdated: tells apart what is ready and what is too young, and keeps going after an error", async () => {
@@ -315,9 +371,22 @@ test("every package and app in nix/packages can be bumped", () => {
 
   const tools = readFileSync(join(real, "..", "tools.nix"), "utf8");
   const own = [...tools.matchAll(/^ {2}dotfiles\.([\w-]+)/gm)].map((match) => match[1]!);
-  expect(own.length).toBeGreaterThan(20);
+  expect(own.length).toBeGreaterThan(10);
   expect(own.filter((name) => !(name in known))).toEqual([]);
   // A lock file that no source reads would silently stop getting updates.
   const locks = readdirSync(real).filter((name) => name.endsWith(".json"));
-  expect(locks.sort()).toEqual(["apps.json", "claude-code.json", "mysql-client.json", "releases.json", "seeds.json", "sources.json"]);
+  expect(locks.sort()).toEqual(["apps.json", "claude-code.json", "releases.json", "seeds.json", "sources.json", "terraform.json"]);
+});
+
+test("no pinned entry has the name of a flake input, so `just update <name>` is clear", () => {
+  const root = join(import.meta.dir, "..");
+  const inputs = flakeInputs(readFileSync(join(root, "flake.lock"), "utf8"));
+  const { current } = createBumper({
+    packages: join(root, "nix/packages"),
+    fetchText: () => Promise.reject(new Error("no network")),
+    run: () => "",
+    now: new Date(),
+  });
+  expect(inputs).toContain("nixpkgs");
+  expect(Object.keys(current()).filter((name) => inputs.includes(name))).toEqual([]);
 });
