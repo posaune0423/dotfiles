@@ -373,7 +373,6 @@ done
 | `blackhole-2ch` | 0.7.1 | Homebrew | - | 0.7.1 | オーディオドライバー。pkg |
 | `karabiner-elements` | 17.0.0 | Homebrew | - | 17.0.0 | ドライバー拡張。pkg。nixpkgsは15.7で、17系の設定と合わない |
 | `logi-options+` | 3.10.1050079 | Homebrew | - | 3.0.1033034 | 専用インストーラー |
-| `docker-desktop` | 4.97.0 | Homebrew | - | 4.103.0 | 管理者権限のヘルパーを入れ、場所を`/Applications`に固定する |
 | `granola` | 7.1018.0 | Homebrew | - | 7.971.5 | システム拡張。手で入れた今のアプリを、最初の切り替えでHomebrewの管理に入れる |
 | `obs` | 33.0.3 | Homebrew | - | 33.0.3 | 仮想カメラのシステム拡張。`/Applications`以外では読み込まれない |
 | `raycast` | 2.18.1.0 | Homebrew | - | 2.18.1.0 | nixpkgsは今より古く、暗号化されたデータベースを開けない可能性がある |

@@ -83,6 +83,7 @@ Nixを外した後のリンクの向け直しと、既存のmise・Homebrew環�
 
 ## 個別設定
 
+- [Apple Silicon MacでColimaとDocker CLIを使う](docs/colima.md)
 - [OrcaのmacOS標準ショートカット](docs/orca-shortcuts.md)
 - [Chrome拡張の設定](docs/chrome-extensions.md)
 - [アプリ更新の手順](docs/app-updates.md)

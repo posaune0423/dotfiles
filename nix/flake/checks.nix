@@ -13,6 +13,30 @@
     {
       # Decided while Nix reads the configuration, so CI evaluates them on Linux.
       checks = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+        colima = lib.mkIf (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") (
+          pkgs.runCommand "colima-cli" { nativeBuildInputs = [ pkgs.file pkgs.darwin.DarwinTools ]; } ''
+            export HOME="$(mktemp -d)"
+            export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
+            export XDG_DATA_HOME="$HOME/data" XDG_STATE_HOME="$HOME/state"
+            export COLIMA_HOME="$HOME/colima" LIMA_HOME="$HOME/lima"
+            export DOCKER_CONFIG="$HOME/.docker" DOCKER_HOST="unix://$HOME/no-daemon.sock"
+            unset DOCKER_CONTEXT
+            mkdir -p "$DOCKER_CONFIG/cli-plugins" "$COLIMA_HOME"
+            for plugin in docker-compose docker-buildx; do
+              ln -s "${home.home-files}/.docker/cli-plugins/$plugin" "$DOCKER_CONFIG/cli-plugins/$plugin"
+            done
+            ${pkgs.runtimeShell} ${../../scripts/colima-plugin-links.sh} check "${home.home-files}"
+
+            ${pkgs.colima}/bin/colima version
+            grep -Fq '${pkgs.krunkit}/bin' ${pkgs.colima}/bin/colima
+            file ${pkgs.krunkit}/bin/krunkit | grep -F arm64
+            ${pkgs.krunkit}/bin/krunkit --version
+            ${pkgs.docker-client}/bin/docker compose version
+            ${pkgs.docker-client}/bin/docker buildx version
+            touch "$out"
+          ''
+        );
+
         # Leaving Nix runs install.sh again, so both must link the same files.
         # The installer links .vscode in a loop over editors, so it is left out.
         links =

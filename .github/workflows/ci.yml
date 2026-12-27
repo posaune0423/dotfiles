@@ -85,6 +85,9 @@ jobs:
       - name: Verify opt-in and unattended Git with 1Password
         run: bun test scripts/1password.test.ts
 
+      - name: Verify Colima profile and Docker plugin migration
+        run: bun test scripts/colima.test.ts
+
       - name: Verify Fish tool routing
         run: fish scripts/verify_fish_tool_routing.fish
 
@@ -227,6 +230,9 @@ jobs:
 
       - name: Run the tools and check the app signatures
         run: sh scripts/verify_nix_build.sh --changed ./result
+
+      - name: Verify the Colima CLI and Docker plugins
+        run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.colima'
 
   # Also free for a public repository. The caches are apart from those of the Mac.
   linux:
