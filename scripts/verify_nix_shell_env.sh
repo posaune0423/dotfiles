@@ -109,11 +109,13 @@ pin() {
   mkdir -p "$PROJECTS/$1/sub"
   printf '%s\n' "$3" > "$PROJECTS/$1/$2"
 }
-# in_shell <zsh|fish> <project> <command>: what a new shell in that project runs
+# in_shell <zsh|fish|inherited> <project> <command>: what a new shell in that
+# project runs, or for `inherited` what the PATH of a running session does
 in_shell() {
   case "$1" in
     zsh) set -- "$2" "$3" /bin/zsh -c ;;
     fish) set -- "$2" "$3" "$FISH" -c ;;
+    inherited) set -- "$2" "$3" /usr/bin/env PATH="$INHERITED" /bin/sh -c ;;
   esac
   PROJECT="$1"
   COMMAND="$2"
@@ -121,7 +123,7 @@ in_shell() {
   (cd "$PROJECTS/$PROJECT/sub" && with_mise "$@" "$COMMAND --version" 2>&1)
 }
 gets() {
-  for shell in zsh fish; do
+  for shell in $SHELLS; do
     actual="$(in_shell "$shell" "$1" "$2" | tail -1)" || true
     if [ "$actual" = "$3" ]; then
       echo "[ok] $shell: $2 in a folder with $1: $3"
@@ -131,9 +133,10 @@ gets() {
     fi
   done
 }
-# A version that mise cannot provide must fail, not run another one.
+# A version that mise cannot provide must fail, not run another one. The shim or
+# the guard says why, whichever comes to the end first.
 refuses() {
-  for shell in zsh fish; do
+  for shell in $SHELLS; do
     if actual="$(in_shell "$shell" "$1" "$2")"; then
       echo "[fail] $shell: $2 in a folder with $1 ran another version: $actual" >&2
       FAIL=1
@@ -146,7 +149,9 @@ refuses() {
   done
 }
 
+SHELLS="zsh fish"
 installed node 24.11.1 node
+installed node 24.11.1 npm
 installed python 3.12.1 python3
 installed ruby 3.3.1 ruby
 pin .node-version .node-version 24.11.1
@@ -156,17 +161,21 @@ pin .ruby-version .ruby-version 3.3.1
 pin .tool-versions .tool-versions 'ruby 3.3.1'
 pin 'no pin' .editorconfig ''
 pin 'a missing version' .ruby-version 3.1
+pin 'a missing Node.js' .node-version 23.1.0
 
 all_pins() {
   gets .node-version node pinned-node-24.11.1
+  gets .node-version npm pinned-node-24.11.1
   gets .nvmrc node pinned-node-24.11.1
   gets .python-version python3 pinned-python-3.12.1
   gets .ruby-version ruby pinned-ruby-3.3.1
   gets .tool-versions ruby pinned-ruby-3.3.1
-  for tool in node python3 ruby; do
+  for tool in node npm python3 ruby; do
     gets 'no pin' "$tool" "$("$SYSTEM/sw/bin/$tool" --version)"
   done
   refuses 'a missing version' ruby 'pins ruby 3.1'
+  refuses 'a missing Node.js' node 'pins node 23.1.0\|install core:node@23.1.0'
+  refuses 'a missing Node.js' npm 'pins node 23.1.0\|install core:node@23.1.0'
 }
 echo "-- mise has no shims yet, as on a new Mac"
 all_pins
@@ -176,6 +185,40 @@ echo "-- mise has its shims"
   echo "[fail] mise made no shim for node" >&2
   FAIL=1
 }
+all_pins
+
+# Orca's sessions have ~/.local/bin first, where mise's own installer leaves a
+# second mise. The shims belong to the one from Nix, so only that one may run.
+SECOND="$TEST_HOME/.local/bin"
+mkdir -p "$SECOND"
+# A shim runs mise under the name of the command, so the name is passed on.
+printf '%s\n' '#!/bin/bash' "echo \"\$*\" >> '$TEST_ROOT/second-mise'" \
+  "exec -a \"\$0\" '$SYSTEM/sw/bin/mise' \"\$@\"" > "$SECOND/mise"
+chmod +x "$SECOND/mise"
+ln -s "$MISE_DATA/shims" "$TEST_ROOT/other-shims"
+# A shim that sits outside mise's own folder.
+mkdir "$TEST_ROOT/stray"
+for tool in node npm ruby; do ln -s "$SECOND/mise" "$TEST_ROOT/stray/$tool"; done
+MISE_GUARD="$TEST_HOME/.config/mise/guard"
+SHELLS=inherited
+for shims in "$MISE_DATA/shims" "$TEST_ROOT/other-shims/"; do
+  echo "-- another mise is first on PATH, shims in ${shims#"$TEST_ROOT/"}"
+  INHERITED="$SECOND:$shims:$MISE_GUARD:$TEST_ROOT/stray:$SYSTEM/sw/bin:/usr/bin:/bin"
+  all_pins
+done
+if [ -e "$TEST_ROOT/second-mise" ]; then
+  echo "[fail] the guard ran the other mise: $(sort -u "$TEST_ROOT/second-mise" | tr '\n' ';')" >&2
+  FAIL=1
+fi
+
+# An install in such a session links every shim to that other mise.
+(cd "$PROJECTS" && with_mise /usr/bin/env PATH="$SECOND:$SYSTEM/sw/bin:/usr/bin:/bin" mise reshim --force)
+[ "$MISE_DATA/shims/node" -ef "$SECOND/mise" ] || {
+  echo "[fail] the shims link to $(readlink "$MISE_DATA/shims/node"), not to the other mise" >&2
+  FAIL=1
+}
+SHELLS="zsh fish inherited"
+echo "-- the shims link to another mise"
 all_pins
 
 exit "$FAIL"

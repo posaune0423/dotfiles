@@ -38,6 +38,7 @@ miseは、プロジェクトごとにRuby、Node.js、Pythonの版を切り替�
 - 指定として読むファイルは、`.ruby-version`、`.node-version`、`.nvmrc`、`.python-version`、`.tool-versions`、`mise.toml`です。親フォルダのものも効きます。
 - 指定した版が無ければ、最初に使ったときにmiseが入れます。
 - 入れられないときはエラーで止まります。mise自体は、`3.3`のような指定で版の一覧を取れないと、警告だけ出してNixの版を実行します。shimとNixの間に置いた`.config/mise/guard`が、それを止めます。
+- `mise`が2つあるMacでも同じです(例: 公式のインストーラーが`~/.local/bin/mise`に置いたもの)。guardは、PATHの順番に関係なくNixの`mise`を使います。
 - mise自体と、プロジェクトが指定している`~/.local/share/mise/installs`の版は、移行が終わっても消しません。
 - mise本体は、開発元のリリースのバイナリです(`nix/packages/releases.json`)。nixpkgsのmiseは署名の確認に必要なTLS 1.3を使えず、入っていないRubyを入れられません。`just update mise`は、GitHubの証明でmiseのリリース用ワークフローが作ったファイルだと確かめてから版を上げます。`gh`のログインが要ります。
 
