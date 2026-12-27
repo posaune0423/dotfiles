@@ -99,6 +99,31 @@ check_shells() {
   echo "[ok] login shells find the tools in the profile"
 }
 
+# mise downloads what a project pins, and the Nix version runs everywhere else.
+check_pins() {
+  local shell tool file version nix
+  while read -r tool file version; do
+    mkdir -p "$HOME/projects/$tool"
+    echo "$version" > "$HOME/projects/$tool/$file"
+    nix="$("$HOME/.nix-profile/bin/$tool" --version)"
+    for shell in fish zsh; do
+      case "$(login "$shell" -c "cd ~/projects/$tool && $tool --version" 2> /tmp/err | tr -d v)" in
+        "$version"* | *" $version"*) ;;
+        *)
+          tail -n 20 /tmp/err >&2
+          fail "$shell: $tool is not the version $version that the project pins"
+          ;;
+      esac
+      [ "$(login "$shell" -c "cd ~/projects && $tool --version")" = "$nix" ] || fail "$shell: $tool outside the project is not from Nix"
+    done
+  done << 'EOF'
+node .nvmrc 24.11.1
+python3 .python-version 3.12
+ruby .ruby-version 3.4.1
+EOF
+  echo "[ok] projects get the Node.js, Python, and Ruby that they pin"
+}
+
 check_links() {
   local table target source count=0
   table="$(nix-store --query --requisites ./result | grep -e '-dotfiles-links\.tsv$')"
@@ -170,6 +195,7 @@ as_user() {
   du -sh /nix/store
   step "first activation" nix run '.#apply'
   check_shells
+  check_pins
   check_links
   sh scripts/verify_https.sh || fail "a tool cannot make an HTTPS request"
   same_again

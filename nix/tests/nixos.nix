@@ -87,6 +87,20 @@ testers.runNixOSTest {
         assert "NVIM" in machine.succeed("su - ${username} -c 'nvim --version'")
         assert machine.succeed("su - ${username} -c 'zsh -lic \"command -v git\"' 2>/dev/null").strip().endswith("/run/current-system/sw/bin/git")
 
+    # There is no network, so a small script stands in for the pinned version.
+    with subtest("a project gets the version that it pins"):
+        machine.succeed(
+            "su - ${username} -c 'mkdir -p project .local/share/mise/installs/node/24.11.1/bin"
+            " && echo 24.11.1 > project/.node-version'"
+        )
+        pinned = "${homeDirectory}/.local/share/mise/installs/node/24.11.1/bin/node"
+        machine.succeed(f"printf '#!/bin/sh\necho pinned\n' > {pinned} && chmod +x {pinned}")
+        for shell in ("fish", "zsh"):
+            inside = machine.succeed(f"su - ${username} -c '{shell} -lc \"cd project; node --version\"'").strip()
+            assert inside == "pinned", inside
+            outside = machine.succeed(f"su - ${username} -c '{shell} -lc \"node --version\"'").strip()
+            assert outside.startswith("v"), outside
+
     with subtest("the firewall drops what no service opened"):
         machine.wait_for_unit("firewall.service")
         machine.succeed("systemd-run --unit=probe /run/current-system/sw/bin/python3 -m http.server 8080")
