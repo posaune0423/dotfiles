@@ -17,7 +17,7 @@ const accepts = (allowed, value) => !allowed || allowed.includes(value) || allow
 export function tarballs(lock, os, cpu) {
   const files = new Map();
   for (const [path, module] of Object.entries(lock.packages)) {
-    if (!module.resolved || !accepts(module.os, os) || !accepts(module.cpu, cpu)) continue;
+    if (!module.resolved || !accepts(module.os, os) || !accepts(module.cpu, cpu) || !accepts(module.libc, "glibc")) continue;
     const { resolved: url, integrity } = module;
     if (!url.startsWith("https://")) throw new Error(`${path} is not downloaded over https`);
     if (!/^sha512-[A-Za-z0-9+/]{86}==$/.test(integrity ?? "")) throw new Error(`${path} has no SHA-512 in the lock`);

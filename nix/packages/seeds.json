@@ -1,0 +1,205 @@
+{
+  "1password": {
+    "version": "8.12.50",
+    "url": "https://downloads.1password.com/mac/1Password-8.12.50-aarch64.zip",
+    "sha256": "718ad004bc9047e5f09b3e3ef0133ffb0ed0195f2504003f6324c9b80a2055f3",
+    "app": "1Password.app",
+    "team": "2BUA8C4S2C",
+    "ids": [
+      "com.1password.1password"
+    ]
+  },
+  "chatgpt": {
+    "version": "26.1218.51550",
+    "url": "https://persistent.oaistatic.com/codex-app-prod/ChatGPT-darwin-arm64-26.1218.51550.zip",
+    "sha256": "c8dac12ed4fc2bfb8cb8c4cffde6069229f1a1e70ec3d6f550afd621dc13299b",
+    "app": "ChatGPT.app",
+    "team": "2DC432GLL2",
+    "ids": [
+      "com.openai.codex"
+    ]
+  },
+  "claude": {
+    "version": "20.3155.1,36341367c8cb1f07dc05a61b28902830e86018f4",
+    "url": "https://downloads.claude.ai/releases/darwin/universal/20.3155.1/Claude-36341367c8cb1f07dc05a61b28902830e86018f4.zip",
+    "sha256": "0b9b6cd05c500d56c5bb2ac48a2fdbd3e13206d7e8577eb3d49cef2da717bea4",
+    "app": "Claude.app",
+    "team": "Q6L2SF6YDW",
+    "ids": [
+      "com.anthropic.claudefordesktop"
+    ]
+  },
+  "discord": {
+    "version": "0.0.429",
+    "url": "https://stable.dl2.discordapp.net/distro/app/stable/osx/universal/0.0.429/Discord.dmg",
+    "sha256": "7372306e80395be681a387b18c6d41d6ee27e631d7172081a455ce7688fdf576",
+    "app": "Discord.app",
+    "team": "53Q6R32WPB",
+    "ids": [
+      "com.hnc.Discord"
+    ]
+  },
+  "docker-desktop": {
+    "version": "4.103.0,249122",
+    "url": "https://desktop.docker.com/mac/main/arm64/249122/Docker.dmg",
+    "sha256": "2e2c002a2d9c0a673145115f3cdbe07fc2ab2e9166be269eb414f359f9d07f7e",
+    "app": "Docker.app",
+    "team": "9BNSXJN65R",
+    "ids": [
+      "com.docker.docker"
+    ]
+  },
+  "figma": {
+    "version": "126.13.7",
+    "url": "https://desktop.figma.com/mac-arm/Figma-126.13.7.zip",
+    "sha256": "1a79d5ba9ee81b4a5c0be6c0df990804f6b73a93e338b9eb305d55b357fb4f44",
+    "app": "Figma.app",
+    "team": "T8RA8NE3B7",
+    "ids": [
+      "com.figma.Desktop"
+    ]
+  },
+  "firefox": {
+    "version": "162.0.2",
+    "url": "https://download-installer.cdn.mozilla.net/pub/firefox/releases/162.0.2/mac/en-US/Firefox%20162.0.2.dmg",
+    "sha256": "ee89a010cdb8febbc9883fa48b690f5c301971a0ea40050920242a50bacb62e6",
+    "app": "Firefox.app",
+    "team": "43AQ936H96",
+    "ids": [
+      "org.mozilla.firefox"
+    ]
+  },
+  "google-chrome": {
+    "app": "Google Chrome.app",
+    "team": "EQHXZ8M8AV",
+    "ids": [
+      "com.google.Chrome"
+    ],
+    "from": "nixpkgs"
+  },
+  "granola": {
+    "version": "7.971.5",
+    "url": "https://dr2v7l5emb758.cloudfront.net/7.971.5/Granola-7.971.5-mac-universal.dmg",
+    "sha256": "6ac60dd0db618af9c2ebe2bf49590125f9d3aebdf04cd907d3d906f0aa9a9845",
+    "app": "Granola.app",
+    "team": "QZ7DHHLN25",
+    "ids": [
+      "com.granola.app"
+    ]
+  },
+  "grok-build-app": {
+    "version": "3.36.4,5bc9968f8fd296fb222e9752a5194c9ae05aa76c",
+    "url": "https://downloads.cursor.com/production/5bc9968f8fd296fb222e9752a5194c9ae05aa76c/darwin/arm64/Cursor-darwin-arm64.zip",
+    "sha256": "3d21af7ddfd734833bc7df6d70936db3027f716f4927b2f005fcef5147b8b846",
+    "app": "Grok Build.app",
+    "team": "VDXQ22DGB9",
+    "ids": [
+      "com.todesktop.230313mzl4w4u92"
+    ],
+    "formerly": [
+      "Cursor.app"
+    ],
+    "bins": {
+      "cursor": "Contents/Resources/app/bin/code",
+      "grok-build": "Contents/Resources/app/bin/grok-build"
+    }
+  },
+  "notion": {
+    "version": "7.48.0",
+    "url": "https://desktop-release.notion-static.com/Notion-7.48.0-arm64.dmg",
+    "sha256": "d9138909b74e7c40666f714e0d7cd79e11129e77260c1246ae40b4314d871c8b",
+    "app": "Notion.app",
+    "team": "LBQJ96FQ8D",
+    "ids": [
+      "notion.id"
+    ]
+  },
+  "obs": {
+    "version": "33.0.3",
+    "url": "https://cdn-fastly.obsproject.com/downloads/obs-studio-33.0.3-macos-apple.dmg",
+    "sha256": "92212873b6f84c54285203cac3f846590ac00dfad76b312cf266100ff5edf0c8",
+    "app": "OBS.app",
+    "team": "2MMRE5MTB8",
+    "ids": [
+      "com.obsproject.obs-studio"
+    ]
+  },
+  "orca": {
+    "version": "1.4.323",
+    "url": "https://github.com/stablyai/orca/releases/download/v1.4.323/orca-macos-arm64.dmg",
+    "sha256": "a03737e0ac312e60bd3048ea1b7e3bf30f49256a965c7ae2962379a0fce900be",
+    "app": "Orca.app",
+    "team": "6CX3WHS9HZ",
+    "ids": [
+      "com.stablyai.orca"
+    ],
+    "cask": "stablyai/orca/orca",
+    "from": {
+      "repo": "stablyai/orca",
+      "asset": "orca-macos-arm64.dmg"
+    },
+    "bins": {
+      "orca": "Contents/Resources/bin/orca"
+    }
+  },
+  "raycast": {
+    "version": "2.18.1.0",
+    "url": "https://x.raycast-releases.com/download?platform=macos&architecture=arm64&version=2.18.1.0",
+    "sha256": "8c6d8b8e03d3b66b9f1cad9bd9cb4ab9e16846ec3e17ddb1255762c2ba93369d",
+    "app": "Raycast.app",
+    "team": "SY64MV22J9",
+    "ids": [
+      "com.raycast.macos"
+    ]
+  },
+  "readdle-spark": {
+    "version": "3.34.0.142143",
+    "url": "https://downloads.sparkmailapp.com/Spark3/mac/dist/3.34.0.142143/Spark.zip",
+    "sha256": "263b75871aebfa10cd3f42d461e20042cd1314b18c42b7e483ac36d2dc4a231a",
+    "app": "Spark Desktop.app",
+    "team": "3L68KQB4HG",
+    "ids": [
+      "com.readdle.SparkDesktop"
+    ]
+  },
+  "signal": {
+    "version": "8.39.3",
+    "url": "https://updates.signal.org/desktop/signal-desktop-mac-arm64-8.39.3.zip",
+    "sha256": "e5becc905ee2072bdbe8150a175865575126d6337eadecbb4ca5deaa0238d9f0",
+    "app": "Signal.app",
+    "team": "U68MSDN6DR",
+    "ids": [
+      "org.whispersystems.signal-desktop"
+    ]
+  },
+  "slack": {
+    "version": "4.53.304",
+    "url": "https://downloads.slack-edge.com/desktop-releases/mac/arm64/4.53.304/Slack-4.53.304-macOS.dmg",
+    "sha256": "70da5cd541b5f7843f496e152c5e18e9f00dbc7a49bd192262e8c39c26710ba3",
+    "app": "Slack.app",
+    "team": "BQR82RBBHL",
+    "ids": [
+      "com.tinyspeck.slackmacgap"
+    ]
+  },
+  "telegram": {
+    "version": "13.5.0,283726",
+    "url": "https://osx.telegram.org/updates/Telegram-13.5.0.283726.app.zip",
+    "sha256": "22d3f1f6af7a04841829d4dc6ee3b05731d20d7d6d2bb412c9e58c4ba650e75a",
+    "app": "Telegram.app",
+    "team": "6N38VWS5BX",
+    "ids": [
+      "ru.keepcoder.Telegram"
+    ]
+  },
+  "thebrowsercompany-dia": {
+    "version": "1.63.0,94068",
+    "url": "https://releases.diabrowser.com/release/Dia-1.63.0-94068.zip",
+    "sha256": "d14f42df9d4ec06001807d595ab797c9fafd251234096b0d3aa06b8b76997f65",
+    "app": "Dia.app",
+    "team": "S6N382Y83G",
+    "ids": [
+      "company.thebrowser.dia"
+    ]
+  }
+}

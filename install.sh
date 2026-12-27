@@ -136,9 +136,10 @@ link_item "$DOTFILES_DIR/.config/macos" "$HOME/.config/macos"
 link_item "$DOTFILES_DIR/.config/karabiner" "$HOME/.config/karabiner"
 link_item "$DOTFILES_DIR/.config/ghostty" "$HOME/.config/ghostty"
 link_item "$DOTFILES_DIR/.config/starship.toml" "$HOME/.config/starship.toml"
-# Link only the global ignore file: ~/.config/git may also hold machine-local
+# Link only tracked entries: ~/.config/git may also hold machine-local
 # hooks and identity includes that must stay outside this repository.
 link_item "$DOTFILES_DIR/.config/git/ignore" "$HOME/.config/git/ignore"
+link_item "$DOTFILES_DIR/.config/git/1password" "$HOME/.config/git/1password"
 link_item "$DOTFILES_DIR/.config/fish" "$HOME/.config/fish"
 # Raycast stores its access token in ~/.config/raycast/config.json.
 link_item "$DOTFILES_DIR/.config/raycast/script-commands" "$HOME/.config/raycast/script-commands"

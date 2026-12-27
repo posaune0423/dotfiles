@@ -1,0 +1,62 @@
+# What a new Mac goes through, with start/unix.sh. Only by hand, because it installs
+# every app and takes a long time on a macOS runner.
+name: Set up a clean Mac
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mac-setup:
+    name: Set up a clean Mac
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Record the runner image's inventory
+        run: bun --no-env-file scripts/check-drift.ts --snapshot-runner-inventory > "$RUNNER_TEMP/runner-inventory.json"
+
+      # Nobody is signed in to the App Store here.
+      - name: Leave out the App Store apps
+        run: |
+          mkdir -p ~/.config/dotfiles-private
+          {
+            echo "{ lib, ... }: { homebrew.extraConfig = lib.mkForce ''"
+            grep -v '^mas ' .config/homebrew/Brewfile
+            echo "''; }"
+          } > ~/.config/dotfiles-private/darwin.nix
+
+      - name: Run the start command
+        run: sh start/unix.sh --yes --revision "$GITHUB_SHA" < /dev/null
+
+      - name: Make HTTPS requests from every shell
+        run: PATH="/run/current-system/sw/bin:$PATH" sh ~/ghq/github.com/posaune0423/dotfiles/scripts/verify_https.sh
+
+      - name: Run it again
+        run: |
+          readlink /run/current-system > "$RUNNER_TEMP/before"
+          sh start/unix.sh --yes --revision "$GITHUB_SHA" < /dev/null
+          readlink /run/current-system | diff "$RUNNER_TEMP/before" -
+
+      - name: Compare the settings with what the repository declares
+        run: |
+          cd ~/ghq/github.com/posaune0423/dotfiles
+          export PATH="/run/current-system/sw/bin:$PATH"
+          status=0
+          /run/current-system/sw/bin/just check-drift --expected-runner-inventory "$RUNNER_TEMP/runner-inventory.json" || status=$?
+          case "$status" in
+            0) ;;
+            1) echo "::error::Unexpected drift remains after setup." ;;
+            2) echo "::error::Part of the drift check could not be completed." ;;
+            *) echo "::error::The drift command failed (exit $status)." ;;
+          esac
+          exit "$status"

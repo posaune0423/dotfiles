@@ -1,13 +1,10 @@
 #!/bin/sh
 # Make ./result the running environment, if scripts/build.sh tested it.
-# Called by `nix run .#apply`. Asks for the sudo password.
+# Called by `nix run .#apply`. Asks for the sudo password,
+# but not for a home folder on Linux, which belongs to the user.
+#   sh scripts/apply.sh [<command that must succeed first>...]
+# The command also gets `--before-apply <the build>`.
 set -eu
-
-# `just apply` hands its arguments on to here. None has a meaning yet.
-if [ "$#" -gt 0 ]; then
-  echo "[fail] unknown option: $1" >&2
-  exit 2
-fi
 
 cd "$(dirname -- "$0")/.."
 if [ ! -x ./result/activate ]; then
@@ -19,5 +16,15 @@ if [ ! -e ./result-checked ] || [ "$(readlink -f ./result-checked)" != "$build" 
   echo "[fail] the last build did not pass its checks; run the build command again" >&2
   exit 1
 fi
+[ "$#" -eq 0 ] || "$@" --before-apply "$build"
+if [ -e "$build/home-path" ]; then
+  exec "$build/activate"
+fi
+if [ -x "$build/bin/switch-to-configuration" ]; then
+  set -- "$build/bin/switch-to-configuration" switch # NixOS
+else
+  sh scripts/agent-clis.sh --check
+  set -- "$build/activate"
+fi
 sudo nix-env -p /nix/var/nix/profiles/system --set "$build"
-sudo "$build/activate"
+sudo "$@"

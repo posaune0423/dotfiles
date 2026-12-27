@@ -1,0 +1,28 @@
+# What `just check-drift` stays quiet about, each with a reason. kind is setting,
+# app, agent, brew, npm, mise, cargo, or uv; a name may end in *.
+#
+# This file is public. Private and work-related names go in the same form in
+# ~/.config/dotfiles-private/unmanaged.toml. Do not list a difference to hide it:
+# add it to the config, remove it from the Mac, or leave it reported.
+#
+# What Nix cannot do is in docs/manual-steps.md.
+
+[[ignore]]
+kind = "agent"
+name = "org.nixos.darwin-store"
+reason = "The Nix installer mounts /nix with it, before anything from Nix can run."
+
+[[ignore]]
+kind = "agent"
+name = "com.google.GoogleUpdater.*"
+reason = "Chrome installs its updater itself; Chrome comes from the Brewfile."
+
+[[ignore]]
+kind = "app"
+name = "Claude Code URL Handler.app"
+reason = "Claude Code creates it to open its links; Claude Code comes from nix/tools.nix."
+
+[[ignore]]
+kind = "uv"
+name = "blender-mcp"
+reason = "`just blender-mcp` installs it at a version this repository pins."

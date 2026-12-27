@@ -12,7 +12,7 @@ BIN="$TEST_ROOT/bin"
 EDITOR_DIR="$TEST_HOME/Library/Application Support/Code - Insiders/User"
 BACKUPS="$TEST_HOME/.dotfiles-backup"
 
-mkdir -p "$CHECKOUT/.config/git" "$CHECKOUT/.vscode" "$TEST_HOME/.config/git" "$EDITOR_DIR" "$BIN"
+mkdir -p "$CHECKOUT/.config/git/1password" "$CHECKOUT/.vscode" "$TEST_HOME/.config/git" "$EDITOR_DIR" "$BIN"
 git init -q --template= "$CHECKOUT"
 cp "$REPO_ROOT/install.sh" "$CHECKOUT/"
 touch "$CHECKOUT/.bash_profile" "$CHECKOUT/.gitconfig" "$CHECKOUT/.zshenv" "$CHECKOUT/.config/git/ignore"
@@ -69,6 +69,8 @@ require "editor settings find the checkout" test "$(readlink "$EDITOR_DIR/settin
 require "absent editor directories are skipped" test ! -e "$TEST_HOME/Library/Application Support/Code"
 require "private Git settings stay local" test "$(cat "$TEST_HOME/.gitconfig.local")" = "private Git settings"
 require "private Git hooks stay local" test "$(cat "$TEST_HOME/.config/git/local")" = "private hooks"
+require "1Password helpers are linked" test "$(readlink "$TEST_HOME/.config/git/1password")" = "$CHECKOUT/.config/git/1password"
+require "the 1Password switch stays off" test ! -e "$TEST_HOME/.config/dotfiles-private/1password.gitconfig"
 
 installer --yes > /dev/null
 set -- "$BACKUPS"/*

@@ -4,6 +4,26 @@
   perSystem =
     { lib, pkgs, ... }:
     let
+      # A Mac has its own file in nix/hosts/darwin once its name matches one.
+      # DOTFILES_HOST picks the file before the first switch sets that name.
+      pickHost = ''
+        host="''${DOTFILES_HOST:-$(/usr/sbin/scutil --get LocalHostName 2> /dev/null || true)}"
+        if [ -z "$host" ] || [ ! -e "nix/hosts/darwin/$host.nix" ]; then
+          if [ -n "''${DOTFILES_HOST:-}" ]; then
+            echo "nix/hosts/darwin/$host.nix does not exist" >&2
+            exit 1
+          fi
+          host=default
+        fi
+      '';
+      driftScripts = lib.fileset.toSource {
+        root = ../../scripts;
+        fileset = lib.fileset.unions [
+          ../../scripts/check-drift.ts
+          ../../scripts/check-drift
+        ];
+      };
+      checkDrift = "${lib.getExe pkgs.bun} --no-env-file --no-install ${driftScripts}/check-drift.ts";
       app = description: text: {
         type = "app";
         program = lib.getExe (
@@ -21,26 +41,27 @@
     {
       apps = {
         build = app "Build this Mac's environment into ./result and test it, without activating it" ''
-          # A Mac has its own file in nix/hosts/darwin once its name matches one.
-          # DOTFILES_HOST picks the file before the first `apply` sets that name.
-          host="''${DOTFILES_HOST:-$(/usr/sbin/scutil --get LocalHostName 2> /dev/null || true)}"
-          if [ -z "$host" ] || [ ! -e "nix/hosts/darwin/$host.nix" ]; then
-            if [ -n "''${DOTFILES_HOST:-}" ]; then
-              echo "nix/hosts/darwin/$host.nix does not exist" >&2
-              exit 1
-            fi
-            host=default
-          fi
+          ${pickHost}
           echo "building the configuration nix/hosts/darwin/$host.nix" >&2
           exec /bin/sh scripts/build.sh "darwinConfigurations.$host.system" "$@"
         '';
-        apply = app "Activate the tested ./result (asks for the sudo password)" ''
-          exec /bin/sh scripts/apply.sh "$@"
+        check-drift = app "Compare this Mac with the config; changes nothing" ''
+          ${pickHost}
+          exec ${checkDrift} --config "darwinConfigurations.$host" "$@"
+        '';
+        # The drift check stops when a value changed outside Nix would be lost
+        # (--overwrite goes on).
+        apply = app "Show the drift, then activate the tested ./result (asks for the sudo password)" ''
+          ${pickHost}
+          exec /bin/sh scripts/apply.sh ${checkDrift} --config "darwinConfigurations.$host" "$@"
         '';
         rollback = app "Return to the previous generation (asks for the sudo password)" ''
           sudo nix-env -p /nix/var/nix/profiles/system --rollback
           sudo /nix/var/nix/profiles/system/activate
         '';
-      };
+      }
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
+        import ./linux-apps.nix { inherit app checkDrift; }
+      );
     };
 }

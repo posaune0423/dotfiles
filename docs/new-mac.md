@@ -5,48 +5,29 @@
 > [!NOTE]
 > この手順を空のMacで通しで試したことは、まだありません。構成のビルドはCIのmacOSで確認しています。
 
-## 1. 準備
+## 手順
 
 1. Appleのアカウントでサインインし、App Storeを一度開きます。App Storeのアプリを入れるのに必要です。
 2. システム設定でソフトウェアアップデートを済ませます。
-3. `xcode-select --install`で、Gitを含むコマンドラインツールを入れます。
+3. [README](../README.md#quick-start)のMac用のコマンドを実行します。
+4. [手で行うこと](manual-steps.md#mac)を済ませます。
 
-## 2. Nixを入れる
+コマンドは、次の順に入れて有効にします。もう入っているものは飛ばします。
 
-公式インストーラーの版とハッシュを固定して使います。CIと同じ版です。
+| 入れるもの | 確かめ方 |
+|---|---|
+| Appleのコマンドラインツール | Appleのインストーラー。開いた画面で「インストール」を押す |
+| Nix | 版とハッシュを固定。CIと同じ版 |
+| Homebrew | 版とハッシュを固定し、`Homebrew.pkg`の署名者も比べる。Nixに移せないアプリとApp Storeのアプリに使う |
+| このリポジトリ | コミットを固定して`~/ghq/github.com/posaune0423/dotfiles`にclone。リンクがこの場所を指すので、動かさない |
+| Claude CodeとCodex | 未導入の場合は、版を固定したClaude Codeの公式バイナリと、コミットを固定したCodexの公式インストーラーを使う。固定のSHA-256が一致したものだけを実行する。導入済みのCLIはそのまま使い、ビルド前に起動を確認する。[公式版への移行と更新](nix-migration.md#4-claude-codeとcodexを公式インストールに切り替える) |
 
-```sh
-curl -fsSL https://releases.nixos.org/nix/nix-2.34.6/install -o /tmp/install-nix
-echo "bf6d12da4aeaae38ab509dc736df648597bcdee051046ea76d3d53d5b18fa54a  /tmp/install-nix" | shasum -a 256 -c -
-sh /tmp/install-nix --daemon
-```
-
-終わったら新しいターミナルを開きます。
-
-## 3. Homebrewを入れる
-
-残りのアプリとApp Storeのアプリに使います。[Homebrewのリリース](https://github.com/Homebrew/brew/releases/latest)から署名付きの`Homebrew.pkg`をダウンロードし、署名を確かめて開きます。
-
-```sh
-pkgutil --check-signature ~/Downloads/Homebrew.pkg
-```
-
-## 4. ビルドして有効にする
-
-```sh
-git clone --recurse-submodules https://github.com/posaune0423/dotfiles.git ~/ghq/github.com/posaune0423/dotfiles
-cd ~/ghq/github.com/posaune0423/dotfiles
-export NIX_CONFIG="experimental-features = nix-command flakes"
-nix run '.#build'
-nix run '.#apply'
-```
-
-- cloneの場所は変えないでください。リンクがこの場所を指します。
-- `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、もう一度`nix run '.#apply'`を実行します。
+- `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、同じコマンドをもう一度実行します。
 - アプリの管理を許可するか聞かれたら、ターミナルに許可します。
+- `stages.seedApps`を有効にする場合は、clone先で `nix shell --inputs-from . nixpkgs#bun -c bun scripts/nix-bump.ts seeds` を実行してからビルドして切り替えます。`[fail] ... was not placed`と出たアプリは、`just update seed/<名前>`で版を上げてからやり直します([詳しく](seed-apps.md))。
 - 次からは`just build`と`just apply`が使えます。
 
-ここまでで、CLIツール、アプリ、フォント、リンク、システム設定が揃います。sudoのTouch ID、ダークモード、キーリピート、トラックパッド、Finder、Dock、スクリーンショットの形式も含みます。
+ここまでで、CLIツール、アプリ、フォント、リンク、システム設定が揃います。sudoのTouch ID、ダークモード、キーリピート、トラックパッド、Finder、Dock、スクリーンショットの形式、言語と地域、Spotlightのショートカットを切ることも含みます。
 
 ## Macごとに変えたいとき
 
@@ -61,17 +42,3 @@ nix run '.#apply'
 ```
 
 最初の1回は`git add`してから`DOTFILES_HOST=<名前> nix run '.#build'`でビルドします。`hostName`とファイル名が同じなら、次からは`just build`が自動でこのファイルを選びます。リポジトリは公開なので、アカウント名と公開したくないマシン名は書きません。ユーザー名は省くとビルドした人のものになり、マシン名は`~/.config/dotfiles-private/darwin.nix`に`dotfiles.hostName`として書けます。
-
-## 5. 手で行うこと
-
-1. ログアウトして入り直します。キーリピートはログイン時に読み込まれます。
-2. ログインシェルをfishにするなら`chsh -s /run/current-system/sw/bin/fish`を実行します。`/nix`がマウントできないとログインシェルも動かなくなるので、心配なら標準のzshのままにします。
-3. Karabiner-Elementsを開き、ドライバー拡張と入力監視を許可します。Caps LockをControlにする設定は、許可したあとに効きます。
-4. Raycast、Superwhisper、MonitorControlなどを開き、求められた権限を許可します。
-5. `~/.gitconfig.local`と、このMacだけのサービスを書く`~/.config/dotfiles-private/darwin.nix`を、必要なら置きます。
-6. `sudo brew services start tailscale`と`sudo tailscale up`で、リモート接続を用意します。
-7. Rustを使うなら`rustup default stable`を実行します。
-8. Vite+を使うなら、入れたあとに`vp env off`を実行します。Node.jsとパッケージマネージャーは、Nixのものが優先されます([公式の説明](https://viteplus.dev/guide/env#environment-modes))。
-9. Dockに置くアプリを並べます。並びは設定に入れていないので、切り替えても消えません。
-
-Rosettaは入れません。今のMacでも動いておらず、Intel用のコマンドは実行できません。必要になったら`softwareupdate --install-rosetta`で入れます。

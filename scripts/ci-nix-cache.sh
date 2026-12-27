@@ -13,11 +13,15 @@ case "$1" in
     mkdir -p "$folder"
     # The daemon reads as root and takes unsigned packages only from this folder.
     printf 'extra-substituters = file://%s?trusted=1\n' "$folder" | sudo tee -a /etc/nix/nix.conf > /dev/null
-    sudo launchctl kickstart -k system/org.nixos.nix-daemon
+    if [ "$(uname)" = Darwin ]; then
+      sudo launchctl kickstart -k system/org.nixos.nix-daemon
+    else
+      sudo systemctl restart nix-daemon
+    fi
     ;;
   save)
     # shellcheck disable=SC2016 # a Nix expression
-    nix eval --raw '.#packages.aarch64-darwin' --apply \
+    nix eval --raw ".#packages.$(nix eval --impure --raw --expr builtins.currentSystem)" --apply \
       'all: builtins.concatStringsSep "" (map (p: "${p.outPath}\n") (builtins.filter (p: p.ciCache or false) (builtins.attrValues all)))' |
       while read -r path; do
         # A pull request builds only what changed.

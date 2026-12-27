@@ -4,6 +4,12 @@
 pkgs:
 let
   inherit (pkgs) lib;
+  inherit (pkgs.stdenv.hostPlatform)
+    system
+    node
+    isDarwin
+    isLinux
+    ;
 
   npmCli = pkgs.callPackage ./npm-cli.nix { nodejs = pkgs.nodejs_26; };
 
@@ -19,17 +25,12 @@ let
         "cloudflare"
       ];
     };
-    codex = {
-      package = "@openai/codex";
-      bins = [ "codex" ];
-    };
     ntn = {
       package = "ntn";
       bins = [ "ntn" ];
-      platforms = lib.platforms.darwin;
       # What `install.cjs install` does: put this platform's binary in bin/.
       postInstall = ''
-        install -m755 "$packageRoot/dist/ntn-darwin-arm64/ntn" "$packageRoot/bin/ntn"
+        install -m755 "$packageRoot/dist/ntn-${node.platform}-${node.arch}/ntn" "$packageRoot/bin/ntn"
       '';
     };
     opencli = {
@@ -66,40 +67,50 @@ let
   };
 
   releases = lib.importJSON ./releases.json;
+
+  # `systems` has what the publisher offers and this repository pins. A system
+  # that is not in it cannot use the tool.
   releaseBinary =
     name: spec:
     let
       version = lib.removePrefix "v" spec.tag;
-      asset = lib.replaceStrings [ "{version}" ] [ version ] spec.asset;
+      inherit (spec.systems.${system} or (throw "${name} has no download for ${system}")) target sha256;
+      fill = lib.replaceStrings [ "{version}" "{target}" ] [ version target ];
     in
     pkgs.stdenvNoCC.mkDerivation {
       pname = name;
       inherit version;
       src = pkgs.fetchurl {
-        url = "https://github.com/${spec.repo}/releases/download/${spec.tag}/${asset}";
-        inherit (spec) sha256;
+        url = "https://github.com/${spec.repo}/releases/download/${spec.tag}/${fill spec.asset}";
+        inherit sha256;
       };
       nativeBuildInputs = [
         pkgs.unzip
         pkgs.makeWrapper
+      ]
+      ++ lib.optional isLinux pkgs.autoPatchelfHook;
+      buildInputs = lib.optionals isLinux [
+        pkgs.stdenv.cc.cc.lib
+        pkgs.zlib
       ];
       sourceRoot = ".";
-      # The binaries carry the vendor's code signature; stripping breaks it.
+      # On macOS the binaries carry the vendor's code signature, and stripping or
+      # patching breaks it. On Linux they need the C library from Nix.
       dontStrip = true;
-      dontFixup = true;
+      dontFixup = isDarwin;
       installPhase = ''
         mkdir -p $out/bin $out/libexec
         cp -R . $out/libexec/${name}
         ${lib.concatStrings (
           lib.mapAttrsToList (bin: path: ''
-            chmod +x "$out/libexec/${name}/${path}"
-            makeWrapper "$out/libexec/${name}/${path}" "$out/bin/${bin}"
+            chmod +x "$out/libexec/${name}/${fill path}"
+            makeWrapper "$out/libexec/${name}/${fill path}" "$out/bin/${bin}"
           '') spec.bins
         )}
       '';
       meta = {
         mainProgram = lib.head (lib.attrNames spec.bins);
-        platforms = lib.platforms.darwin; # the pinned assets
+        platforms = lib.attrNames spec.systems;
       };
     };
 in
@@ -128,10 +139,6 @@ npmClis
     '';
   };
 
-  # `manifest` is nixpkgs' own argument. If `just update` brings a nixpkgs
-  # that renamed it, evaluation fails here, before anything is built.
-  claude-code = pkgs.claude-code.override { manifest = lib.importJSON ./claude-code.json; };
-
   # HashiCorp's own build. cache.nixos.org has none because of the licence, and
   # compiling it with its tests takes CI eight minutes.
   terraform =
@@ -141,17 +148,20 @@ npmClis
     pkgs.stdenvNoCC.mkDerivation {
       pname = "terraform";
       inherit (lock) version;
-      src = pkgs.fetchurl { inherit (lock) url sha256; };
+      src = pkgs.fetchurl (lock.systems.${system} or (throw "terraform has no download for ${system}"));
       nativeBuildInputs = [ pkgs.unzip ];
       sourceRoot = ".";
       # Any change to the file breaks HashiCorp's code signature.
       dontFixup = true;
       installPhase = ''
         install -Dm755 terraform $out/bin/terraform
+      ''
+      + lib.optionalString isDarwin ''
         ${import ./signed-by.nix "D38WU7D763" "$out/bin/terraform"}
       '';
       meta = {
         license = lib.licenses.bsl11;
+        platforms = lib.attrNames lock.systems;
         mainProgram = "terraform";
       };
     };
