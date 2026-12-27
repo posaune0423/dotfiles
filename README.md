@@ -19,12 +19,14 @@ just check    # このリポジトリの検査をすべて動かす
 
 ```text
 flake.nix            入力の一覧
-nix/flake/           ホスト、検査、nix runのコマンド
+nix/flake/           構成の組み立て、検査、nix runのコマンド
+nix/hosts/darwin/    Macごとの違い(1台1ファイル)
 nix/tools.nix        CLIツール
 nix/apps.nix         Macアプリとフォント
 nix/packages/        nixpkgsに無いツール、更新を急ぐツール
 nix/modules/darwin/  システム設定、Homebrew、デーモン
-nix/modules/home/    リンク、ログイン時のサービス(programs/に1プログラム1ファイル)
+nix/modules/host.nix ユーザー名、ホーム、マシン名、cloneの場所
+nix/modules/home/    リンク、ログイン時のサービス。programs/は全OS共通、darwin/とlinux/はそのOSだけ
 ```
 
 ### Nixを使わずにリンクだけを張る
