@@ -144,7 +144,7 @@ sh scripts/restore-dotfile-links.sh
 向け直す前にガベージコレクションをすると、リンクが切れます。スクリプトは切れたリンクを消さずに`[warn]`で示し、エラーで終わります。そのときはcloneで`install.sh`を実行します。切れたリンクを`~/.dotfiles-backup`に退避して、cloneへ張り直します。
 
 ```sh
-cd ~/ghq/github.com/posaune0423/dotfiles && sh ./install.sh --no-update
+cd ~/ghq/github.com/posaune0423/dotfiles && sh ./install.sh
 ```
 
 ### 2. 固定パスを書き換える
