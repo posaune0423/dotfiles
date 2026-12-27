@@ -24,6 +24,7 @@
 
 - `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、同じコマンドをもう一度実行します。
 - アプリの管理を許可するか聞かれたら、ターミナルに許可します。
+- `stages.seedApps`を有効にする場合は、clone先で `nix shell --inputs-from . nixpkgs#bun -c bun scripts/nix-bump.ts seeds` を実行してからビルドして切り替えます。`[fail] ... was not placed`と出たアプリは、`just update seed/<名前>`で版を上げてからやり直します([詳しく](seed-apps.md))。
 - 次からは`just build`と`just apply`が使えます。
 
 ここまでで、CLIツール、アプリ、フォント、リンク、システム設定が揃います。sudoのTouch ID、ダークモード、キーリピート、トラックパッド、Finder、Dock、スクリーンショットの形式、言語と地域、Spotlightのショートカットを切ることも含みます。

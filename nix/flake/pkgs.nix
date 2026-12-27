@@ -18,6 +18,9 @@
               nixpkgs = inputs.nixpkgs.outPath;
               names = (import ../apps.nix final).user;
             };
+            dotfiles-seed = final.callPackage ../packages/dotfiles-seed.nix {
+              nixpkgs = inputs.nixpkgs.outPath;
+            };
             postgresql-client = final.callPackage ../packages/postgresql-client.nix { };
           })
         ];

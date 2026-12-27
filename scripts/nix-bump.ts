@@ -7,6 +7,7 @@
 //   bun scripts/nix-bump.ts <name> [--now | --version <version>]
 //   bun scripts/nix-bump.ts apps      (only the names in apps.json)
 //   bun scripts/nix-bump.ts <Homebrew cask> --team <Apple team ID> [--app <name.app>]   (add an app)
+//   bun scripts/nix-bump.ts seeds     (every seed/<name>)
 //
 // By default only versions published at least MIN_AGE_DAYS ago are taken, so a
 // hijacked release has time to be noticed and pulled. Apps wait APP_MIN_AGE_DAYS. `--now` takes the newest
@@ -19,11 +20,12 @@ import { join } from "node:path";
 
 export const MIN_AGE_DAYS = 3;
 /**
- * Six hours, only for apps.json. A hijacked download or cask does not build
- * there: the app needs the vendor's own Developer ID signature. What is left is
- * a vendor whose release process was taken over, and the self-updating copy of
+ * Six hours for apps.json and seeds.json. A hijacked download or cask does not
+ * build there: the app needs the vendor's own Developer ID signature. What is left
+ * is a vendor whose release process was taken over, and the self-updating copy of
  * the same app would have no delay at all. The hours skip releases that are
- * replaced on the same day. Nothing else in nix/packages has that check.
+ * replaced on the same day. Three days would stop apps that publish daily, because
+ * the cask API offers only the newest version. Nothing else has that check.
  */
 export const APP_MIN_AGE_DAYS = 0.25;
 const DAY = 86_400_000;
@@ -60,6 +62,13 @@ type Release = {
 };
 type GitSource = { repo: string; tag: string; hash: string };
 export type App = { version: string; url: string; sha256: string; team: string; app: string; bins?: Record<string, string> };
+/** `cask` is the Brewfile's name for it, where that differs. */
+type Seed = App & {
+  ids: string[];
+  formerly?: string[];
+  cask?: string;
+  from?: "nixpkgs" | { repo: string; asset: string };
+};
 type GithubRelease = {
   tag_name: string;
   published_at: string;
@@ -340,7 +349,50 @@ function createSources(deps: Deps): Source[] {
     },
   };
 
-  return [npm, releases, git, terraform, apps];
+  // The names start with `seed/`, because an app can be in apps.json as well.
+  const seedsFile = file("seeds.json");
+  const seedName = (name: string) => name.slice("seed/".length);
+  const seeds: Source = {
+    minAgeDays: APP_MIN_AGE_DAYS,
+    current: () =>
+      Object.fromEntries(
+        Object.entries(read<Record<string, Seed>>(seedsFile))
+          // Those move with `just update nixpkgs`.
+          .filter(([, { from }]) => from !== "nixpkgs")
+          .map(([name, { version }]) => [`seed/${name}`, version]),
+      ),
+    published(name) {
+      const { from } = read<Record<string, Seed>>(seedsFile)[seedName(name)]!;
+      return typeof from === "object" ? releaseVersions(from.repo) : apps.published(seedName(name), { now: false });
+    },
+    async lock(prefixed, { version }) {
+      const name = seedName(prefixed);
+      const all = read<Record<string, Seed>>(seedsFile);
+      const before = all[name]!;
+      const { from } = before;
+      if (typeof from === "object") {
+        const release = await releaseOf(from.repo, version);
+        const digest = release.assets.find((asset) => asset.name === from.asset)?.digest;
+        if (!digest?.startsWith("sha256:")) throw new Error(`${from.repo} ${release.tag_name} has no SHA-256 for ${from.asset}`);
+        const url = `https://github.com/${from.repo}/releases/download/${release.tag_name}/${from.asset}`;
+        write(seedsFile, { ...all, [name]: { ...before, version, url, sha256: digest.slice("sha256:".length) } });
+        return;
+      }
+      const found = await cask(name);
+      if (found.version !== version) throw new Error(`${name} changed to ${found.version} while it was read; run this again`);
+      const next = lockCask(name, found);
+      if (next.app !== before.app) {
+        throw new Error(
+          `${name} now installs ${next.app}, not ${before.app}. Verify it is the same app, set app to ${next.app}, and add ${before.app} to formerly in seeds.json before retrying`,
+        );
+      }
+      const updated = { ...before, ...next };
+      if (!("bins" in next)) delete updated.bins;
+      write(seedsFile, { ...all, [name]: updated });
+    },
+  };
+
+  return [npm, releases, git, terraform, apps, seeds];
 }
 
 /** What apps.nix needs from a cask, or an error when Nix cannot pin it. */
@@ -367,6 +419,8 @@ export function lockCask(
       if (!Array.isArray(artifact.binary)) return [];
       const [path, options] = artifact.binary as [unknown, { target?: string }?];
       if (typeof path !== "string" || !path.startsWith(inApp)) return [];
+      // Docker Desktop makes its links in /usr/local/bin itself.
+      if (options?.target?.startsWith("/")) return [];
       const bin = options?.target ?? path.split("/").at(-1)!;
       if (!/^[\w.-]+$/.test(bin) || !/^[\w ./+-]+$/.test(path.slice(inApp.length))) {
         throw new Error(`${name} has an unexpected command: ${bin.slice(0, 40)}`);
@@ -493,6 +547,18 @@ async function main(args: string[]) {
   }
   if (name === "apps") {
     for (const app of bumper.apps()) console.log(app);
+    return;
+  }
+  if (name === "seeds") {
+    for (const [seed, before] of Object.entries(bumper.current()).filter(([entry]) => entry.startsWith("seed/"))) {
+      try {
+        const after = await bumper.bump(seed, { now: false });
+        console.log(before === after ? `${seed} stays at ${before}` : `${seed} ${before} -> ${after}`);
+      } catch (error) {
+        console.error(`[fail] ${seed}: ${error instanceof Error ? error.message : String(error)}`);
+        process.exitCode = 1;
+      }
+    }
     return;
   }
   if (name === "outdated") {

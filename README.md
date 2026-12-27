@@ -46,6 +46,10 @@ just check    # このリポジトリの検査をすべて動かす
 just check-drift # 設定と実際のMacの違いを見る。何も変えない
 ```
 
+### Chromeの拡張機能
+
+macOSでは、Home ManagerでChrome Web Store拡張のIDを管理できます。共通リストは初期状態で空です。個人用リストの追加と別のMacへの復元は[Chrome拡張の設定手順](docs/chrome-extensions.md)を参照してください。
+
 ### Nixストアの自動整理
 
 nix-darwinの`nix-gc`が毎週日曜3:15(現地時刻)に、参照されなくなったNixストアのパスを削除します。時刻をまたいでMacがスリープしていた場合は、復帰後に動きます。
@@ -238,6 +242,7 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 |---|---|---|
 | GUI アプリ | Nix | `nix/apps.nix` |
 | Nixに移せない理由があるアプリ | Homebrew cask（App Store のものは mas） | `.config/homebrew/Brewfile` |
+| 自分で更新するアプリ（まだ有効にしていない） | Nixが1回だけ置き、あとはアプリが更新（[docs/seed-apps.md](docs/seed-apps.md)） | `nix/packages/seeds.json` |
 | CLI・言語ランタイム | Nix | `nix/tools.nix`, `nix/packages/` |
 | まだNixに移していないもの(`tailscale`) | Homebrew formula | `.config/homebrew/Brewfile` |
 
@@ -273,6 +278,7 @@ just update nixpkgs      # flakeの入力を1つ更新
 just update outdated     # nix/packagesで新しい版が出ているものを見る
 just update wrangler     # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
 just update wrangler --now # 当日中のセキュリティ修正を入れる
+just update seeds        # 1回だけ置くアプリの版を上げる(月に1回と、新しいMacの設定前)
 just build && just apply
 ```
 

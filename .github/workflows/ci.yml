@@ -115,6 +115,7 @@ jobs:
       linux-base: ${{ steps.changed.outputs.linux-base }}
       shortcuts: ${{ steps.changed.outputs.shortcuts }}
       app_updates: ${{ steps.changed.outputs.app_updates }}
+      seeds: ${{ steps.changed.outputs.seeds }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -304,6 +305,38 @@ jobs:
           bun test scripts/app-apply.test.ts
           sh scripts/verify_app_apply.sh
 
+  # Self-updating apps, which are outside every configuration's closure (docs/seed-apps.md).
+  # About 6 GB, so only when their recipes change. Start CI on main by hand to look for dead links.
+  seeds:
+    name: Nix app seeds
+    needs: nix
+    if: needs.nix.outputs.seeds == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Place apps in a throwaway folder
+        run: |
+          nix build --out-link seed '.#dotfiles-seed'
+          sh scripts/verify_seed_apps.sh ./seed/bin/dotfiles-seed
+
+      - name: Build every seed and check its signature
+        run: |
+          failed=""
+          for name in $(jq -r 'keys[]' nix/packages/seeds.json); do
+            ./seed/bin/dotfiles-seed check "$name" || failed="$failed $name"
+            # This runner is thrown away; its disk does not hold all apps at once.
+            [ "$(df -g /nix | awk 'NR == 2 { print $4 }')" -gt 20 ] || nix store gc > /dev/null 2>&1
+          done
+          [ -z "$failed" ] || { echo "failed:$failed" >&2; exit 1; }
+
   shortcuts:
     name: macOS app shortcuts
     needs: nix
@@ -332,7 +365,7 @@ jobs:
   # when it was skipped because `nix` failed.
   mac:
     name: Mac checks
-    needs: [nix, packages, linux, shortcuts, app_updates]
+    needs: [nix, packages, linux, shortcuts, app_updates, seeds]
     if: always()
     runs-on: ubuntu-latest
     steps:
