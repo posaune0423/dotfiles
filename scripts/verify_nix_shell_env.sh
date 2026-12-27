@@ -13,7 +13,7 @@ REPO_ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
 SYSTEM="$(CDPATH='' cd -- "${1:-./result}" && pwd -P)"
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-shell-env.XXXXXX")"
 trap 'rm -rf "$TEST_ROOT"' EXIT HUP INT TERM
-TEST_HOME="$TEST_ROOT/home"
+TEST_HOME="$(cd "$TEST_ROOT" && pwd)/home"
 GUARD="$TEST_ROOT/rm-guard"
 FISH="$SYSTEM/sw/bin/fish"
 NIX_BASH="$SYSTEM/sw/bin/bash"
@@ -21,6 +21,7 @@ NIX_BASH="$SYSTEM/sw/bin/bash"
 mkdir -p "$TEST_HOME/.config" "$GUARD" "$TEST_ROOT/now" "$TEST_ROOT/built"
 ln -s "$REPO_ROOT/.config/zsh" "$TEST_HOME/.config/zsh"
 ln -s "$REPO_ROOT/.config/mise" "$TEST_HOME/.config/mise"
+ln -s "$REPO_ROOT/.config/pnpm" "$TEST_HOME/.config/pnpm"
 ln -s "$REPO_ROOT/.bash_profile" "$TEST_HOME/.bash_profile"
 # fish writes its variables next to its config, so it gets a copy.
 cp -R "$REPO_ROOT/.config/fish" "$TEST_HOME/.config/fish"
@@ -133,9 +134,10 @@ check_bash_login() {
   done
 }
 installed() {
-  mkdir -p "$MISE_DATA/installs/$1/$2/bin"
-  printf '%s\n' '#!/bin/sh' "echo pinned-$1-$2" > "$MISE_DATA/installs/$1/$2/bin/$3"
-  chmod +x "$MISE_DATA/installs/$1/$2/bin/$3"
+  bin="$MISE_DATA/installs/$1/$2/${4:-bin}"
+  mkdir -p "$bin"
+  printf '%s\n' '#!/bin/sh' "echo pinned-$1-$2" > "$bin/$3"
+  chmod +x "$bin/$3"
 }
 pin() {
   mkdir -p "$PROJECTS/$1/sub"
@@ -153,11 +155,11 @@ in_shell() {
   PROJECT="$1"
   COMMAND="$2"
   shift 2
-  (cd "$PROJECTS/$PROJECT/sub" && with_mise "$@" "$COMMAND --version" 2>&1)
+  (cd "$PROJECTS/$PROJECT/sub" && with_mise "$@" "$COMMAND" 2>&1)
 }
 gets() {
   for shell in $SHELLS; do
-    if actual="$(in_shell "$shell" "$1" "$2")" && [ "$(printf '%s\n' "$actual" | tail -1)" = "$3" ]; then
+    if actual="$(in_shell "$shell" "$1" "$2 --version")" && [ "$(printf '%s\n' "$actual" | tail -1)" = "$3" ]; then
       echo "[ok] $shell: $2 in a folder with $1: $3"
     else
       echo "[fail] $shell: $2 in a folder with $1: expected $3, got $actual" >&2
@@ -169,7 +171,7 @@ gets() {
 # the guard says why, whichever comes to the end first.
 refuses() {
   for shell in $SHELLS; do
-    if actual="$(in_shell "$shell" "$1" "$2")"; then
+    if actual="$(in_shell "$shell" "$1" "$2 --version")"; then
       echo "[fail] $shell: $2 in a folder with $1 ran another version: $actual" >&2
       FAIL=1
     elif printf '%s\n' "$actual" | grep -q "$3"; then
@@ -186,6 +188,12 @@ installed node 24.11.1 node
 installed node 24.11.1 npm
 installed python 3.12.1 python3
 installed ruby 3.3.1 ruby
+installed pnpm 11.11.0 pnpm .
+installed bun 1.4.0 bun
+installed yarn 4.0.0 yarn .
+pin packageManager package.json '{"packageManager":"pnpm@11.11.0"}'
+pin devEngines package.json '{"devEngines":{"packageManager":{"name":"yarn","version":"4.0.0"}}}'
+pin bun .tool-versions 'bun 1.4.0'
 pin .node-version .node-version 24.11.1
 pin .nvmrc .nvmrc v24.11.1
 pin .python-version .python-version 3.12
@@ -203,7 +211,10 @@ all_pins() {
   gets .python-version python3 pinned-python-3.12.1
   gets .ruby-version ruby pinned-ruby-3.3.1
   gets .tool-versions ruby pinned-ruby-3.3.1
-  for tool in node npm python3 ruby; do
+  gets packageManager pnpm pinned-pnpm-11.11.0
+  gets devEngines yarn pinned-yarn-4.0.0
+  gets bun bun pinned-bun-1.4.0
+  for tool in node npm python3 ruby pnpm bun; do
     gets 'no pin' "$tool" "$("$SYSTEM/sw/bin/$tool" --version)"
   done
   refuses 'a missing version' ruby 'pins ruby 3.1'
@@ -212,6 +223,16 @@ all_pins() {
   refuses 'a missing Python' python3 'pins python 3.11.1\|install core:python@3.11.1'
 }
 echo "-- mise has no shims yet, as on a new Mac"
+for shell in $SHELLS; do
+  store="$(in_shell "$shell" 'no pin' 'pnpm store path')"
+  case "$store" in
+    "$TEST_HOME"/.local/share/pnpm/store/v*) ;;
+    *)
+      echo "[fail] $shell: unexpected pnpm store: $store" >&2
+      FAIL=1
+      ;;
+  esac
+done
 all_pins
 echo "-- mise has its shims"
 (cd "$PROJECTS" && with_mise "$SYSTEM/sw/bin/mise" reshim)

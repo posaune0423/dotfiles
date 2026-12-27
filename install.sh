@@ -450,9 +450,9 @@ print_section "${ICON_FOLDER} Creating Symlinks"
 run mkdir -p "$HOME/.config"
 
 # Count total items
-# 6 root + 13 XDG configs + 2 Superwhisper folders
-# + up to 8 editor settings (4 apps x 2 files) = 29
-set_total_items 29
+# 6 root + 15 XDG configs + 2 Superwhisper folders
+# + up to 8 editor settings (4 apps x 2 files) = 31
+set_total_items 31
 
 # Root dotfiles
 link_item "$DOTFILES_DIR/.bash_profile" "$HOME/.bash_profile" "$TS"
@@ -468,6 +468,8 @@ link_item "$DOTFILES_DIR/.config/sheldon" "$HOME/.config/sheldon" "$TS"
 link_item "$DOTFILES_DIR/.config/nvim" "$HOME/.config/nvim" "$TS"
 link_item "$DOTFILES_DIR/.config/wezterm" "$HOME/.config/wezterm" "$TS"
 link_item "$DOTFILES_DIR/.config/mise" "$HOME/.config/mise" "$TS"
+link_item "$DOTFILES_DIR/.config/pnpm/rc" "$HOME/.config/pnpm/rc" "$TS"
+link_item "$DOTFILES_DIR/.config/pnpm/config.yaml" "$HOME/.config/pnpm/config.yaml" "$TS"
 link_item "$DOTFILES_DIR/.config/macos" "$HOME/.config/macos" "$TS"
 link_item "$DOTFILES_DIR/.config/karabiner" "$HOME/.config/karabiner" "$TS"
 link_item "$DOTFILES_DIR/.config/ghostty" "$HOME/.config/ghostty" "$TS"

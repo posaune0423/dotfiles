@@ -13,6 +13,7 @@ path_prepend() {
   export PATH="$ordered"
 }
 
+export XDG_CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 if [ -r "$HOME/.config/mise/path.sh" ]; then
   . "$HOME/.config/mise/path.sh"
 fi

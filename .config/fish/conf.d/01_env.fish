@@ -36,6 +36,8 @@ set -gx LSCOLORS gxfxcxdxbxegedabagacad
 #---------------------------
 set -gx GOPATH $HOME/go
 set -e PNPM_HOME
+set -gx PNPM_CONFIG_PM_ON_FAIL ignore
+set -gx PNPM_CONFIG_RUNTIME_ON_FAIL ignore
 set -gx PATH (string match -v "$HOME/Library/pnpm" -- $PATH)
 
 #---------------------------

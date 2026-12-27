@@ -80,6 +80,8 @@ sh ./install.sh --no-update
 | `.config/zsh/` | `~/.config/zsh/` |
 | `.config/sheldon/` | `~/.config/sheldon/` |
 | `.config/mise/` | `~/.config/mise/` |
+| `.config/pnpm/rc` | `~/.config/pnpm/rc` (pnpm 10) |
+| `.config/pnpm/config.yaml` | `~/.config/pnpm/config.yaml` (pnpm 11) |
 | `.config/macos/` | `~/.config/macos/` |
 | `.config/nvim/` | `~/.config/nvim/` |
 | `.config/wezterm/` | `~/.config/wezterm/` |
@@ -189,6 +191,21 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 | fish plugins | **fisher** | `.config/fish/fish_plugins` |
 | Neovim plugins | **lazy.nvim (LazyVim)** | `.config/nvim/lazy-lock.json` |
 | prompt | **starship** | `.config/starship.toml` |
+
+### JavaScriptとPythonの版管理
+
+共通のランタイムとCLIは`nix/tools.nix`で管理します。`npm i -g`は使いません。特定のプロジェクトだけで使うCLIはmiseの`npm:`で固定します。Pythonの版はmiseで選び、仮想環境と依存関係はuvで管理します。uvのツールが参照しているPythonは残します。
+
+プロジェクトごとにパッケージマネージャーを1つ選び、既存のロックファイルを使います。Node.jsとPythonは上表の指定を、pnpm、Bun、Yarnは`.tool-versions`、`mise.toml`、または`package.json`の`packageManager`や`devEngines.packageManager`をmiseが読みます。同じ版を複数箇所に書く必要はありません。Corepackは使いません。
+
+- pnpm 10は`rc`で`manage-package-manager-versions=false`にします。pnpm 11ではグローバルの`config.yaml`に書いても無視されるため、Fish、Zsh、ログインBashで`PNPM_CONFIG_PM_ON_FAIL=ignore`と`PNPM_CONFIG_RUNTIME_ON_FAIL=ignore`を設定します。CIでもmiseに任せるプロジェクトでは`pnpm-workspace.yaml`に`pmOnFail: ignore`と`runtimeOnFail: ignore`を指定します。
+- `pnpm store path`で`~/.local/share/pnpm/store`配下の版別ディレクトリを確認します。初回のHome Manager適用前に、上表のpnpm設定が通常ファイルなら内容を確認して別の場所に退避します。認証情報はリンク先に書きません。
+- Vite+が入っていればHome Managerが`vp env off`を実行します。これはシステムのツールを優先する設定で、見つからない場合はVite+の管理版に戻ります。あとから導入した場合も同じコマンドを実行します。
+- プロジェクトの内外で`type -a node npm pnpm bun deno`と`mise current`を比較します。miseのshimと未導入の指定版を扱う`guard`がNixより先に並ぶのは意図した動作です。
+
+worktreeを多用する新規プロジェクトにはpnpmを推奨します。さらに共有する場合は[従来のストアに加えて仮想ストアも共有する設定](https://pnpm.io/global-virtual-store)(`virtualStoreType: global`、プロジェクト向けは実験的)か、[Bunの共有ストア](https://bun.com/docs/pm/global-store)(`[install]`の`linker = "isolated"`と`globalStore = true`)をプロジェクト単位で試します。依存関係の解決方法が変わるため、ビルドとテストを確認してから採用します。
+
+不要なデータは必要に応じて`pnpm store prune`、`uv cache prune`、`bun pm cache prune`、対応版の`vp env clean`で整理します。`bun pm cache rm`は共有ストアも削除し、再インストールが必要になります。Macの容量整理用の`storage.py apply`が使用されていない`~/.npm/_npx`の整理と`uv cache prune`を行うため、ここでは定期実行を追加しません。
 
 ### アプリと CLI の更新
 
