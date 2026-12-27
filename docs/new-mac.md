@@ -75,7 +75,7 @@ Nixではできないことは、ここだけにまとめます。
 7. Rustを使うなら`rustup default stable`を実行します。
 8. Vite+を使うなら、入れたあとに`vp env off`を実行します。Node.jsとパッケージマネージャーは、Nixのものが優先されます([公式の説明](https://viteplus.dev/guide/env#environment-modes))。
 9. Dockに置くアプリを並べます。並びは設定に入れていないので、切り替えても消えません。
-10. アプリ切り替えのショートカットを使うなら、`just macos-app-shortcuts apply`を実行します。
+10. アプリ切り替えのショートカットを使うなら、`just app-shortcuts apply`を実行します。
 
 ### システム設定の画面で行うこと
 
