@@ -6,7 +6,7 @@
 #
 # Each shell runs twice in a temporary HOME with this repository's config: once
 # as it is, and once after the /etc files of the built system. Nothing is
-# activated.
+# activated. Projects that pin Ruby, Node.js, or Python are checked at the end.
 set -eu
 
 REPO_ROOT="$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)"
@@ -85,5 +85,97 @@ for shell in zsh bash fish; do
     echo "[ok] $shell: PATH, rm, EDITOR, and PAGER stay as inherited"
   fi
 done
+
+# A project that pins a version gets it in a new zsh and a new fish, and one
+# without a pin gets the Nix version. mise is the real one from the built system.
+# The pinned versions are small scripts in its data folder, so nothing is downloaded.
+PROJECTS="$TEST_ROOT/projects"
+MISE_DATA="$TEST_ROOT/mise"
+ln -s "$REPO_ROOT/.config/mise" "$TEST_HOME/.config/mise"
+
+# with_mise <command...>: a clean environment without a network
+with_mise() {
+  env -i HOME="$TEST_HOME" USER="$(id -un)" TERM=dumb TMPDIR="$TEST_ROOT" ZDOTDIR="$TEST_ROOT/built" \
+    DOTFILES_NIX_BIN="$SYSTEM/sw/bin" MISE_DATA_DIR="$MISE_DATA" MISE_CACHE_DIR="$TEST_ROOT/mise-cache" \
+    MISE_STATE_DIR="$TEST_ROOT/mise-state" HTTPS_PROXY=http://127.0.0.1:9 HTTP_PROXY=http://127.0.0.1:9 \
+    PATH="$SYSTEM/sw/bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@" < /dev/null
+}
+installed() {
+  mkdir -p "$MISE_DATA/installs/$1/$2/bin"
+  printf '%s\n' '#!/bin/sh' "echo pinned-$1-$2" > "$MISE_DATA/installs/$1/$2/bin/$3"
+  chmod +x "$MISE_DATA/installs/$1/$2/bin/$3"
+}
+pin() {
+  mkdir -p "$PROJECTS/$1/sub"
+  printf '%s\n' "$3" > "$PROJECTS/$1/$2"
+}
+# in_shell <zsh|fish> <project> <command>: what a new shell in that project runs
+in_shell() {
+  case "$1" in
+    zsh) set -- "$2" "$3" /bin/zsh -c ;;
+    fish) set -- "$2" "$3" "$FISH" -c ;;
+  esac
+  PROJECT="$1"
+  COMMAND="$2"
+  shift 2
+  (cd "$PROJECTS/$PROJECT/sub" && with_mise "$@" "$COMMAND --version" 2>&1)
+}
+gets() {
+  for shell in zsh fish; do
+    actual="$(in_shell "$shell" "$1" "$2" | tail -1)" || true
+    if [ "$actual" = "$3" ]; then
+      echo "[ok] $shell: $2 in a folder with $1: $3"
+    else
+      echo "[fail] $shell: $2 in a folder with $1: expected $3, got $actual" >&2
+      FAIL=1
+    fi
+  done
+}
+# A version that mise cannot provide must fail, not run another one.
+refuses() {
+  for shell in zsh fish; do
+    if actual="$(in_shell "$shell" "$1" "$2")"; then
+      echo "[fail] $shell: $2 in a folder with $1 ran another version: $actual" >&2
+      FAIL=1
+    elif printf '%s\n' "$actual" | grep -q "$3"; then
+      echo "[ok] $shell: $2 in a folder with $1 stops with a message"
+    else
+      echo "[fail] $shell: $2 in a folder with $1 stops without saying why: $actual" >&2
+      FAIL=1
+    fi
+  done
+}
+
+installed node 24.11.1 node
+installed python 3.12.1 python3
+installed ruby 3.3.1 ruby
+pin .node-version .node-version 24.11.1
+pin .nvmrc .nvmrc v24.11.1
+pin .python-version .python-version 3.12
+pin .ruby-version .ruby-version 3.3.1
+pin .tool-versions .tool-versions 'ruby 3.3.1'
+pin 'no pin' .editorconfig ''
+pin 'a missing version' .ruby-version 3.1
+
+all_pins() {
+  gets .node-version node pinned-node-24.11.1
+  gets .nvmrc node pinned-node-24.11.1
+  gets .python-version python3 pinned-python-3.12.1
+  gets .ruby-version ruby pinned-ruby-3.3.1
+  gets .tool-versions ruby pinned-ruby-3.3.1
+  for tool in node python3 ruby; do
+    gets 'no pin' "$tool" "$("$SYSTEM/sw/bin/$tool" --version)"
+  done
+  refuses 'a missing version' ruby 'pins ruby 3.1'
+}
+echo "-- mise has no shims yet, as on a new Mac"
+all_pins
+echo "-- mise has its shims"
+(cd "$PROJECTS" && with_mise "$SYSTEM/sw/bin/mise" reshim)
+[ -e "$MISE_DATA/shims/node" ] || {
+  echo "[fail] mise made no shim for node" >&2
+  FAIL=1
+}
+all_pins
 
 exit "$FAIL"
