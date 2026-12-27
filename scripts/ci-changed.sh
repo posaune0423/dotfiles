@@ -35,26 +35,27 @@ if [ -z "$base" ]; then
   exit 0
 fi
 
-# packages <job> <system>: needed when a tool or app of that system changed.
-# When the base cannot be evaluated, every package counts as changed, and the
-# job gets no base.
+# packages <job> <system>...: needed when a tool or app of one of the systems
+# changed. When the base cannot be evaluated, every package counts as changed,
+# and the job gets no base.
 packages() {
   job="$1"
-  set -- --argstr checkout "$PWD" --argstr head "$head" --argstr system "$2"
+  shift
+  needed=false
   against="$base"
-  if ! changed="$(nix eval --impure --json --file nix/changed.nix "$@" --argstr base "$base" names)"; then
-    echo "The base cannot be evaluated, so every package counts as changed." >&2
-    against=
-    changed="$(nix eval --impure --json --file nix/changed.nix "$@" names)"
-  fi
-  printf '%s\n' "$changed" | jq -r --arg job "$job" '$job + ": " + .[]' >&2
-  if [ "$changed" = '[]' ]; then
-    echo "$job=false"
-  else
-    echo "$job=true"
-    echo "$job-base=$against"
-  fi
+  for system in "$@"; do
+    set -- --argstr checkout "$PWD" --argstr head "$head" --argstr system "$system"
+    if ! changed="$(nix eval --impure --json --file nix/changed.nix "$@" --argstr base "$base" names)"; then
+      echo "The base cannot be evaluated, so every package counts as changed." >&2
+      against=
+      changed="$(nix eval --impure --json --file nix/changed.nix "$@" names)"
+    fi
+    printf '%s\n' "$changed" | jq -r --arg system "$system" '$system + ": " + .[]' >&2
+    [ "$changed" = '[]' ] || needed=true
+  done
+  echo "$job=$needed"
+  if $needed; then echo "$job-base=$against"; fi
 }
 packages packages aarch64-darwin
-# The two Linux systems have the same tools, so one stands for both.
-packages linux x86_64-linux
+# A download can change for one processor only.
+packages linux x86_64-linux aarch64-linux
