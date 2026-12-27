@@ -55,7 +55,7 @@ login() {
 check_shells() {
   local tool shell found
   for tool in git nvim rg claude node mise zsh fish nix; do
-    for shell in fish zsh; do
+    for shell in fish zsh bash; do
       found="$(login "$shell" -c "command -v $tool")" || fail "$shell: no $tool"
       case "$found" in
         "$HOME/.nix-profile/bin/$tool" | "/nix/var/nix/profiles/default/bin/$tool") ;;
@@ -65,6 +65,9 @@ check_shells() {
       esac
     done
   done
+  if [ "$(login bash -c 'printf "%s\n" "${LOCALE_ARCHIVE:-}"')" != "$HOME/.nix-profile/lib/locale/locale-archive" ]; then
+    fail "bash: the login shell did not export the Nix locale archive"
+  fi
   # An interactive shell loads every plugin and the prompt.
   for shell in fish zsh; do
     login "$shell" -i -c 'echo started' > /tmp/out 2> /tmp/err < /dev/null || true
@@ -78,7 +81,7 @@ check_shells() {
     fi
   done
   # A program from Nix counts one character only when it can read the locale.
-  for shell in fish zsh; do
+  for shell in fish zsh bash; do
     [ "$(login "$shell" -c "zsh -fc 'x=あ; echo \${#x}'")" = 1 ] || fail "$shell: programs from Nix have no UTF-8 locale"
   done
   echo "[ok] login shells find the tools in the profile"

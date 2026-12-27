@@ -127,6 +127,38 @@ describe("start/unix.sh stops", () => {
     expect(run.calls).not.toContain("nix");
   });
 
+  test("runs the official CLI preflight before the Mac build and keeps it out of Linux", () => {
+    const homebrewHash = /^HOMEBREW_SHA256=(.+)$/m.exec(read("start/unix.sh"))?.[1];
+    for (const system of ["Darwin", "Linux"]) {
+      const { env, left } = prepare({
+        uname: `[ "$1" = -s ] && echo ${system} || echo ${system === "Darwin" ? "arm64" : "aarch64"}`,
+        "xcode-select": "exit 0",
+        curl: 'for last do :; done; touch "$last"',
+        sha256sum: `echo "${homebrewHash}  $1"`,
+        pkgutil: 'echo "Developer ID Installer: Homebrew (927JGANW46)"',
+        sudo: "exit 0",
+        nix: "exit 0",
+      });
+      const scripts = join(env.HOME, "ghq/github.com/posaune0423/dotfiles/scripts");
+      mkdirSync(scripts, { recursive: true });
+      writeFileSync(join(scripts, "agent-clis.sh"), 'echo "agent-clis $*" >> "$TMPDIR/calls"\n');
+      const run = Bun.spawnSync(command(["--yes"]), { stdin: "ignore", env });
+      expect(run.exitCode).toBe(0);
+      const calls = left().calls.split("\n");
+      const build = calls.indexOf("nix run .#build");
+      expect(build).toBeGreaterThanOrEqual(0);
+      const preflight = calls.indexOf("agent-clis --check");
+      if (system === "Darwin") {
+        expect(preflight).toBeGreaterThan(0);
+        expect(calls[preflight - 1]).toBe("agent-clis --install");
+        expect(preflight).toBeLessThan(build);
+      } else {
+        expect(preflight).toBe(-1);
+        expect(calls).not.toContain("agent-clis --install");
+      }
+    }
+  });
+
   test("when a download has another hash", () => {
     const download = /^download\(\) \{\n[\s\S]*?^\}$/m.exec(read("start/unix.sh"))?.[0] ?? "";
     expect(download).toContain("hash");

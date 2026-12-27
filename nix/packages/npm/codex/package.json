@@ -1,8 +1,0 @@
-{
-  "name": "dotfiles-codex",
-  "version": "0.177.4",
-  "private": true,
-  "dependencies": {
-    "@openai/codex": "0.177.4"
-  }
-}

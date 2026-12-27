@@ -10,14 +10,14 @@ Mac(Apple Silicon):
 
 ```sh
 curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
-echo "efab2ae266253d2ed5bfc405e49bb9814b8eb881a1afcfad31b075e3780c47ab  $HOME/dotfiles-start.sh" | shasum -a 256 -c - && sh ~/dotfiles-start.sh
+echo "909582d5aa7f41948c8d9e34143f348f4e6722f9105aff9863bcbccb262c0eaf  $HOME/dotfiles-start.sh" | shasum -a 256 -c - && sh ~/dotfiles-start.sh
 ```
 
 Linux(x86_64とaarch64。`curl`がなければ先に入れる):
 
 ```sh
 curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
-echo "efab2ae266253d2ed5bfc405e49bb9814b8eb881a1afcfad31b075e3780c47ab  $HOME/dotfiles-start.sh" | sha256sum -c - && sh ~/dotfiles-start.sh
+echo "909582d5aa7f41948c8d9e34143f348f4e6722f9105aff9863bcbccb262c0eaf  $HOME/dotfiles-start.sh" | sha256sum -c - && sh ~/dotfiles-start.sh
 ```
 
 > [!IMPORTANT]
@@ -37,6 +37,14 @@ just update   # ツールとアプリの版を上げる
 just check    # このリポジトリの検査をすべて動かす
 just check-drift # 設定と実際のMacの違いを見る。何も変えない
 ```
+
+### Nixストアの自動整理
+
+nix-darwinの`nix-gc`が毎週日曜3:15(現地時刻)に、参照されなくなったNixストアのパスを削除します。時刻をまたいでMacがスリープしていた場合は、復帰後に動きます。
+
+`--delete-older-than 14d`は、`/nix/var/nix/profiles`以下のシステム、root、従来のユーザープロファイルや、rootの既定プロファイルの旧世代を整理します。一般ユーザーのホームにあるXDGプロファイルは一括探索の対象外です。
+
+現行世代、直近14日間の世代、14日前の時点に戻るための世代は残ります。削除した世代はロールバック先から外れます。同じ構成を使うには、元の設定と入力の版を使って再ビルドします。
 
 ### 設定と実際のMacの違いを見る
 
@@ -95,6 +103,7 @@ sh ./install.sh --no-update
 
 | source (repo) | destination |
 |---|---|
+| `.bash_profile` | `~/.bash_profile` |
 | `.zshenv` | `~/.zshenv` |
 | `.zshrc` | `~/.zshrc` |
 | `.zprofile` | `~/.zprofile` |
@@ -254,12 +263,16 @@ just update-homebrew
 just update              # flakeの入力と、nix/packagesのツールとアプリをまとめて更新
 just update nixpkgs      # flakeの入力を1つ更新
 just update outdated     # nix/packagesで新しい版が出ているものを見る
-just update codex        # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
-just update codex --now  # 当日中のセキュリティ修正を入れる
+just update wrangler     # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
+just update wrangler --now # 当日中のセキュリティ修正を入れる
 just build && just apply
 ```
 
+`nix/packages/apps.json`のアプリは、公開から6時間で上げられます。人がコマンドを打たずに更新する仕組みは[docs/app-updates.md](docs/app-updates.md)にあります(まだ有効にしていません)。
+
 どちらも変わるのはlockファイルだけなので、gitで戻せます。
+
+Claude CodeとCodexは各社のインストーラーで入れます。Claude Codeはバックグラウンドで更新し、CodexはTUIの更新案内か`codex update`で更新します。初回は[Nixの適用前に両方を準備](docs/nix-migration.md#4-claude-codeとcodexを公式インストールに切り替える)してください。
 
 #### Homebrew formula の版を固定する
 
@@ -288,6 +301,7 @@ Homebrew には lockfile が無いので、固定したい formula は `.config/
 | macOS network profiles | `.config/macos/network/`, `scripts/macos-network.sh` |
 | macOS system defaults | `.config/macos/defaults.conf`, `scripts/macos-defaults.sh` |
 | macOS app shortcuts | `.config/macos/app-shortcuts.toml`, `scripts/macos-app-shortcuts.ts` |
+| macOS login apps | `nix/login-apps.nix` ([手順](docs/login-apps.md)) |
 | Raycast | `.config/raycast/defaults.conf`, `.config/raycast/script-commands/`, `scripts/raycast-defaults.sh` |
 | Superwhisper | `.config/superwhisper/modes/`, `.config/superwhisper/settings.json`, `scripts/superwhisper-modes.sh`, `scripts/superwhisper-settings.sh` |
 | VS Code / Cursor / VSCodium | `.vscode/settings.json`, `.vscode/keybindings.json` |

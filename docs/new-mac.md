@@ -20,6 +20,7 @@
 | Nix | 版とハッシュを固定。CIと同じ版 |
 | Homebrew | 版とハッシュを固定し、`Homebrew.pkg`の署名者も比べる。Nixに移せないアプリとApp Storeのアプリに使う |
 | このリポジトリ | コミットを固定して`~/ghq/github.com/posaune0423/dotfiles`にclone。リンクがこの場所を指すので、動かさない |
+| Claude CodeとCodex | cloneしたリポジトリの`scripts/agent-clis.sh`で未導入の公式版を用意し、既存の公式版も含めてビルド前に起動を確認する。[公式インストーラーと移行の手順](nix-migration.md#4-claude-codeとcodexを公式インストールに切り替える) |
 
 - `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、同じコマンドをもう一度実行します。
 - アプリの管理を許可するか聞かれたら、ターミナルに許可します。

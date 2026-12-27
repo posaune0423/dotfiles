@@ -125,6 +125,9 @@ plan() {
   else
     echo "  - clone $REPOSITORY at $REVISION into $CLONE"
   fi
+  if [ "$SYSTEM" = Darwin ]; then
+    echo "  - prepare the official Claude Code and Codex installs for the Mac preflight"
+  fi
   echo "  - build the tools and settings of this repository (downloads several GB)"
   if [ "$SYSTEM" = Darwin ]; then
     echo "  - activate them: apps, links in $HOME, and macOS settings (sudo)"
@@ -186,6 +189,11 @@ main() {
 
   cd "$CLONE"
   export NIX_CONFIG="experimental-features = nix-command flakes"
+  # Older revisions bundled both CLIs in Nix and had no vendor setup script.
+  if [ "$SYSTEM" = Darwin ] && [ -f scripts/agent-clis.sh ]; then
+    step "official agent CLIs" sh scripts/agent-clis.sh --install
+    step "agent CLI preflight" sh scripts/agent-clis.sh --check
+  fi
   step "build" nix run '.#build'
   if [ "$SYSTEM" = Darwin ] && [ ! -e /run/current-system ]; then
     step "apply" nix run '.#apply' -- --overwrite

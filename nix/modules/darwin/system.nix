@@ -23,6 +23,16 @@ in
     cores = 2;
   };
 
+  nix.gc = {
+    automatic = true;
+    interval = {
+      Weekday = 0;
+      Hour = 3;
+      Minute = 15;
+    };
+    options = "--delete-older-than 14d";
+  };
+
   # .config/zsh and .config/fish build PATH and EDITOR. nix-darwin's /etc/zshenv
   # and /etc/bashrc would replace the inherited PATH and export EDITOR=nano in
   # every new shell. That also drops the folder of the `rm` guard that Orca puts

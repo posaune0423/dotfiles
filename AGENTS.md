@@ -34,6 +34,10 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   slowly, and move them with `just update`. mise stays as
   the switcher for the Ruby, Node.js, and Python versions that projects pin. Do not remove it or the
   versions in `~/.local/share/mise/installs` that projects pin.
+- Keep `scripts/app-update-check.ts` strict and fail closed. It decides which app updates merge
+  without a person, and `dotfiles-apps` applies the same rules on the Mac. Setting the repository
+  variables `APP_UPDATES` and `APP_UPDATES_MERGE`, or `stages.appUpdates`, is the owner's decision
+  (`docs/app-updates.md`).
 - Add Mac apps to `nix/apps.nix`, from nixpkgs first and `nix/packages/apps.json` second. Add an
   entry there with `just update <cask> --team <ID>`, and read the team ID from an app you already
   trust. Use a Brewfile cask only when a read-only copy in `/Applications/Nix Apps` would not do,
@@ -67,6 +71,8 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
 - Keep the deliberately fast macOS key repeat in `.config/macos/defaults.conf`. System Settings
   cannot express those values.
+- Put login app names in `nix/login-apps.nix` and keep `stages.loginApps` opt-in. Disable the
+  corresponding existing login items before enabling it (`docs/login-apps.md`).
 - For Raycast, track only defaults-domain keys and script commands. Keep the encrypted database,
   export archives, and access-token config local.
 - Keep private Superwhisper vocabulary in `.config/superwhisper/settings.local.json`. Use
@@ -116,12 +122,14 @@ Run the checks that cover the change.
 | Start commands | `bun test scripts/start-files.test.ts`, then `bash scripts/verify_linux_home.sh` for Linux. `mac-setup.yml` runs only by hand. |
 | HTTPS from every shell, on a machine that is set up | `sh scripts/verify_https.sh` |
 | Drift check | `bun test scripts/check-drift.test.ts`, then `just check-drift` on the Mac |
+| App update check, apply step, or workflow | `bun test scripts/app-update-check.test.ts scripts/app-apply.test.ts`, `sh scripts/verify_app_apply.sh` |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
 | Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |
 | Raycast defaults on macOS | `sh scripts/verify_raycast_defaults.sh` |
 | macOS defaults | `sh scripts/verify_macos_defaults.sh` |
+| macOS login apps | `sh scripts/verify_login_apps.sh` |
 | macOS app shortcuts | `bun test scripts/macos-app-shortcuts.test.ts` |
 | Superwhisper settings | `sh scripts/verify_superwhisper_settings.sh` |
 
