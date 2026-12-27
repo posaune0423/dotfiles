@@ -58,3 +58,8 @@ if status is-interactive
 end
 
 fish_add_path --path --append $HOME/.config/.foundry/bin
+
+# OpenClaw Completion
+if test -f $HOME/.openclaw/completions/openclaw.fish
+    source $HOME/.openclaw/completions/openclaw.fish
+end
