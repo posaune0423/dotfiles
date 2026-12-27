@@ -25,7 +25,8 @@ NIX_BASH="$SYSTEM/sw/bin/bash"
 mkdir -p "$TEST_HOME/.config" "$GUARD" "$TEST_ROOT/now" "$TEST_ROOT/built"
 ln -s "$REPO_ROOT/.config/zsh" "$TEST_HOME/.config/zsh"
 ln -s "$REPO_ROOT/.config/mise" "$TEST_HOME/.config/mise"
-ln -s "$REPO_ROOT/.config/pnpm" "$TEST_HOME/.config/pnpm"
+mkdir -p "$TEST_HOME/.config/pnpm"
+echo "store-dir=$TEST_ROOT/other-store" > "$TEST_HOME/.config/pnpm/rc"
 ln -s "$REPO_ROOT/.bash_profile" "$TEST_HOME/.bash_profile"
 # fish writes its variables next to its config, so it gets a copy.
 cp -R "$REPO_ROOT/.config/fish" "$TEST_HOME/.config/fish"
@@ -112,20 +113,21 @@ check_bash_login() {
   shims="$MISE_DATA/shims"
   guard="$TEST_HOME/.config/mise/guard"
   for login_bash in /bin/bash "$NIX_BASH"; do
-    if ! with_mise "$login_bash" -lc 'command -v ruby python3 node mise; printf "%s\n" "$PATH"' \
+    if ! with_mise XDG_CONFIG_HOME="$TEST_ROOT/other-config" "$login_bash" -lc \
+      'command -v ruby python3 node mise; printf "%s\n" "$XDG_CONFIG_HOME" "$PATH"' \
       > "$TEST_ROOT/login.out" 2> "$TEST_ROOT/login.err" || [ -s "$TEST_ROOT/login.err" ]; then
       echo "[fail] $login_bash: login startup or command lookup failed" >&2
       cat "$TEST_ROOT/login.err" >&2
       FAIL=1
       continue
     fi
-    printf '%s\n' "$shims/ruby" "$shims/python3" "$shims/node" "$SYSTEM/sw/bin/mise" > "$TEST_ROOT/login.expected"
-    if ! sed -n '1,4p' "$TEST_ROOT/login.out" | diff "$TEST_ROOT/login.expected" -; then
-      echo "[fail] $login_bash: login command resolution" >&2
+    printf '%s\n' "$shims/ruby" "$shims/python3" "$shims/node" "$SYSTEM/sw/bin/mise" "$TEST_HOME/.config" > "$TEST_ROOT/login.expected"
+    if ! sed -n '1,5p' "$TEST_ROOT/login.out" | diff "$TEST_ROOT/login.expected" -; then
+      echo "[fail] $login_bash: login command resolution or XDG_CONFIG_HOME" >&2
       FAIL=1
       continue
     fi
-    login_path="$(sed -n '5p' "$TEST_ROOT/login.out")"
+    login_path="$(sed -n '6p' "$TEST_ROOT/login.out")"
     case "$login_path:" in
       "$shims:$guard:$SYSTEM/sw/bin:"*":$TEST_ROOT/inherited:"*) ;;
       *)
@@ -228,6 +230,14 @@ all_pins() {
 }
 echo "-- mise has no shims yet, as on a new Mac"
 for shell in $SHELLS; do
+  exports="$(in_shell "$shell" 'no pin' 'env')"
+  for setting in PNPM_CONFIG_PM_ON_FAIL=ignore PNPM_CONFIG_RUNTIME_ON_FAIL=ignore \
+    "PNPM_CONFIG_STORE_DIR=$TEST_HOME/.local/share/pnpm/store" npm_config_manage_package_manager_versions=false; do
+    if ! printf '%s\n' "$exports" | grep -Fxq "$setting"; then
+      echo "[fail] $shell: expected $setting in the environment" >&2
+      FAIL=1
+    fi
+  done
   store="$(in_shell "$shell" 'no pin' 'pnpm store path')"
   case "$store" in
     "$TEST_HOME"/.local/share/pnpm/store/v*) ;;

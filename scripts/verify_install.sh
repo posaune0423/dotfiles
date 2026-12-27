@@ -15,6 +15,11 @@ BACKUPS="$TEST_HOME/.dotfiles-backup"
 mkdir -p "$CHECKOUT/.config/git/1password" "$CHECKOUT/.vscode" "$TEST_HOME/.config/git" "$EDITOR_DIR" "$BIN"
 git init -q --template= "$CHECKOUT"
 cp "$REPO_ROOT/install.sh" "$CHECKOUT/"
+mkdir -p "$CHECKOUT/.config/pnpm" "$TEST_HOME/.config/pnpm"
+for file in rc config.yaml auth.ini; do
+  touch "$CHECKOUT/.config/pnpm/$file"
+  echo private > "$TEST_HOME/.config/pnpm/$file"
+done
 touch "$CHECKOUT/.bash_profile" "$CHECKOUT/.gitconfig" "$CHECKOUT/.zshenv" "$CHECKOUT/.config/git/ignore"
 touch "$CHECKOUT/.vscode/settings.json" "$CHECKOUT/.vscode/keybindings.json"
 printf 'original profile\n' > "$TEST_HOME/.bash_profile"
@@ -71,6 +76,9 @@ require "private Git settings stay local" test "$(cat "$TEST_HOME/.gitconfig.loc
 require "private Git hooks stay local" test "$(cat "$TEST_HOME/.config/git/local")" = "private hooks"
 require "1Password helpers are linked" test "$(readlink "$TEST_HOME/.config/git/1password")" = "$CHECKOUT/.config/git/1password"
 require "the 1Password switch stays off" test ! -e "$TEST_HOME/.config/dotfiles-private/1password.gitconfig"
+for file in rc config.yaml auth.ini; do
+  require "pnpm keeps its private $file" test "$(cat "$TEST_HOME/.config/pnpm/$file")" = private
+done
 
 installer --yes > /dev/null
 set -- "$BACKUPS"/*

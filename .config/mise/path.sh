@@ -22,6 +22,9 @@ fi
 path_prepend "$HOME/.config/mise/guard"
 path_prepend "${MISE_DATA_DIR:-$HOME/.local/share/mise}/shims"
 
-# pnpm 11 ignores these settings in the global config.yaml.
+# pnpm 10 reads npm_config_* and 11 reads PNPM_CONFIG_*. Keep auth files private.
+export npm_config_store_dir="$HOME/.local/share/pnpm/store"
+export npm_config_manage_package_manager_versions=false
+export PNPM_CONFIG_STORE_DIR="$npm_config_store_dir"
 export PNPM_CONFIG_PM_ON_FAIL=ignore
 export PNPM_CONFIG_RUNTIME_ON_FAIL=ignore

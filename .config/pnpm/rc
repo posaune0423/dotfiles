@@ -1,2 +1,0 @@
-store-dir=${HOME}/.local/share/pnpm/store
-manage-package-manager-versions=false

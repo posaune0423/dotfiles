@@ -20,17 +20,16 @@ JavaScriptのパッケージマネージャーはプロジェクトごとに1つ
 
 ## pnpmの保存先と自動切り替え
 
-Home Managerと[リンク復旧用のinstall.sh](../install.sh)は次の2ファイルをリンクします。初回のHome Manager適用前に、リンク先が通常ファイルなら内容を確認して別の場所に退避します。認証情報はリンク先に書きません。
+pnpmのグローバル設定には認証情報が書き込まれることがあります。`~/.config/pnpm/`と`~/.npmrc`は各ユーザーのホームに置き、公開リポジトリにはリンクしません。既存の設定ファイルを退避する必要はありません。
 
-| 版 | リンク元 | リンク先 |
+Fish、Zsh、ログインBashでは`XDG_CONFIG_HOME`を`$HOME/.config`にそろえます。ストアの保存先と版の自動切り替えは[Fish](../.config/fish/conf.d/01_env.fish)と[Zsh・Bash](../.config/mise/path.sh)の環境変数で指定します。
+
+| 版 | 保存先の環境変数 | miseに版の選択を任せる設定 |
 | --- | --- | --- |
-| pnpm 10 | [rc](../.config/pnpm/rc) | `~/.config/pnpm/rc` |
-| pnpm 11 | [config.yaml](../.config/pnpm/config.yaml) | `~/.config/pnpm/config.yaml` |
+| pnpm 10 | `npm_config_store_dir` | `npm_config_manage_package_manager_versions=false` |
+| pnpm 11 | `PNPM_CONFIG_STORE_DIR` | `PNPM_CONFIG_PM_ON_FAIL=ignore`、`PNPM_CONFIG_RUNTIME_ON_FAIL=ignore` |
 
-`pnpm store path`で`~/.local/share/pnpm/store`配下の版別ディレクトリを確認します。
-
-- pnpm 10は`rc`で`manage-package-manager-versions=false`にします。
-- pnpm 11はグローバルの`config.yaml`で`pmOnFail`と`runtimeOnFail`を無視します。Fish、Zsh、ログインBashで`PNPM_CONFIG_PM_ON_FAIL=ignore`と`PNPM_CONFIG_RUNTIME_ON_FAIL=ignore`を設定します。CIでもmiseに任せるプロジェクトでは`pnpm-workspace.yaml`に`pmOnFail: ignore`と`runtimeOnFail: ignore`を指定します。
+`pnpm store path`で`~/.local/share/pnpm/store`配下の版別ディレクトリを確認します。pnpm 11のプロジェクトでCIでもmiseに任せる場合は、`pnpm-workspace.yaml`に`pmOnFail: ignore`と`runtimeOnFail: ignore`を指定します。
 
 ## worktree間の共有と整理
 

@@ -36,6 +36,9 @@ set -gx LSCOLORS gxfxcxdxbxegedabagacad
 #---------------------------
 set -gx GOPATH $HOME/go
 set -e PNPM_HOME
+set -gx npm_config_store_dir "$HOME/.local/share/pnpm/store"
+set -gx npm_config_manage_package_manager_versions false
+set -gx PNPM_CONFIG_STORE_DIR "$npm_config_store_dir"
 set -gx PNPM_CONFIG_PM_ON_FAIL ignore
 set -gx PNPM_CONFIG_RUNTIME_ON_FAIL ignore
 set -gx PATH (string match -v "$HOME/Library/pnpm" -- $PATH)
