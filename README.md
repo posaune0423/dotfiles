@@ -215,6 +215,7 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 |---|---|---|
 | GUI アプリ | Nix | `nix/apps.nix` |
 | Nixに移せない理由があるアプリ | Homebrew cask（App Store のものは mas） | `.config/homebrew/Brewfile` |
+| 自分で更新するアプリ（まだ有効にしていない） | Nixが1回だけ置き、あとはアプリが更新（[docs/seed-apps.md](docs/seed-apps.md)） | `nix/packages/seeds.json` |
 | CLI・言語ランタイム | Nix | `nix/tools.nix`, `nix/packages/` |
 | まだNixに移していないもの(`tailscale`) | Homebrew formula | `.config/homebrew/Brewfile` |
 
@@ -250,6 +251,7 @@ just update nixpkgs      # flakeの入力を1つ更新
 just update outdated     # nix/packagesで新しい版が出ているものを見る
 just update wrangler     # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
 just update wrangler --now # 当日中のセキュリティ修正を入れる
+just update seeds        # 1回だけ置くアプリの版を上げる(月に1回と、新しいMacの設定前)
 just build && just apply
 ```
 
