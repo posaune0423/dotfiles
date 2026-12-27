@@ -15,6 +15,7 @@ elif [ -d "$HOME/.nix-profile/bin" ]; then
       fi
       path_prepend "$HOME/.nix-profile/bin"
       export LOCALE_ARCHIVE="$HOME/.nix-profile/lib/locale/locale-archive"
+      export LANG="${LANG:-en_US.UTF-8}"
       ;;
   esac
 fi
