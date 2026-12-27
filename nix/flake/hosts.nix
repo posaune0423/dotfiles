@@ -47,6 +47,26 @@ in
   flake.darwinConfigurations = lib.attrsets.unionOfDisjoint macs {
     # The system of `default` with the CI runner's account, for pure evaluation.
     ci = mkDarwin { username = "runner"; };
+    ci-resource-controls = mkDarwin {
+      username = "runner";
+      modules = [
+        {
+          dotfiles.resourceControls = {
+            generated = {
+              enable = true;
+              schedule = true;
+              directoryName = "dotfiles-generated-ci";
+              maxBytes = 1048576;
+              retentionDays = 7;
+            };
+            chromeMemorySaver.mode = "enabled";
+          };
+          home-manager.users.runner.programs.google-chrome.extensions = [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ];
+        }
+      ];
+    };
     ci-all-stages = mkDarwin {
       username = "runner";
       stages = {
