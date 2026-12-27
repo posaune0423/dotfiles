@@ -62,6 +62,7 @@ in
       username = "runner";
       stages = {
         appUpdates = true;
+        loginApps = true;
         tailscaled = true;
         networkProfile = true;
       };

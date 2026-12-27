@@ -17,6 +17,7 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 | システム設定 | `nix/modules/darwin/defaults.nix`。キーリピートとRaycastは`.config/macos/defaults.conf`と`.config/raycast/defaults.conf` |
 | ネットワーク設定 | `.config/macos/network/`(flakeが読む) |
 | サービス | `nix/modules/darwin/` |
+| ログイン時に開くアプリ | `nix/login-apps.nix`([手順](login-apps.md)) |
 | 残りのcaskとApp Store | `.config/homebrew/Brewfile`(flakeが読む。残す理由も書いてある) |
 | flakeの入り口、検査、`nix run`のコマンド | `nix/flake/` |
 

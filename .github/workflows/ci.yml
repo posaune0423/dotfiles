@@ -255,6 +255,9 @@ jobs:
       - name: Validate the shortcuts profile
         run: bun --no-env-file --no-install scripts/macos-app-shortcuts.ts validate
 
+      - name: Verify apps that open at login
+        run: sh scripts/verify_login_apps.sh
+
       - name: Verify workflows and shortcut settings
         run: bun --no-env-file --no-install test scripts/macos-app-shortcuts.test.ts
 
