@@ -11,7 +11,16 @@
         inherit system;
         config = import ./unfree.nix inputs.nixpkgs.lib;
         overlays = [
-          (final: _: {
+          (final: prev: {
+            # GHSA-88q7-hhwg-wjmg: drop once nixpkgs includes the upstream fix.
+            neovim-unwrapped = prev.neovim-unwrapped.overrideAttrs (old: {
+              patches = (old.patches or [ ]) ++ [
+                (final.fetchurl {
+                  url = "https://github.com/neovim/neovim/commit/10a250cfb2c04565c85d82b2b33e48a47262683a.diff";
+                  hash = "sha256-NvHG33pBH3llUTc5JEEGYxbOGi2Xocy7em75SgDgJnk=";
+                })
+              ];
+            });
             dotfiles = import ../packages final;
             dotfilesApps = import ../packages/apps.nix final (final.lib.importJSON ../packages/apps.json);
             dotfiles-apps = final.callPackage ../packages/dotfiles-apps.nix {
