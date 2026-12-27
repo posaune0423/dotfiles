@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { outdated, withHash } from "./start-files";
@@ -42,29 +42,51 @@ describe("start/unix.sh stops", () => {
   const work = mkdtempSync(join(tmpdir(), "dotfiles-start-test."));
   afterAll(() => rmSync(work, { recursive: true, force: true }));
   const commit = "a".repeat(40);
+  const MISSING = "missing";
 
-  const start = (args: string[], stubs: Record<string, string> = {}) => {
+  const prepare = (stubs: Record<string, string>, path = "/usr/bin:/bin") => {
     const root = mkdtempSync(join(work, "run."));
     const [bin, home] = [join(root, "bin"), join(root, "home")];
     mkdirSync(bin);
     mkdirSync(home);
     const defaults = { uname: '[ "$1" = -s ] && echo Linux || echo x86_64', git: "exit 1", nix: "exit 1", sudo: "exit 1" };
     for (const [name, body] of Object.entries({ ...defaults, xz: "", ...stubs })) {
+      if (body === MISSING) continue;
       const log = name === "uname" ? "" : `echo "${name} $*" >> "${root}/calls"\n`;
       writeFileSync(join(bin, name), `#!/bin/sh\n${log}${body}\n`);
       chmodSync(join(bin, name), 0o755);
     }
     writeFileSync(join(root, "calls"), "");
-    const run = Bun.spawnSync(["sh", join(import.meta.dir, "../start/unix.sh"), ...args], {
-      stdin: "ignore",
-      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, USER: "me", TMPDIR: root },
-    });
     return {
-      code: run.exitCode,
-      text: run.stderr.toString(),
-      calls: readFileSync(join(root, "calls"), "utf8").trim(),
-      home: readdirSync(home),
+      env: { PATH: `${bin}:${path}`, HOME: home, USER: "me", TMPDIR: root },
+      left: () => ({ calls: readFileSync(join(root, "calls"), "utf8").trim(), home: readdirSync(home) }),
     };
+  };
+  const command = (args: string[]) => ["/bin/sh", join(import.meta.dir, "../start/unix.sh"), ...args];
+  const start = (args: string[], stubs: Record<string, string> = {}, path?: string) => {
+    const { env, left } = prepare(stubs, path);
+    const run = Bun.spawnSync(command(args), { stdin: "ignore", env });
+    return { code: run.exitCode, text: run.stderr.toString(), ...left() };
+  };
+  // In a terminal, where the script asks. The answer is typed once it does.
+  const answer = async (typed: string) => {
+    const { env, left } = prepare({});
+    let text = "";
+    let answered = false;
+    const run = Bun.spawn(command(["--revision", commit]), {
+      env,
+      terminal: {
+        data(terminal, data) {
+          text += new TextDecoder().decode(data);
+          if (answered || !text.includes("Go on?")) return;
+          answered = true;
+          terminal.write(`${typed}\n`);
+        },
+      },
+    });
+    const code = await run.exited;
+    run.terminal?.close();
+    return { code, answered, ...left() };
   };
   const nothing = { code: 1, calls: "", home: [] };
 
@@ -79,6 +101,23 @@ describe("start/unix.sh stops", () => {
     const run = start(["--revision", commit]);
     expect(run).toMatchObject(nothing);
     expect(run.text).toContain("no terminal to ask");
+  });
+
+  test("when the answer is not yes", async () => {
+    for (const typed of ["n", "", "no"]) expect(await answer(typed)).toEqual({ ...nothing, answered: true });
+    // The same terminal with a yes goes on, so it is the answer that stops it.
+    expect((await answer("y")).calls).toStartWith("git clone");
+  });
+
+  test("when a package cannot be installed, before anything else", () => {
+    // Only the programs that the script needs, so that xz is missing on every system.
+    const few = mkdtempSync(join(work, "few."));
+    for (const name of ["id", "grep", "xargs", "mktemp", "date", "rm", "mkdir", "dirname"]) {
+      symlinkSync(Bun.which(name, { PATH: "/usr/bin:/bin" }) ?? "", join(few, name));
+    }
+    const run = start(["--yes", "--revision", commit], { "apt-get": "", curl: "exit 1", xz: MISSING }, few);
+    expect(run.code).not.toBe(0);
+    expect(run).toMatchObject({ calls: "sudo apt-get update -qq", home: [] });
   });
 
   test("when the clone fails, before it builds", () => {
