@@ -103,8 +103,8 @@ jobs:
       - name: Verify Superwhisper settings merge and links
         run: sh scripts/verify_superwhisper_settings.sh
 
-      - name: Verify fallback installer backups and links
-        run: sh scripts/verify_install.sh
+      - name: Verify recovery of declared Home Manager links
+        run: sh scripts/verify_link_recovery.sh
 
       - name: Verify Homebrew version lock
         run: sh scripts/verify_brew_lock.sh
@@ -113,6 +113,19 @@ jobs:
         run: |
           sh scripts/verify_run_checks.sh
           sh scripts/verify_build_apply.sh
+
+  windows-readme:
+    name: Windows README command
+    runs-on: windows-2025
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Run the README with verified and tampered downloads
+        shell: powershell
+        run: scripts\verify_windows_readme.ps1
 
   nix:
     name: Nix configuration
@@ -137,6 +150,11 @@ jobs:
 
       - name: Verify version selection, npm downloads, the drift check, and the result job
         run: bun test scripts/nix-bump.test.ts scripts/npm-tarballs.test.ts scripts/check-drift.test.ts scripts/ci-result.test.ts scripts/start-files.test.ts
+
+      - name: Verify the README setup pins and inventory
+        run: |
+          bun scripts/start-files.ts
+          bun scripts/readme-inventory.ts
 
       - name: Verify the update check
         run: bun test scripts/app-update-check.test.ts

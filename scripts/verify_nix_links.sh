@@ -1,5 +1,5 @@
 #!/bin/sh
-# Go from install.sh's links to Home Manager's and back in a temporary HOME,
+# Go from direct checkout links to Home Manager's and back in a temporary HOME,
 # with the link list and the link step of a built system. The real HOME is never
 # touched.
 #   sh scripts/verify_nix_links.sh [./result]
@@ -55,7 +55,7 @@ snapshot() {
 }
 snapshot > "$TEST_ROOT/before"
 
-sh "$SCRIPT" "$CLONE" "$TABLE" || fail "the links of install.sh were refused"
+sh "$SCRIPT" "$CLONE" "$TABLE" || fail "the direct checkout links were refused"
 
 # An app replaced its link with a real file: refuse, and change nothing.
 rm "$HOME/.zshrc"
@@ -105,7 +105,7 @@ restore || fail "the second run failed"
 [ "$(cat "$HOME/unrelated")" = keep ] && [ "$(readlink "$HOME/unrelated-link")" = /somewhere/else ] ||
   fail "something else was changed"
 rm "$HOME/unrelated-link"
-snapshot | diff "$TEST_ROOT/before" - || fail "the restored links differ from the ones install.sh made"
+snapshot | diff "$TEST_ROOT/before" - || fail "the restored links differ from the original direct links"
 
 # Only links that nobody would think of first are left in the store.
 VSCODE="$(cut -f 1 "$TABLE" | grep '/Code/User/settings\.json$')"

@@ -8,18 +8,18 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   Installed symlinks can make edits to tracked config take effect immediately. Keep unrelated
   changes out of cleanup, resets, formatting, and staging. Before committing, recheck status
   and the staged diff.
-- Prefer read-only checks or dry runs. Get explicit authorization before running `install.sh`
-  without `--dry-run`, `scripts/macos-network.sh` with `use`, `apply`, or `export-defaults`,
+- Prefer read-only checks or dry runs. Get explicit authorization before running
+  `scripts/restore-dotfile-links.sh` without `--dry-run`, `scripts/macos-network.sh` with `use`, `apply`, or `export-defaults`,
   `scripts/raycast-defaults.sh apply`, or `scripts/macos-defaults.sh apply`.
-  Preserve the installer's backup and dry-run behavior when changing target replacement.
+  Preserve link recovery's backup and dry-run behavior when changing target replacement.
 - Get explicit authorization before `just apply`, `just rollback`, `darwin-rebuild switch`,
   or `nix-collect-garbage`. `just build` changes nothing on the Mac. Follow the order in
   `docs/nix-migration.md`: pulling the emptied mise config before activation removes every tool.
 - Keep `brew bundle cleanup` out of `just update-homebrew`. It uninstalls packages and resets
   Homebrew's trust store. Use `just pin-homebrew bump <formula>` to change a locked version. It
   upgrades the live install and updates the lock and pin together.
-- Update the matching `README.md` section when changing the installer link table, the tool
-  inventory, or another documented configuration contract.
+- After changing a declaration shown in the README inventory, run
+  `bun scripts/readme-inventory.ts --write` and review the regenerated inventory.
 - Follow the submodule's own instructions for edits in `dotagents/`. Initialize missing content with
   `git submodule update --init --recursive`. Commit and review changes in the submodule first.
   Before an intentional pointer bump, run `git -C dotagents status --short --branch`,
@@ -69,13 +69,15 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   command output. Fix a false alarm in `scripts/check-drift/`. List in `nix/unmanaged.toml` only what
   is deliberately not managed, with a reason, and keep private or work-related names in
   `~/.config/dotfiles-private/unmanaged.toml`. A value it cannot read is `not checked`, never no drift.
-- After changing a file in `start/`, run `bun scripts/start-files.ts --write`. New machines compare
-  these files with the hashes in `README.md`. Every download in them needs a fixed version and a hash.
-  `REVISION` in `start/unix.sh` is what new machines install. Set it to a commit on `main` whose
-  `system.yml` run passed.
+- After changing a file in `start/`, run `bun scripts/start-files.ts --write`. This updates the
+  working-tree dependencies in `start/windows.ps1`. Every download needs a fixed version and a hash.
+  README setup commands use `scripts/start-pins.json` and the Git blobs at those commits. After the
+  new start files land on main and the matching System job succeeds, run
+  `bun scripts/start-files.ts --pin <mac|linux|windows> <System-run-ID>` in a topic branch.
+  The Windows pin requires both Windows and WSL jobs to have run and passed. See [pin maintenance](docs/setup-pins.md).
 - In `start/windows.winget`, add an app only after you compared its publisher and download host, and
   mark what installs for every user with `elevated`. A setting may only make security stricter.
-- Keep a link target in both `nix/modules/home/` and `install.sh`. `nix flake check` compares them.
+- Declare links in `nix/modules/home/`. Link recovery reads the same table from a system build.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
 - Only an interactive command a person prefixes with `use-1password` may use 1Password for SSH and Git, and only while
@@ -133,14 +135,14 @@ Run the checks that cover the change.
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
 | Linux home, tools, or shells | `bash scripts/verify_linux_home.sh` (Docker, downloads several GB). `system.yml` runs it after the merge and boots NixOS in a VM. |
-| Start commands | `bun test scripts/start-files.test.ts`, then `bash scripts/verify_linux_home.sh` for Linux. `system.yml` runs `scripts/verify_windows.ps1` after the merge. `mac-setup.yml` runs only by hand. |
+| Start commands | `bun test scripts/start-files.test.ts`, then `bash scripts/verify_linux_home.sh` for Linux. PR CI runs `scripts/verify_windows_readme.ps1`. `system.yml` tests Windows and WSL setup after merge. `mac-setup.yml` runs only by hand. |
 | HTTPS from every shell, on a machine that is set up | `sh scripts/verify_https.sh` |
 | Drift check | `bun test scripts/check-drift.test.ts`, then `just check-drift` on the Mac |
 | App update check, apply step, or workflow | `bun test scripts/app-update-check.test.ts scripts/app-apply.test.ts`, `sh scripts/verify_app_apply.sh` |
 | Seeds or their script | `bun test scripts/nix-bump.test.ts`, `sh scripts/verify_seed_apps.sh`, `nix run '.#dotfiles-seed' -- check <name>` |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
-| Installer | `sh scripts/verify_install.sh`, `sh ./install.sh --dry-run --yes` in a checkout. |
+| Link recovery | `sh scripts/verify_link_recovery.sh`, `sh scripts/verify_nix_links.sh ./result` |
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |
 | Raycast defaults on macOS | `sh scripts/verify_raycast_defaults.sh` |
 | macOS defaults | `sh scripts/verify_macos_defaults.sh` |
