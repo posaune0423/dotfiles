@@ -123,7 +123,7 @@ pkg形式のものは、固定したpkgの署名を確かめ、切り替えの�
 | `logi-options+` | **できない** | あり(QED4VVPZWA) | なし | URLが1つだけ。中身は小さなインストーラーで、本体は実行時に取得する見込み。固定しても本体は固定できない |
 | `tailscale` | できる | - | `stages.tailscaled`(用意済み) | リモート接続が一度切れる。[移行手順](nix-migration.md)の手順7 |
 
-App Storeの10個も、今は`brew bundle`が`mas`を呼んで入れています。`mas`はnixpkgsにあるので、呼び出しを自作すればHomebrewは要りません。
+App Storeの7個も、今は`brew bundle`が`mas`を呼んで入れています。`mas`はnixpkgsにあるので、呼び出しを自作すればHomebrewは要りません。
 
 Homebrewを0にする作業は、続きのPRで行います。
 
@@ -135,7 +135,7 @@ Homebrewを0にする作業は、続きのPRで行います。
 | Nixで版を固定(nixpkgs 2、`apps.json` 6) | 8 | 8 |
 | Homebrewのcask | 25 | 6 |
 | Homebrewのformula | 1 | 1(`tailscale`) |
-| App Store | 10 | 10 |
+| App Store | 7 | 7 |
 
 ## 自動更新のPR(#51)との関係
 

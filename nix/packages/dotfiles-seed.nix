@@ -32,6 +32,7 @@ let
 in
 writeShellApplication {
   name = "dotfiles-seed";
+  meta.platforms = [ "aarch64-darwin" ];
   bashOptions = [ ];
   text = ''
     export SEED_LIST="''${SEED_LIST:-${list}}"
