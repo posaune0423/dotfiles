@@ -142,7 +142,8 @@ main() {
     case "$1" in
       --yes) yes=1 ;;
       --revision)
-        REVISION="${2:-}"
+        [ "$#" -ge 2 ] || fail "--revision needs a commit"
+        REVISION="$2"
         shift
         ;;
       *) fail "unknown option: $1" ;;

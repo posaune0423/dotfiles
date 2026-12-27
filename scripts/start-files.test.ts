@@ -1,5 +1,6 @@
-import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { afterAll, describe, expect, test } from "bun:test";
+import { chmodSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { outdated, withHash } from "./start-files";
 
@@ -33,4 +34,70 @@ test("the start command and CI install the same Nix", () => {
   expect(installer).toBeString();
   expect(version).toBe(pick(action, /^\s*NIX_VERSION: (.+)$/m));
   expect(installer).toBe(pick(action, /^\s*INSTALLER_SHA256: (.+)$/m));
+});
+
+// start/unix.sh with stand-ins for every program that changes the machine: each
+// one writes its name into `calls`, and nothing is installed or downloaded.
+describe("start/unix.sh stops", () => {
+  const work = mkdtempSync(join(tmpdir(), "dotfiles-start-test."));
+  afterAll(() => rmSync(work, { recursive: true, force: true }));
+  const commit = "a".repeat(40);
+
+  const start = (args: string[], stubs: Record<string, string> = {}) => {
+    const root = mkdtempSync(join(work, "run."));
+    const [bin, home] = [join(root, "bin"), join(root, "home")];
+    mkdirSync(bin);
+    mkdirSync(home);
+    const defaults = { uname: '[ "$1" = -s ] && echo Linux || echo x86_64', git: "exit 1", nix: "exit 1", sudo: "exit 1" };
+    for (const [name, body] of Object.entries({ ...defaults, xz: "", ...stubs })) {
+      const log = name === "uname" ? "" : `echo "${name} $*" >> "${root}/calls"\n`;
+      writeFileSync(join(bin, name), `#!/bin/sh\n${log}${body}\n`);
+      chmodSync(join(bin, name), 0o755);
+    }
+    writeFileSync(join(root, "calls"), "");
+    const run = Bun.spawnSync(["sh", join(import.meta.dir, "../start/unix.sh"), ...args], {
+      stdin: "ignore",
+      env: { PATH: `${bin}:/usr/bin:/bin`, HOME: home, USER: "me", TMPDIR: root },
+    });
+    return {
+      code: run.exitCode,
+      text: run.stderr.toString(),
+      calls: readFileSync(join(root, "calls"), "utf8").trim(),
+      home: readdirSync(home),
+    };
+  };
+  const nothing = { code: 1, calls: "", home: [] };
+
+  test("without a commit, with a wrong option, or on another system", () => {
+    expect(start(["--yes", "--revision"])).toMatchObject({ ...nothing, text: "[fail] --revision needs a commit\n" });
+    expect(start(["--yes", "--revision", "main"])).toMatchObject(nothing);
+    expect(start(["--force"])).toMatchObject({ ...nothing, text: "[fail] unknown option: --force\n" });
+    expect(start(["--yes", "--revision", commit], { uname: "echo Plan9" })).toMatchObject(nothing);
+  });
+
+  test("without a yes", () => {
+    const run = start(["--revision", commit]);
+    expect(run).toMatchObject(nothing);
+    expect(run.text).toContain("no terminal to ask");
+  });
+
+  test("when the clone fails, before it builds", () => {
+    const run = start(["--yes", "--revision", commit]);
+    expect(run.code).not.toBe(0);
+    expect(run.calls).toStartWith("git clone");
+    expect(run.calls).not.toContain("nix");
+  });
+
+  test("when a download has another hash", () => {
+    const download = /^download\(\) \{\n[\s\S]*?^\}$/m.exec(read("start/unix.sh"))?.[0] ?? "";
+    expect(download).toContain("hash");
+    const target = join(work, "installer");
+    const script = `fail() { echo "$*"; exit 1; }\nhas() { command -v "$1" > /dev/null 2>&1; }
+curl() { while [ "$1" != -o ]; do shift; done; echo changed > "$2"; }
+${download}\ndownload https://example.invalid/x ${hash} "${target}"\necho reached`;
+    const run = Bun.spawnSync(["sh", "-euc", script]);
+    expect(run.exitCode).toBe(1);
+    expect(run.stdout.toString()).toMatch(/has the hash .* not a+\n$/);
+    expect(readdirSync(work)).not.toContain("installer");
+  });
 });

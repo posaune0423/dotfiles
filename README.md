@@ -10,14 +10,14 @@ Mac(Apple Silicon):
 
 ```sh
 curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
-echo "57c3b7153272bac50cb801e4e1a11fe111f8fa3e2d8c46d728ab718b1d30b9cd  $HOME/dotfiles-start.sh" | shasum -a 256 -c - && sh ~/dotfiles-start.sh
+echo "efab2ae266253d2ed5bfc405e49bb9814b8eb881a1afcfad31b075e3780c47ab  $HOME/dotfiles-start.sh" | shasum -a 256 -c - && sh ~/dotfiles-start.sh
 ```
 
 Linux(x86_64とaarch64。`curl`がなければ先に入れる):
 
 ```sh
 curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
-echo "57c3b7153272bac50cb801e4e1a11fe111f8fa3e2d8c46d728ab718b1d30b9cd  $HOME/dotfiles-start.sh" | sha256sum -c - && sh ~/dotfiles-start.sh
+echo "efab2ae266253d2ed5bfc405e49bb9814b8eb881a1afcfad31b075e3780c47ab  $HOME/dotfiles-start.sh" | sha256sum -c - && sh ~/dotfiles-start.sh
 ```
 
 > [!IMPORTANT]
