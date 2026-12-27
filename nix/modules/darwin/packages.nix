@@ -5,6 +5,9 @@ let
   apps = import ../../apps.nix pkgs;
 in
 {
-  environment.systemPackages = import ../../tools.nix pkgs ++ apps.nixpkgs ++ apps.vendor;
+  environment.systemPackages =
+    import ../../tools.nix pkgs ++ apps.nixpkgs ++ apps.vendor ++ import ../agent-launchers.nix pkgs;
+  # Bash login shells use macOS path_helper. Do not take over the user's profile.
+  environment.etc."paths.d/dotfiles".text = "/run/current-system/sw/bin\n";
   fonts.packages = apps.fonts;
 }

@@ -20,9 +20,11 @@
 | Nix | 版とハッシュを固定。CIと同じ版 |
 | Homebrew | 版とハッシュを固定し、`Homebrew.pkg`の署名者も比べる。Nixに移せないアプリとApp Storeのアプリに使う |
 | このリポジトリ | コミットを固定して`~/ghq/github.com/posaune0423/dotfiles`にclone。リンクがこの場所を指すので、動かさない |
+| Claude CodeとCodex | 未導入の場合は、版を固定したClaude Codeの公式バイナリと、コミットを固定したCodexの公式インストーラーを使う。固定のSHA-256が一致したものだけを実行する。導入済みのCLIはそのまま使い、ビルド前に起動を確認する。[公式版への移行と更新](nix-migration.md#4-claude-codeとcodexを公式インストールに切り替える) |
 
 - `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、同じコマンドをもう一度実行します。
 - アプリの管理を許可するか聞かれたら、ターミナルに許可します。
+- `stages.seedApps`を有効にする場合は、clone先で `nix shell --inputs-from . nixpkgs#bun -c bun scripts/nix-bump.ts seeds` を実行してからビルドして切り替えます。`[fail] ... was not placed`と出たアプリは、`just update seed/<名前>`で版を上げてからやり直します([詳しく](seed-apps.md))。
 - 次からは`just build`と`just apply`が使えます。
 
 ここまでで、CLIツール、アプリ、フォント、リンク、システム設定が揃います。sudoのTouch ID、ダークモード、キーリピート、トラックパッド、Finder、Dock、スクリーンショットの形式、言語と地域、Spotlightのショートカットを切ることも含みます。

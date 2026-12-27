@@ -19,6 +19,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Record the runner image's inventory
+        run: bun --no-env-file scripts/check-drift.ts --snapshot-runner-inventory > "$RUNNER_TEMP/runner-inventory.json"
+
       # Nobody is signed in to the App Store here.
       - name: Leave out the App Store apps
         run: |
@@ -44,5 +50,13 @@ jobs:
       - name: Compare the settings with what the repository declares
         run: |
           cd ~/ghq/github.com/posaune0423/dotfiles
-          # What the runner image installed itself is reported too, so read the list.
-          /run/current-system/sw/bin/just check-drift || echo "check-drift ended with $?"
+          export PATH="/run/current-system/sw/bin:$PATH"
+          status=0
+          /run/current-system/sw/bin/just check-drift --expected-runner-inventory "$RUNNER_TEMP/runner-inventory.json" || status=$?
+          case "$status" in
+            0) ;;
+            1) echo "::error::Unexpected drift remains after setup." ;;
+            2) echo "::error::Part of the drift check could not be completed." ;;
+            *) echo "::error::The drift command failed (exit $status)." ;;
+          esac
+          exit "$status"

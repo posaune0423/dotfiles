@@ -41,7 +41,7 @@ Add-Type -Namespace Win32 -Name Taskbar -MemberDefinition @'
 '@
 $bar = New-Object Win32.Taskbar+Data
 $bar.size = [Runtime.InteropServices.Marshal]::SizeOf($bar)
-function Get-Display { powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE | Select-String '0x[0-9a-f]{8}$' | Select-Object -Last 2 | ForEach-Object { [Convert]::ToInt32($_.Matches[0].Value, 16) } }
+function Get-Display { powercfg /query SCHEME_CURRENT SUB_VIDEO VIDEOIDLE | Select-String '0x[0-9a-f]{8}$' | Select-Object -Last 2 | ForEach-Object { [Convert]::ToUInt32($_.Matches[0].Value, 16) } }
 function Get-Settings {
     @(
         (Get-Value $Explorer Hidden), (Get-Value $Explorer HideFileExt), (Get-Value $Theme AppsUseLightTheme), (Get-Value $Theme SystemUsesLightTheme)
@@ -64,6 +64,12 @@ Set-NetFirewallProfile -Name Public -Enabled False
 Set-ItemProperty $Theme AppsUseLightTheme 1
 Set-ItemProperty $Theme SystemUsesLightTheme 1
 Set-ItemProperty $Keyboard KeyboardSpeed '10'
+if ($Part -eq 'windows') {
+    Set-ItemProperty $Desktop ScreenSaveActive '1'
+    Set-ItemProperty $Desktop ScreenSaverIsSecure '1'
+    Set-ItemProperty $Desktop ScreenSaveTimeOut '2400'
+    Set-ItemProperty $Desktop SCRNSAVE.EXE (Join-Path $env:SystemRoot 'System32')
+}
 powercfg /change monitor-timeout-ac 0
 powercfg /change monitor-timeout-dc 10
 $bar.param = [IntPtr]0
@@ -73,12 +79,28 @@ Write-Host $before
 Assert 'WSL is gone' (-not (Test-Path "$env:ProgramFiles\WSL\wsl.exe"))
 
 if ($Part -eq 'linux') {
+    Write-Host '== the saved script path is too long for RunOnce'
+    $localAppData = $env:LOCALAPPDATA
+    try {
+        $env:LOCALAPPDATA = Join-Path $localAppData ('a' * 180)
+        Start-Setup '-Yes', '-Revision', $Revision
+        Assert 'setup stops before it stages files or changes settings' ($Code -eq 1 -and $Output -match 'too long for Windows RunOnce' -and -not (Test-Path $env:LOCALAPPDATA)) $Code
+    } finally {
+        $env:LOCALAPPDATA = $localAppData
+    }
+
     Write-Host '== a system drive that is too small'
     # C: of a runner has less than Linux needs.
     Start-Setup '-Yes', '-Revision', $Revision
     Assert 'it stops before it changes anything' ($Code -eq 1 -and $Output -match 'GB left; nothing was changed' -and $Output -notmatch '==>') $Code
 }
 $folder = @(if ($Part -eq 'linux') { '-LinuxFolder', 'D:\wsl' })
+
+if ($Part -eq 'linux') {
+    Write-Host '== a branch name in place of a commit'
+    Start-Setup (@('-Yes', '-Revision', 'main') + $folder)
+    Assert 'it rejects the revision before setup' ($Code -eq 1 -and $Output -match '-Revision takes a commit of 40 digits' -and $Output -notmatch '==>') $Code
+}
 
 if ($Part -eq 'linux' -and (Select-String -Quiet -Path (Join-Path $Root 'start\unix.sh') -Pattern '^REVISION=""')) {
     Write-Host '== no commit to install'
@@ -91,21 +113,30 @@ Write-Host '== saying no'
 Assert 'it stops' ($LASTEXITCODE -eq 1 -and ($lines -join ' ') -match 'This sets up this PC') $LASTEXITCODE
 Assert 'and changes nothing' ((Get-Settings) -eq $before) (Get-Settings)
 
-# A runner cannot restart, so this takes the place of the restart: first the same
-# start of Windows, then another one.
-Write-Host '== before and after the restart that WSL needs'
-Set-Content (Join-Path $State 'restart-pending') (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')
-Start-Setup (@('-Yes', '-Revision', $Revision) + $folder)
-Assert 'it asks for the restart' ($Code -eq 3010) $Code
-$command = Get-Value $RunOnce dotfiles-start
-Assert 'it goes on after the next sign-in' ($command -match 'windows\.ps1" -Yes -Part ') $command
-Set-Content (Join-Path $State 'restart-pending') '2000-01-01T00:00:00.0000000Z'
-Remove-ItemProperty $RunOnce dotfiles-start
-
-Write-Host '== the command that Windows runs after the sign-in'
 $watch = [Diagnostics.Stopwatch]::StartNew()
-cmd.exe /d /c ($command -replace ' -NoExit', '') | Tee-Object -Variable lines | Out-Host
-Assert 'the setup succeeds' ($LASTEXITCODE -eq 0) $LASTEXITCODE
+if ($Part -eq 'linux') {
+    # The runner cannot restart. Simulate both boot times, with a path that
+    # would make the old command too long for RunOnce.
+    $longFolder = 'D:\wsl ' + ('long directory ' * 7) + 'disk'
+    Write-Host '== before and after the restart that WSL needs'
+    Set-Content (Join-Path $State 'restart-pending') (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')
+    Start-Setup '-Yes', '-Revision', $Revision, '-LinuxFolder', $longFolder
+    Assert 'it asks for the restart' ($Code -eq 3010) $Code
+    $command = Get-Value $RunOnce dotfiles-start
+    Assert 'RunOnce holds a short resume command' ($command.Length -le 260 -and $command -match 'windows\.ps1" -Resume$') $command
+    $saved = Get-Content -Raw (Join-Path $State 'resume.json') | ConvertFrom-Json
+    Assert 'it saved the part, revision and full folder' ($saved.Part -eq 'linux' -and $saved.Revision -ceq $Revision -and $saved.LinuxFolder -ceq $longFolder)
+    Set-Content (Join-Path $State 'restart-pending') '2000-01-01T00:00:00.0000000Z'
+    Remove-ItemProperty $RunOnce dotfiles-start
+    Write-Host '== the command that Windows runs after the sign-in'
+    cmd.exe /d /c ($command -replace ' -NoExit', '') | Tee-Object -Variable lines | Out-Host
+    Assert 'the resumed setup succeeds' ($LASTEXITCODE -eq 0) $LASTEXITCODE
+    Assert 'the resumed setup placed the disk in the requested folder' (Test-Path -LiteralPath (Join-Path $longFolder 'ext4.vhdx') -PathType Leaf)
+    Assert 'the resume files were cleared' (-not (Test-Path (Join-Path $State 'resume.json')) -and -not (Test-Path (Join-Path $State 'restart-pending')))
+} else {
+    Start-Setup '-Yes'
+    Assert 'Windows-only setup succeeds without a revision' ($Code -eq 0) $Code
+}
 Write-Host ('[time] whole setup: {0:n0} seconds' -f $watch.Elapsed.TotalSeconds)
 
 Show-Disk
@@ -124,7 +155,10 @@ if ($Part -eq 'windows') {
     $display = Get-Display
     Assert 'the display turns off after 30 minutes on power' ($display[0] -eq 1800) $display[0]
     Assert 'the shorter time on battery stays' ($display[1] -eq 600) $display[1]
-    Assert 'the screen locks after 20 minutes' ((Get-Value $Desktop ScreenSaveActive) -eq '1' -and (Get-Value $Desktop ScreenSaverIsSecure) -eq '1' -and (Get-Value $Desktop ScreenSaveTimeOut) -eq '1200' -and (Test-Path (Get-Value $Desktop SCRNSAVE.EXE)))
+    Assert 'the long screen lock timeout was capped' ((Get-Value $Desktop ScreenSaveTimeOut) -eq '1200')
+    $defaultSaver = Join-Path $env:SystemRoot 'System32\scrnsave.scr'
+    $saver = Get-Value $Desktop SCRNSAVE.EXE
+    Assert 'the invalid saver was replaced and the screen locks' ($saver -eq $defaultSaver -and (Test-Path -LiteralPath $saver -PathType Leaf) -and (Get-Value $Desktop ScreenSaveActive) -eq '1' -and (Get-Value $Desktop ScreenSaverIsSecure) -eq '1') $saver
     Assert 'the firewall is on everywhere' (@(Get-NetFirewallProfile | Where-Object { $_.Enabled -ne 'True' }).Count -eq 0)
 
     Write-Host '== apps'
@@ -137,22 +171,54 @@ if ($Part -eq 'windows') {
     Write-Host '== Linux'
     $user = (wsl.exe --distribution dotfiles -- id -un) -join ''
     Assert 'the default user is not root' ($user -and $user -ne 'root') $user
+    $head = (wsl.exe --distribution dotfiles -- sh -c 'git -C ~/ghq/github.com/posaune0423/dotfiles rev-parse HEAD') -join ''
+    Assert 'the installed clone is at the requested commit' ($LASTEXITCODE -eq 0 -and $head -ceq $Revision) $head
     wsl.exe --distribution dotfiles -- bash -lc 'cd ~/ghq/github.com/posaune0423/dotfiles && git status --short --branch && sh scripts/verify_https.sh' | Out-Host
     Assert 'python3, node, curl, and git reach HTTPS from every shell' ($LASTEXITCODE -eq 0) $LASTEXITCODE
     $links = Get-Links
+
+    Write-Host '== WSL exists but setup stopped before cloning'
+    $checkout = '~/ghq/github.com/posaune0423/dotfiles'
+    wsl.exe --distribution dotfiles -- sh -c "mv $checkout ${checkout}-test"
+    if ($LASTEXITCODE -ne 0) { throw 'could not stage the missing-clone test' }
+    try {
+        'n' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Start -Part all | Tee-Object -Variable lines | Out-Host
+        $output = $lines -join "`n"
+        Assert 'the missing clone and revision are refused before the Windows plan' ($LASTEXITCODE -eq 1 -and $output -match 'no commit to install in Linux' -and $output -notmatch 'This sets up this PC|==>')
+    } finally {
+        wsl.exe --distribution dotfiles -- sh -c "mv ${checkout}-test $checkout"
+        if ($LASTEXITCODE -ne 0) { throw 'could not restore the test clone' }
+    }
 }
 
 Write-Host '== a second time'
 $watch.Restart()
-Start-Setup (@('-Yes', '-Revision', $Revision) + $folder)
+if ($Part -eq 'linux') {
+    # The user already exists even when the first setup was interrupted before sudo was configured.
+    wsl.exe --distribution dotfiles --user root -- rm /etc/sudoers.d/dotfiles-start
+    Assert 'the test interrupted the Linux sudo setup' ($LASTEXITCODE -eq 0) $LASTEXITCODE
+}
+Start-Setup (@('-Yes') + $folder)
 Write-Host ('[time] second run: {0:n0} seconds' -f $watch.Elapsed.TotalSeconds)
 Assert 'it succeeds' ($Code -eq 0) $Code
 Assert 'it installs nothing again' ($Output -notmatch '==> (winget|DSC|WSL|Ubuntu)')
 if ($Part -eq 'windows') {
     Assert 'winget finds nothing to change' ($Output -match '\[ok\] nothing to change')
     Assert 'the settings are the same' ((Get-Settings) -eq $after) (Get-Settings)
+
+    Write-Host '== a shorter lock timeout and a valid custom saver'
+    $customSaver = Join-Path $State 'valid-saver.scr'
+    Copy-Item $defaultSaver $customSaver
+    Set-ItemProperty $Desktop ScreenSaveTimeOut '600'
+    Set-ItemProperty $Desktop SCRNSAVE.EXE $customSaver
+    Set-ItemProperty $Desktop ScreenSaverIsSecure '0'
+    Start-Setup '-Yes'
+    Assert 'the short lock timeout was kept' ($Code -eq 0 -and (Get-Value $Desktop ScreenSaveTimeOut) -eq '600') $Code
+    Assert 'the existing saver was kept and secured' ((Get-Value $Desktop SCRNSAVE.EXE) -eq $customSaver -and (Get-Value $Desktop ScreenSaverIsSecure) -eq '1')
 } else {
     Assert 'the links in Linux are the same' ((Get-Links) -eq $links)
+    wsl.exe --distribution dotfiles -- sudo -n true
+    Assert 'the Linux sudo policy was restored' ($LASTEXITCODE -eq 0) $LASTEXITCODE
 }
 
 if ($Failed) { exit 1 }

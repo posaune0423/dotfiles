@@ -2,6 +2,8 @@
 
 秘密の値は1Passwordに置きます。このリポジトリには、暗号化した値も書きません。SSHの鍵は1PasswordのSSHエージェントから使い、ほかの値は必要なときに`op`で読みます。
 
+この文書は運用方針です。本人が対話端末で明示的に選ぶSSH・Git連携は、別の変更で実装します。通常のGit・SSHと無人処理は既存の認証を使い続けます。[SSH・Git連携の実装(PR #64)](https://github.com/posaune0423/dotfiles/pull/64)
+
 ## 1Passwordにした理由
 
 ageで暗号化したファイル(sops-nix、agenix)と比べました。

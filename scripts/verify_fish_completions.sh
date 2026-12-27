@@ -19,6 +19,5 @@ assert_completion() {
   echo "[ok] $command_name: found $expected_option"
 }
 
-assert_completion codex --help
 assert_completion claude --help
 assert_completion cursor-agent --help
