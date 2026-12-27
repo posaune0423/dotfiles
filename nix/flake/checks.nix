@@ -1,9 +1,5 @@
-{
-  inputs,
-  self,
-  lib,
-  ...
-}:
+# Checks of the macOS configuration. The others are in shared-checks.nix.
+{ self, lib, ... }:
 {
   perSystem =
     { pkgs, ... }:
@@ -13,24 +9,10 @@
 
       example = self.darwinConfigurations.example-mac.config;
       exampleHome = example.home-manager.users.${example.dotfiles.username};
-
-      sharedHome =
-        (inputs.home-manager.lib.homeManagerConfiguration {
-          pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
-          modules = [
-            ../modules/home
-            ../modules/home/linux
-          ];
-          extraSpecialArgs.host = {
-            username = "example";
-            homeDirectory = "/home/example";
-            checkout = "/home/example/dotfiles";
-          };
-        }).config;
     in
     {
-      # Decided while Nix reads the configuration, so Linux can run them as well.
-      checks = {
+      # Decided while Nix reads the configuration, so CI evaluates them on Linux.
+      checks = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
         # Leaving Nix runs install.sh again, so both must link the same files.
         # The installer links .vscode in a loop over editors, so it is left out.
         links =
@@ -90,14 +72,6 @@
               done
               [ -s "$out" ]
             '';
-
-        # The shared home modules must also evaluate for Linux, without a macOS path.
-        shared-home =
-          let
-            macOnly = lib.filter (lib.hasPrefix "Library/") (lib.attrNames sharedHome.dotfiles.links);
-          in
-          assert lib.assertMsg (macOnly == [ ]) "macOS paths in nix/modules/home: ${toString macOnly}";
-          builtins.seq sharedHome.home.activationPackage.drvPath pkgs.emptyFile;
 
         # An app that both Homebrew and Nix install ends up on the Mac twice.
         apps =

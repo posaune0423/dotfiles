@@ -2,75 +2,169 @@
   "duckdb": {
     "repo": "duckdb/duckdb",
     "tag": "v2.0.1",
-    "asset": "duckdb-cli-osx-arm64.tar.gz",
-    "sha256": "7809dc1ea9215db53f76bdd539e38186c2310b6a3b5800581bf65876048556aa",
+    "asset": "duckdb-cli-{target}.tar.gz",
     "bins": {
       "duckdb": "duckdb"
+    },
+    "systems": {
+      "aarch64-darwin": {
+        "target": "osx-arm64",
+        "sha256": "7809dc1ea9215db53f76bdd539e38186c2310b6a3b5800581bf65876048556aa"
+      },
+      "x86_64-linux": {
+        "target": "linux-amd64",
+        "sha256": "b676268be4d39e4e41a904442c9796c9914e645cc085c7505f048f2c992b5eca"
+      },
+      "aarch64-linux": {
+        "target": "linux-arm64",
+        "sha256": "84e37891fcc45c887e30220f51a4914995cd8174139e87f8efd311ac83c956a7"
+      }
     }
   },
   "quicknode-cli": {
     "repo": "quicknode/cli",
     "tag": "v0.8.0",
-    "asset": "quicknode-cli-aarch64-apple-darwin.tar.xz",
-    "sha256": "0540c16a2ef6a7ad5df1bc8513db81f71939005a99da9aec7183dc11210d0a6c",
+    "asset": "quicknode-cli-{target}.tar.xz",
+    "checksums": "sha256.sum",
     "bins": {
-      "qn": "quicknode-cli-aarch64-apple-darwin/qn"
+      "qn": "quicknode-cli-{target}/qn"
+    },
+    "systems": {
+      "aarch64-darwin": {
+        "target": "aarch64-apple-darwin",
+        "sha256": "0540c16a2ef6a7ad5df1bc8513db81f71939005a99da9aec7183dc11210d0a6c"
+      },
+      "x86_64-linux": {
+        "target": "x86_64-unknown-linux-musl",
+        "sha256": "0f10cd6f1ef3ea015c3451280b5d9ce8cfa2c3a61e74ca23fcdd4d9c63cd43fb"
+      },
+      "aarch64-linux": {
+        "target": "aarch64-unknown-linux-musl",
+        "sha256": "5fae41fc44f12ce43f7ccb0b8596d53fb4bbd7f3cbd34e984f14376be070b97d"
+      }
     }
   },
   "dune-cli": {
     "repo": "duneanalytics/cli",
     "tag": "v0.1.23",
-    "asset": "dune-cli_{version}_darwin_arm64.tar.gz",
-    "sha256": "82413a1fc33b9391b3488d60160f311bcc3d039df042cbf79fe618ba0c180a69",
+    "asset": "dune-cli_{version}_{target}.tar.gz",
+    "checksums": "checksums.txt",
     "bins": {
       "dune": "dune"
+    },
+    "systems": {
+      "aarch64-darwin": {
+        "target": "darwin_arm64",
+        "sha256": "82413a1fc33b9391b3488d60160f311bcc3d039df042cbf79fe618ba0c180a69"
+      },
+      "x86_64-linux": {
+        "target": "linux_amd64",
+        "sha256": "de3274dddbd31cdb020a955c9ac3ad388208f29b357e07fb2077c9a24c6b436c"
+      },
+      "aarch64-linux": {
+        "target": "linux_arm64",
+        "sha256": "5069345fb7da5da5992dbea3265248c8f1b477a303c13783b148d73962d90fd7"
+      }
     }
   },
   "higgsfield-cli": {
     "repo": "higgsfield-ai/cli",
     "tag": "v1.2.2",
-    "asset": "hf_{version}_darwin_arm64.tar.gz",
-    "sha256": "daef55b69b48d75f63f94e71379d66da737782a58a70be30441c9aa8213d8297",
+    "asset": "hf_{version}_{target}.tar.gz",
+    "checksums": "checksums.txt",
     "bins": {
       "higgsfield": "hf",
       "higgs": "hf"
+    },
+    "systems": {
+      "aarch64-darwin": {
+        "target": "darwin_arm64",
+        "sha256": "daef55b69b48d75f63f94e71379d66da737782a58a70be30441c9aa8213d8297"
+      },
+      "x86_64-linux": {
+        "target": "linux_amd64",
+        "sha256": "6a642f61f409a00d724de3079c1a7a25777eb1e49a2e0c3814e8a6ea3f49bb51"
+      },
+      "aarch64-linux": {
+        "target": "linux_arm64",
+        "sha256": "8f38897cccf31d517566a0a8b698e0955328d03b7755cac6ff4e050b9828ec79"
+      }
     }
   },
   "remindctl": {
     "repo": "openclaw/remindctl",
     "tag": "v0.4.0",
-    "asset": "remindctl-macos.zip",
-    "sha256": "d6c9119ac002e65acc24446f17e3ab125357ec8c5c44a5f0c23a3208608396e4",
+    "asset": "remindctl-{target}.zip",
+    "checksums": "checksums.txt",
     "bins": {
       "remindctl": "remindctl"
+    },
+    "systems": {
+      "aarch64-darwin": {
+        "target": "macos",
+        "sha256": "d6c9119ac002e65acc24446f17e3ab125357ec8c5c44a5f0c23a3208608396e4"
+      }
     }
   },
   "substreams": {
     "repo": "streamingfast/substreams",
     "tag": "v1.28.0",
-    "asset": "substreams_darwin_arm64.tar.gz",
-    "sha256": "2e2c7061537a6b47fa47f62a1951a358213e469a8302d7fa7672edfa56ffffe7",
+    "asset": "substreams_{target}.tar.gz",
+    "checksums": "checksums.txt",
     "bins": {
       "substreams": "substreams"
+    },
+    "systems": {
+      "aarch64-darwin": {
+        "target": "darwin_arm64",
+        "sha256": "2e2c7061537a6b47fa47f62a1951a358213e469a8302d7fa7672edfa56ffffe7"
+      },
+      "x86_64-linux": {
+        "target": "linux_x86_64",
+        "sha256": "e888dba4ccbcf5c5353a9b5f93dd2d5f10ba262f79930628c1e3e91a777d4d88"
+      },
+      "aarch64-linux": {
+        "target": "linux_arm64",
+        "sha256": "629208e5259051994ca732419622db3315f77cd6f38f1e309bce48354194a4f7"
+      }
     }
   },
   "apm": {
     "repo": "microsoft/apm",
     "tag": "v0.40.3",
-    "asset": "apm-darwin-arm64.tar.gz",
-    "sha256": "c87f763239ce4aae50a8e46903dd667e50ad7a5fcc9c4828dbee66c8de32f092",
+    "asset": "apm-{target}.tar.gz",
+    "checksums": "{asset}.sha256",
     "bins": {
-      "apm": "apm-darwin-arm64/apm"
+      "apm": "apm-{target}/apm"
+    },
+    "systems": {
+      "aarch64-darwin": {
+        "target": "darwin-arm64",
+        "sha256": "c87f763239ce4aae50a8e46903dd667e50ad7a5fcc9c4828dbee66c8de32f092"
+      },
+      "x86_64-linux": {
+        "target": "linux-x86_64",
+        "sha256": "78e1283ca5636b54bcb37e68105e181f600fa83dcaab713c72dfd30275b6de30"
+      },
+      "aarch64-linux": {
+        "target": "linux-arm64",
+        "sha256": "0674329698f330c8e0de68ad86b1bf46b23f9750d33941a75611d46da28c8c8f"
+      }
     }
   },
   "mise": {
     "repo": "jdx/mise",
     "tag": "v2026.12.16",
-    "asset": "mise-v{version}-macos-arm64.tar.gz",
-    "sha256": "3ec9e272d3ece7deaa1170ffd962bea577cd5ed48ee26dcc1b7f7e821549824b",
+    "asset": "mise-v{version}-{target}.tar.gz",
     "bins": {
       "mise": "mise/bin/mise"
     },
-    "attested": "jdx/mise/.github/workflows/release.yml"
+    "attested": "jdx/mise/.github/workflows/release.yml",
+    "systems": {
+      "aarch64-darwin": {
+        "target": "macos-arm64",
+        "sha256": "3ec9e272d3ece7deaa1170ffd962bea577cd5ed48ee26dcc1b7f7e821549824b"
+      }
+    }
   }
 }

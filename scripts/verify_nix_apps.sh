@@ -7,6 +7,10 @@
 set -eu
 
 SYSTEM="$(CDPATH='' cd -- "${1:-./result}" && pwd -P)"
+if [ ! -e "$SYSTEM/darwin-version.json" ]; then
+  echo "[skip] only a Mac has app copies"
+  exit 0
+fi
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-nix-apps.XXXXXX")"
 # The copies are read-only, so make them removable first.
 trap 'chmod -R u+w "$TEST_ROOT"; rm -rf "$TEST_ROOT"' EXIT HUP INT TERM

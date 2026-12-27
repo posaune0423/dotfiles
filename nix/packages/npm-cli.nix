@@ -1,8 +1,8 @@
 # Build one npm CLI from nix/packages/npm/<name>/package-lock.json.
 #
 # All tarballs come in one download step (npm-tarballs.mjs), each checked against
-# its integrity hash in the lock. tarballs.hash next to the lock covers the whole
-# folder; scripts/nix-bump.ts writes both, so a new version needs no nixpkgs
+# its integrity hash in the lock. tarballs.json next to the lock has the hash of the
+# whole folder for each system; scripts/nix-bump.ts writes both, so a new version needs no nixpkgs
 # update. One derivation per tarball took CI half an hour. Install
 # scripts never run: they are the usual way a compromised package executes
 # code, and this Mac builds without the Nix sandbox. A package that needs one
@@ -13,6 +13,8 @@
   importNpmLock,
   cacert,
   makeWrapper,
+  autoPatchelfHook,
+  stdenv,
   nodejs,
 }:
 {
@@ -21,29 +23,33 @@
   bins,
   nodejs' ? nodejs,
   postInstall ? "",
-  platforms ? lib.platforms.all,
 }:
 let
   npmRoot = ./npm + "/${name}";
   lock = lib.importJSON (npmRoot + "/package-lock.json");
-  inherit (stdenvNoCC.hostPlatform) node;
+  inherit (stdenvNoCC.hostPlatform) node isLinux;
 
   accepts = allowed: value: allowed == null || lib.elem value allowed || lib.elem "any" allowed;
   isForeign =
-    module: !(accepts (module.os or null) node.platform && accepts (module.cpu or null) node.arch);
+    module:
+    !(
+      accepts (module.os or null) node.platform
+      && accepts (module.cpu or null) node.arch
+      && accepts (module.libc or null) "glibc"
+    );
   # Prebuilt binaries for other platforms stay in the lock but npm skips them;
   # a stub saves downloading them.
   stub = builtins.toFile "foreign-platform-package" "";
 
   tarballs = stdenvNoCC.mkDerivation {
     # Nix looks up a fixed-output path by name and hash alone. With the lock's own
-    # hash in the name, a lock that changed without tarballs.hash cannot reuse the
+    # hash in the name, a lock that changed without tarballs.json cannot reuse the
     # old download; it fails instead.
     name = "${name}-tarballs-${
       lib.substring 0 16 (builtins.hashFile "sha256" (npmRoot + "/package-lock.json"))
     }";
     outputHashMode = "recursive";
-    outputHash = lib.trim (builtins.readFile (npmRoot + "/tarballs.hash"));
+    outputHash = (lib.importJSON (npmRoot + "/tarballs.json")).${stdenvNoCC.hostPlatform.system};
     nativeBuildInputs = [ nodejs' ];
     env.NODE_EXTRA_CA_CERTS = "${cacert}/etc/ssl/certs/ca-bundle.crt";
     buildCommand = ''
@@ -93,7 +99,13 @@ stdenvNoCC.mkDerivation (
     nativeBuildInputs = [
       makeWrapper
       nodejs'
-    ];
+    ]
+    ++ lib.optional isLinux autoPatchelfHook;
+    # Prebuilt binaries inside the packages look for the C library of a usual
+    # distribution, which NixOS does not have. A binary that needs a library no
+    # package here brings stays as it is. null leaves the macOS build unchanged.
+    buildInputs = lib.optional isLinux stdenv.cc.cc.lib;
+    autoPatchelfIgnoreMissingDeps = if isLinux then [ "*" ] else null;
     installPhase = ''
       runHook preInstall
       mkdir -p $out/bin $out/lib
@@ -124,7 +136,7 @@ stdenvNoCC.mkDerivation (
           lock.packages."node_modules/${package}".license or "" != null;
     };
     meta = {
-      inherit platforms;
+      platforms = lib.platforms.all;
       mainProgram = lib.head bins;
     };
   }

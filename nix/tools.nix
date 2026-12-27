@@ -76,7 +76,7 @@ pkgs: with pkgs; [
   stylua
   taplo
   act
-  dotfiles.mise # switches Ruby, Node.js, and Python to the version that a project pins
+  (if stdenv.hostPlatform.isDarwin then dotfiles.mise else mise) # switches Ruby, Node.js, and Python to the version that a project pins
 
   # Languages
   nodejs_26
