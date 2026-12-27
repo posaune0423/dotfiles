@@ -1,0 +1,284 @@
+# New vendor versions of the apps in nix/packages/apps.json: find, propose in one
+# PR, check, and merge. docs/app-updates.md explains it.
+#
+# Nothing runs until the owner sets the repository variable APP_UPDATES to `on`.
+# Merging needs APP_UPDATES_MERGE = `on` as well. Without it the PR waits.
+#
+# Every job checks out the commit of the default branch that started the run. The
+# PR is only read as data, so it cannot change the check that judges it.
+name: App updates
+
+on:
+  # Every hour, because the interval is most of what we can shorten: Homebrew lists a
+  # new version a few hours after the vendor, and nix-bump waits six more. A run
+  # without news is one Linux job that builds nothing.
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+    inputs:
+      again:
+        description: Build and check again, also when an earlier run finished these versions
+        type: boolean
+
+permissions: {}
+
+concurrency:
+  group: app-updates
+  cancel-in-progress: false
+
+env:
+  BRANCH: chore/app-updates
+
+jobs:
+  find:
+    name: Find new versions
+    if: vars.APP_UPDATES == 'on' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      work: ${{ steps.result.outputs.work }}
+      key: ${{ steps.key.outputs.key }}
+      day: ${{ steps.key.outputs.day }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - name: Bump each app
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/update"
+          sh scripts/app-updates.sh find "$RUNNER_TEMP/update/left-out.md"
+          cp nix/packages/apps.json "$RUNNER_TEMP/update/"
+      # A mark in the Actions cache says that a run has finished these versions, with
+      # these recipes and checks. It only saves work: nothing is merged because of it.
+      - name: Name the mark for this result
+        id: key
+        env:
+          MERGE: ${{ vars.APP_UPDATES_MERGE }}
+        run: |
+          echo "key=$(sh scripts/app-updates.sh key "$RUNNER_TEMP/update" "$MERGE")" >> "$GITHUB_OUTPUT"
+          echo "day=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Look for the mark
+        id: done
+        uses: actions/cache/restore@v4
+        with:
+          path: app-updates-done
+          key: ${{ steps.key.outputs.key }}
+          lookup-only: true
+      - name: Look for today's mark of a run with a problem
+        id: tried
+        uses: actions/cache/restore@v4
+        with:
+          path: app-updates-done
+          key: ${{ steps.key.outputs.key }}-${{ steps.key.outputs.day }}
+          lookup-only: true
+      - name: Decide whether there is work
+        id: result
+        env:
+          SEEN: ${{ steps.done.outputs.cache-hit == 'true' || steps.tried.outputs.cache-hit == 'true' }}
+          AGAIN: ${{ inputs.again }}
+        run: |
+          if git diff --quiet && [ ! -s "$RUNNER_TEMP/update/left-out.md" ]; then
+            echo "Nothing new."
+          elif [ "$SEEN" = true ] && [ "$AGAIN" != true ]; then
+            echo "An earlier run has finished these versions."
+          else
+            echo "work=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: steps.result.outputs.work == 'true'
+        with:
+          name: found
+          path: ${{ runner.temp }}/update
+
+  build:
+    name: Leave out what does not build
+    needs: find
+    if: needs.find.outputs.work == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    outputs:
+      changed: ${{ steps.result.outputs.changed }}
+      left-out: ${{ steps.result.outputs.left-out }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/install-nix
+      - uses: actions/download-artifact@v4
+        with:
+          name: found
+          path: ${{ runner.temp }}/update
+      - name: Build each changed app
+        run: |
+          cp "$RUNNER_TEMP/update/apps.json" nix/packages/apps.json
+          sh scripts/app-updates.sh prune "$RUNNER_TEMP/update/left-out.md"
+      - name: Collect the result
+        id: result
+        run: |
+          cp nix/packages/apps.json "$RUNNER_TEMP/update/"
+          git diff --quiet || echo "changed=true" >> "$GITHUB_OUTPUT"
+          [ ! -s "$RUNNER_TEMP/update/left-out.md" ] || echo "left-out=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update
+          path: ${{ runner.temp }}/update
+
+  propose:
+    name: Open or update the PR
+    needs: build
+    if: needs.build.outputs.changed == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write # start CI: a push with this token does not
+    outputs:
+      head: ${{ steps.push.outputs.head }}
+      pr: ${{ steps.pr.outputs.pr }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: update
+          path: ${{ runner.temp }}/update
+      - name: Push one commit
+        id: push
+        run: |
+          cp "$RUNNER_TEMP/update/apps.json" nix/packages/apps.json
+          git add nix/packages/apps.json
+          # The same commit as last time: keep it, and the checks it already has.
+          if git fetch --quiet --depth=2 origin "$BRANCH" 2> /dev/null &&
+            [ "$(git rev-parse 'FETCH_HEAD^')" = "$GITHUB_SHA" ] &&
+            git diff --quiet --cached FETCH_HEAD; then
+            echo "head=$(git rev-parse FETCH_HEAD)" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          # AGENTS.md: the public identity of this repository.
+          git config user.name posaune0423
+          git config user.email posaune0423@users.noreply.github.com
+          git commit --quiet --message "chore(nix): アプリを新しい版に更新する"
+          git push --force origin "HEAD:refs/heads/$BRANCH"
+          echo "head=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+      - name: Open or update the PR
+        id: pr
+        env:
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BASE: ${{ github.ref_name }}
+        run: |
+          {
+            echo "\`nix/packages/apps.json\`のアプリを、開発元の新しい版に上げます。"
+            echo
+            echo "| アプリ | 今 | 新しい版 |"
+            echo "|---|---|---|"
+            git show "$GITHUB_SHA:nix/packages/apps.json" |
+              jq -r --slurpfile new nix/packages/apps.json \
+                'to_entries[] | select(.value != $new[0][.key]) | "| `\(.key)` | \(.value.version) | \($new[0][.key].version) |"'
+            if [ -s "$RUNNER_TEMP/update/left-out.md" ]; then
+              echo
+              echo "含めなかったアプリ:"
+              echo
+              cat "$RUNNER_TEMP/update/left-out.md"
+            fi
+            echo
+            echo "検査とビルドの結果: $RUN_URL"
+          } > "$RUNNER_TEMP/body.md"
+          pr="$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$pr" ]; then
+            gh pr edit "$pr" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --head "$BRANCH" --base "$BASE" --title "chore(nix): アプリを新しい版に更新する" --body-file "$RUNNER_TEMP/body.md"
+            pr="$(gh pr list --head "$BRANCH" --base "$BASE" --state open --json number --jq '.[0].number')"
+          fi
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+      - name: Start CI on the branch
+        if: steps.push.outputs.pushed == 'true'
+        run: gh workflow run ci.yml --ref "$BRANCH"
+
+  gate:
+    name: Check the PR from the base branch
+    needs: propose
+    runs-on: macos-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+      - uses: ./.github/actions/install-nix
+      - name: Check the change and build it
+        env:
+          HEAD: ${{ needs.propose.outputs.head }}
+        run: |
+          git fetch --quiet --depth=2 origin "$HEAD"
+          sh scripts/app-updates.sh gate "$GITHUB_SHA" "$HEAD"
+
+  merge:
+    name: Merge
+    needs: [propose, gate]
+    if: vars.APP_UPDATES_MERGE == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      statuses: read
+      actions: write # start the full build: a merge with this token does not
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ needs.propose.outputs.pr }}
+      HEAD: ${{ needs.propose.outputs.head }}
+    steps:
+      # --match-head-commit: exactly the commit that the gate has seen.
+      - run: |
+          gh pr checks "$PR" --required --watch --fail-fast
+          gh pr merge "$PR" --squash --match-head-commit "$HEAD"
+      - name: Build the whole system after the merge
+        env:
+          BASE: ${{ github.ref_name }}
+        run: gh workflow run system.yml --ref "$BASE"
+
+  # Lets the next hourly runs skip these versions. After a problem that another run
+  # may not have, the mark ends with the day, so it is tried again once a day. A
+  # gate that failed or got no runner leaves no mark: the next run tries again.
+  report:
+    name: Remember and report
+    needs: [find, build, propose, gate, merge]
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.build.outputs.changed != 'true' || needs.gate.result == 'success')
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      PROBLEM: ${{ needs.build.outputs.left-out == 'true' || needs.merge.result == 'failure' }}
+    steps:
+      - run: date -u > app-updates-done
+      - uses: actions/cache/save@v4
+        with:
+          path: app-updates-done
+          key: ${{ needs.find.outputs.key }}${{ env.PROBLEM == 'true' && format('-{0}', needs.find.outputs.day) || '' }}
+      # A failed run sends the owner a mail; a warning would go unread.
+      - name: Every app could be updated
+        if: env.PROBLEM == 'true'
+        run: |
+          echo "Some apps were left out, or the merge failed; see the other jobs of this run."
+          exit 1

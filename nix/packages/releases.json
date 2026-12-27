@@ -151,5 +151,20 @@
         "sha256": "0674329698f330c8e0de68ad86b1bf46b23f9750d33941a75611d46da28c8c8f"
       }
     }
+  },
+  "mise": {
+    "repo": "jdx/mise",
+    "tag": "v2026.12.16",
+    "asset": "mise-v{version}-{target}.tar.gz",
+    "bins": {
+      "mise": "mise/bin/mise"
+    },
+    "attested": "jdx/mise/.github/workflows/release.yml",
+    "systems": {
+      "aarch64-darwin": {
+        "target": "macos-arm64",
+        "sha256": "3ec9e272d3ece7deaa1170ffd962bea577cd5ed48ee26dcc1b7f7e821549824b"
+      }
+    }
   }
 }

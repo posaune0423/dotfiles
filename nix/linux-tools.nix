@@ -8,10 +8,13 @@ let
 in
 {
   # macOS brings zsh and less itself.
-  available = tools.right ++ [
-    pkgs.zsh
-    pkgs.less
-  ];
+  available =
+    tools.right
+    ++ [
+      pkgs.zsh
+      pkgs.less
+    ]
+    ++ import ./modules/agent-launchers.nix pkgs;
   missing = map lib.getName tools.wrong;
 
   # Why each missing tool can never run on Linux. `nix flake check` fails when

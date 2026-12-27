@@ -87,6 +87,7 @@ Macと同じです。
 - **ロケール(NixOS以外)**: ディストリビューションのコマンドが`cannot change locale`と警告したら、`sudo locale-gen en_US.UTF-8`を実行します。
 - **ファイアウォールとSSH(NixOS以外)**: ディストリビューションの方法で設定します。
 - **サインイン**: `gh auth login`、Claude Code、1Passwordなどは、マシンごとに行います。
+- **Claude CodeとCodex**: 使う場合は各社の公式インストーラーで`~/.local/bin`に用意します。Nixの起動コマンドはそこにある実体へ引数を渡します。
 - **`~/.gitconfig.local`**: 必要なら置きます。
 - **Rust**: 使うなら`rustup default stable`を実行します。
 - **GUIのアプリとフォント**: ディストリビューションの方法で入れます。

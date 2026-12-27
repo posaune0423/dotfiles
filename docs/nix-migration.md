@@ -9,7 +9,7 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 
 | 対象 | 宣言する場所 |
 |---|---|
-| CLIツール | `nix/tools.nix` |
+| CLIツール | `nix/tools.nix`。Claude CodeとCodexの実体は[公式インストール](#4-claude-codeとcodexを公式インストールに切り替える) |
 | nixpkgsに無いツールとアプリ、当日中に更新したいツール | `nix/packages/` |
 | Macアプリとフォント | `nix/apps.nix` |
 | Macごとの違い | `nix/hosts/darwin/`(1台1ファイル) |
@@ -17,6 +17,7 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 | システム設定 | `nix/modules/darwin/defaults.nix`。キーリピートとRaycastは`.config/macos/defaults.conf`と`.config/raycast/defaults.conf` |
 | ネットワーク設定 | `.config/macos/network/`(flakeが読む) |
 | サービス | `nix/modules/darwin/` |
+| ログイン時に開くアプリ | `nix/login-apps.nix`([手順](login-apps.md)) |
 | 残りのcaskとApp Store | `.config/homebrew/Brewfile`(flakeが読む。残す理由も書いてある) |
 | flakeの入り口、検査、`nix run`のコマンド | `nix/flake/` |
 
@@ -28,18 +29,21 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 - リンク先はNix storeではなくcloneです。Neovim、Karabiner、VS Codeなどが自分の設定ファイルを書き換えるためです。
 - アプリがリンクを実ファイルに置き換えていると、次の`just apply`は何も変えずに止まり、そのパスを表示します。内容をcloneの同じファイルに写し、実ファイルをどけてから、もう一度実行してください。
 - システム設定(37項目)とRaycastの設定(9項目)は、`just apply`のたびに宣言の値に戻ります。画面で変えた値を残すには、`nix/modules/darwin/defaults.nix`か`.conf`にも書いてください。
-- PATHと`EDITOR`は`.config/zsh`と`.config/fish`が作ります。nix-darwinのzshとbashの設定は無効です。有効にすると、親プロセスから受け継いだPATHが消えます。
+- ZshとFishのPATHと`EDITOR`はユーザー設定が用意します。nix-darwinのzshとbashの設定は無効です。有効にすると、親プロセスから受け継いだPATHが消えます。
+- ログインBashは`~/.bash_profile`で、miseのshim、guard、Nixの順にPATHの先頭へ移します。ZshとBashはこの順番を`.config/mise/path.sh`で共有します。
 - macOSのアカウント名と、公開できないサービスはリポジトリに置きません。`just build`が`--impure`でアカウント名を読み、`~/.config/dotfiles-private/darwin.nix`があれば取り込みます。
 - 秘密情報はflakeに書きません。Nix storeはこのMacの全ユーザーが読めます。
 
 ### miseのshimをPATHの先頭に残す理由
 
-miseは、プロジェクトごとにRuby、Node.js、Pythonの版を切り替える役として残します。グローバルのツールはNixだけが入れます。miseのshimは、プロジェクトに指定があればその版を使い、無ければPATHの後ろにあるNixのツールを実行します。
+miseは、プロジェクトごとにRuby、Node.js、Pythonの版を切り替える役として残します。miseのshimは、プロジェクトに指定があればその版を使い、無ければPATHの後ろにあるNixのツールを実行します。
 
 - 指定として読むファイルは、`.ruby-version`、`.node-version`、`.nvmrc`、`.python-version`、`.tool-versions`、`mise.toml`です。親フォルダのものも効きます。
 - 指定した版が無ければ、最初に使ったときにmiseが入れます。
 - 入れられないときはエラーで止まります。mise自体は、`3.3`のような指定で版の一覧を取れないと、警告だけ出してNixの版を実行します。shimとNixの間に置いた`.config/mise/guard`が、それを止めます。
+- `mise`が2つあるMacでも同じです(例: 公式のインストーラーが`~/.local/bin/mise`に置いたもの)。guardは、PATHの順番に関係なくNixの`mise`を使います。
 - mise自体と、プロジェクトが指定している`~/.local/share/mise/installs`の版は、移行が終わっても消しません。
+- mise本体は、開発元のリリースのバイナリです(`nix/packages/releases.json`)。nixpkgsのmiseは署名の確認に必要なTLS 1.3を使えず、入っていないRubyを入れられません。`just update mise`は、GitHubの証明でmiseのリリース用ワークフローが作ったファイルだと確かめてから版を上げます。`gh`のログインが要ります。
 
 shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/bin`が必要です。PATHを自分で組み立てるスクリプトは手順2で直します。
 
@@ -50,16 +54,16 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | flakeの入力と、`nix/packages`のツールとアプリをすべて更新 | `just update` |
 | flakeの入力を1つ更新 | `just update nixpkgs` |
 | `nix/packages`で新しい版が出ているものを見る | `just update outdated` |
-| `nix/packages`のツールやアプリを1つ更新(公開から3日以上たった版) | `just update codex` |
-| 当日中のセキュリティ修正を入れる | `just update codex --now` |
-| 版を指定する、古い版に戻す | `just update codex --version 0.177.4` |
+| `nix/packages`のツールやアプリを1つ更新(ツールは公開から3日、アプリは6時間以上たった版) | `just update wrangler` |
+| 当日中のセキュリティ修正を入れる | `just update wrangler --now` |
+| 版を指定する、古い版に戻す | `just update wrangler --version 4.177.0` |
 | ビルドして差分を見て、ツールの起動、アプリの署名、シェル、リンクを確かめる | `just build` |
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、19個のツールも6個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.json`、システムごと)も固定します。インストールスクリプトは実行しません。Claude Codeは自動更新が止まるので、更新は`just update claude-code`で行います。
+`nix/packages`のものは、ツールも12個のアプリも(うち6個は定義だけで、入れるのはまだHomebrew)すべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.json`、システムごと)も固定します。インストールスクリプトは実行しません。
 
-Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作ります。`just update`のあとに`claude-code`の評価で失敗したら、nixpkgs側の引数の名前が変わっています。`nix/packages/default.nix`を直すか、`flake.lock`を戻してください。
+Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公式インストールに切り替える)を使います。
 
 `npm install -g`はNix storeに書き込めないため失敗します。ツールは`nix/tools.nix`か`nix/packages`に足してください。
 
@@ -72,25 +76,33 @@ Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作り�
 
 `apps.json`の版、URL、SHA-256は、`just update`がHomebrewの公式APIから取ります。チームIDは、このMacに入っているアプリから読んで手で書いたもので、更新しても変わりません。ビルドでは、署名が壊れていないこと、Appleが発行した証明書であること、チームIDが一致することを確かめ、違えば失敗します。[brew-nix](https://github.com/BatteredBunny/brew-nix)を入力にする方法もありますが、個人のリポジトリが取得先を決めることになるので使いません。ダウンロードしたファイルの展開方法だけは同じものを使い(MIT)、ライセンスを`nix/packages/apps.LICENSE`に置いています。
 
-[llm-agents.nix](https://github.com/numtide/llm-agents.nix)は使いません。2026-12-25に比べた結果です。
-
-| ツール | llm-agents.nix | `nix/packages` |
-|---|---|---|
-| codex | Rustのソースから作る。キャッシュ無しでは17個のビルドと692MBの取得。署名はビルドごとに変わり、キーチェーンの許可が外れる | OpenAIが配るバイナリ。署名もそのまま |
-| claude-code | Anthropicが配るバイナリを包む | 同じバイナリ |
-
-ソースから作る時間を避けるには`cache.numtide.com`を信頼する必要があります。`nix/packages`なら、開発元のファイルをハッシュで固定するだけで済みます。
-
 [nix-homebrew](https://github.com/zhaofengli/nix-homebrew)も使いません。Homebrew自体の版を固定できますが、今のMacでは既存のHomebrewのリポジトリを消して置き換えます。固定される版(7.0.15)は今の7.0.21より古く、caskが新しい書き方を使うと読めなくなる可能性があります。
 
 ## 切り替え手順
 
 どの手順も、終わったら確認してから次へ進みます。手順5から8は互いに独立しています。
 
+### 移行済みのMacで既存のBashログイン設定を退避する
+
+Home Managerは既存の`~/.bash_profile`が通常ファイルなら切り替えを止めます。変更を取り込む前に、リンク先のcloneで`git status --short --branch`を確認してください。未コミットの変更を整理してから、以下を実行します。`~/.bashrc`と`~/.profile`は引き続き別の起動経路で使えます。
+
+```sh
+cd "$HOME/ghq/github.com/posaune0423/dotfiles" &&
+git pull --ff-only origin main && just build && sh -ec '
+  profile="$HOME/.bash_profile"
+  test -f "$profile" && test ! -L "$profile" || exit 1
+  backup=$(mktemp -d "$HOME/.dotfiles-bash-backup.XXXXXX")
+  mv "$profile" "$backup/.bash_profile"
+  printf "Backup: %s\n" "$backup/.bash_profile"
+' && just apply && bash -lc 'command -v ruby python3 node mise'
+```
+
+起動時に警告が出ず、Ruby、Python、Node.jsの3つがmiseのshimを指し、mise自体は`/run/current-system/sw/bin/mise`を指すことを確認します。元に戻すときは`just rollback`の後に`~/.bash_profile`が空いていることを確認し、表示された退避ファイルを`~/.bash_profile`へ戻します。
+
 ### 1. 有効にする(PATHはまだmiseのまま)
 
 > [!NOTE]
-> このMacでは2026-12-27に完了しました。`just apply`はエラーなく終わっています。次は手順2です。今後、設定を変えたときは`just build && just apply`だけを実行します。`sudo mv`をもう一度実行すると、元のファイルの控えが上書きされます。
+> このMacでは2026-12-27に完了し、Node.jsの26.15.1への更新と未使用アプリの整理を含む`main`の`0bd623b`まで適用済みです。Claude CodeとCodexの切り替えには[手順4](#4-claude-codeとcodexを公式インストールに切り替える)を使います。`sudo mv`をもう一度実行すると、元のファイルの控えが上書きされます。
 
 Macの画面の前にあるターミナルで、botやほかのNixビルドが動いていないときに行います。sudoのパスワードとアプリ管理の許可が要り、nix-daemonの入れ替えとDockの再起動が起きるためです。SSHやエージェントからは実行しないでください。
 
@@ -173,15 +185,34 @@ git stash pop                         # 退避したときだけ
 
 - 戻し方: マージをrevertしてpullする。miseの宣言とPATHが元に戻ります。そのあとで、上のコマンドで`~/bin`のリンクも外します。
 
-### 4. 重複したClaude Codeを外す
+### 4. Claude CodeとCodexを公式インストールに切り替える
 
-`~/.local/bin/claude`は自動更新する別の版です。`claude --version`がNixの版になったことを確認してから外します。固定パスで呼ぶファイルがあれば、先に`/run/current-system/sw/bin/claude`に変えます。
+Nixの固定版から切り替える前に、Macのログインユーザーで次を実行します。このMacではCodexの公式版を先に導入し、起動を確認してください。すでに起動する公式版はそのまま使い、未導入のCLIだけを入れます。既存のランチャーが壊れている場合はその場で止まります。
 
 ```sh
-grep -rl '\.local/bin/claude' ~/.orca/bots ~/Library/LaunchAgents
+sh scripts/agent-clis.sh --install
+"$HOME/.local/bin/claude" --version
+"$HOME/.local/bin/codex" --version
 ```
 
-- 戻し方: 公式のインストーラーで入れ直す。
+このスクリプトは[Anthropicの公式シェルインストーラー](https://claude.ai/install.sh)と[OpenAIの公式シェルインストーラー](https://chatgpt.com/codex/install.sh)を一時ファイルに取得し、`~/.local/bin`をPATHに入れた状態で実行します。Codexは非対話で入れます。CLIやインストーラーにアカウントごとの設定を渡さないよう、Orcaの外のターミナルで実行してください。
+
+`sh scripts/agent-clis.sh --check`がmiseのshimを報告したら、移行済みのCLIに対応する古いshimだけを`shims/`の外に退避します。miseを公式バイナリに替えても、shimを探す場所は同じです。今のMacではCodexのshimが対象です。
+
+```sh
+mise_data="${MISE_DATA_DIR:-$HOME/.local/share/mise}"
+shim="$mise_data/shims/codex"
+if [ -e "$shim" ] || [ -L "$shim" ]; then mv -i "$shim" "$mise_data/codex.shim.before-native-install"; fi
+sh scripts/agent-clis.sh --check
+```
+
+この変更がマージされ、両方の公式版が起動することを確認できたら、`just build`と`just apply`を実行します。`just apply`は切り替え前に両方の公式版の起動とshimを確認します。確認にはネット接続が要らず、失敗した場合は既存のNix世代で動き続けます。`/run/current-system/sw/bin/{claude,codex}`は`~/.local/bin`の実体を起動するので、旧`~/bin`リンクや動いているOrcaに残ったPATHも使えます。適用後、新しいzsh、fish、`bash -lc`、Orcaで両方の`--version`を確認します。
+
+Claude Codeはバックグラウンドで更新します。手で確認するには`claude update`を使います。CodexはTUI起動時の案内で更新を選ぶか、通常のターミナルで`codex update`を実行します。Orcaのように`CODEX_HOME`をアカウント別に指定する環境では、更新時だけ`env -u CODEX_HOME "$HOME/.local/bin/codex" update`で既定のインストール先を使います。どちらもNixの公開後3日待ちと、Nix世代を戻すだけで配布版を戻せる仕組みの対象から外れます。[Claude Codeの更新手順](https://code.claude.com/docs/en/setup#update-claude-code) [Codexの更新処理](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/tui/src/update_action.rs) [Codexのインストール方式判定](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/install-context/src/lib.rs)
+
+Claude Codeの公式インストーラーは配布マニフェストのSHA-256を検証します。AnthropicはマニフェストにGPG署名を提供し、macOS版は署名・公証済みです。Codexのスタンドアロン更新は公式インストーラーを再実行し、リリース情報のSHA-256と配布チェックサムでアーカイブを検証します。[Claude Codeの配布物の検証](https://code.claude.com/docs/en/setup#binary-integrity-and-code-signing) [Codex公式インストーラー](https://chatgpt.com/codex/install.sh)
+
+直前の世代にNix版があるなら、`just rollback`後に`/run/current-system/sw/bin/claude --version`と`/run/current-system/sw/bin/codex --version`を確認します。その後もNix版を使うなら、この変更をrevertしてpullし、`just build`と`just apply`を実行します。さらに後の世代を使っている場合はrevertから始めてください。
 
 ### 5. MacアプリをNixの版に切り替える
 
@@ -282,8 +313,8 @@ done
 
 ## オーナーが決めること
 
-1. `just update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。codexやClaude Codeのように更新の早いものがあるので、週1回を勧めます。
-2. Homebrewに残した6個のアプリ(Discord、Figma、Notion、Slack、Telegram、Zoom)のうち、Nixで版を固定したいものがあるか。`Brewfile`の各行に移し方があります。固定すると、更新は上のコマンドを実行したときだけになります。
+1. `just update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。更新の早いものがあるので、週1回を勧めます。
+2. Homebrewに残した6個のアプリ(Discord、Figma、Notion、Slack、Telegram、Zoom)を、いつNixに移すか。人が操作しなくても新しい版が入る仕組みと、6個の定義は用意してあります。有効にする順番は[app-updates.md](app-updates.md)にあります。
 
 ## プロジェクトの道具
 
@@ -293,8 +324,9 @@ done
 
 | 入手元 | CLIツールとフォント | Macアプリ |
 |---|---|---|
-| nixpkgs | 101 | 2 |
+| nixpkgs | 100 | 2 |
 | `nix/packages` | 18 | 6 |
+| CLIの公式インストール | 2 | 0 |
 | llm-agents.nix | 0 | 0 |
 | Homebrew | 1(`tailscale`) | 25 |
 | App Store | 0 | 7 |
@@ -320,12 +352,12 @@ done
 | `monitorcontrol` | 4.4.0 | `apps.json` | `monitorcontrol` | 4.4.0 | nixpkgs版は古く、開発元の署名がないのでアクセシビリティの許可が外れる |
 | `obsidian` | 1.14.5 | `apps.json` | `obsidian` | 1.16.2 | nixpkgs版は包み直しで開発元の署名が壊れる |
 | `superwhisper` | 3.4.0 | `apps.json` | `superwhisper` | 3.9.1 | nixpkgsに無い |
-| `discord` | 0.0.427 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`discord`(nixpkgs) |
-| `slack` | 4.53.304 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`slack`(nixpkgs) |
-| `figma` | 126.13.7 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `notion` | 7.48.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `telegram` | 13.5.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
-| `zoom` | 7.2.5 (90525) | Homebrew | - | - | 外部の内容を表示し、自分で更新する。自動更新を止めない。Nixに移すなら`apps.json` |
+| `discord` | 0.0.427 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `slack` | 4.53.304 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `figma` | 126.13.7 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `notion` | 7.48.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `telegram` | 13.5.0 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
+| `zoom` | 7.2.5 (90525) | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
 | `1password` | 8.12.50 | Homebrew | - | 8.12.50 | パスワード管理。自動更新を止めない。ブラウザ連携が`/Applications`を前提にする |
 | `arc` | - | 外した | - | - | Homebrewに記録だけが残り、アプリ本体がない |
 | `firefox` | 158.0.1 | Homebrew | - | 162.0.2 | ブラウザ。セキュリティ修正の自動更新を止めない |
@@ -410,14 +442,14 @@ done
 | mise | `lefthook` | 2.1.3 | `lefthook` | 2.3.3 |
 | mise | `1password` | 2.40.0 | `_1password-cli` | 2.43.0 |
 | mise | `chromedriver` | 158.0.8125.0 | `chromedriver` | 159.0.8154.108 |
-| mise | `npm:@openai/codex` | 0.177.4 | `dotfiles.codex` | 0.177.4 |
+| mise | `npm:@openai/codex` | 0.177.4 | OpenAIの公式スタンドアロン版 | 自己更新 |
 | mise | `hyperfine` | 2.0.0 | `hyperfine` | 2.0.0 |
 | mise | `atuin` | 18.24.2 | `atuin` | 18.28.0 |
 | mise | `usage` | 7.1.3 | `usage` | 7.6.0 |
 | mise | `github:quicknode/cli` | 0.8.0 | `dotfiles.quicknode-cli` | 0.8.0 |
 | mise | `github:duneanalytics/cli` | 0.1.23 | `dotfiles.dune-cli` | 0.1.23 |
 | mise | `github:duckdb/duckdb` | 2.0.1 | `dotfiles.duckdb` | 2.0.1 |
-| mise | `node` | 26.15.1 | `nodejs_26` | 26.15.0 |
+| mise | `node` | 26.15.1 | `nodejs_26` | 26.15.1 |
 | mise | `npm:pnpm` | 10.32.1 | `pnpm_10` | 10.34.7 |
 | mise | `npm:tsx` | 4.22.4 | `tsx` | 4.23.12 |
 | mise | `npm:turbo` | 2.9.18 | `turbo` | 2.11.14 |
@@ -479,4 +511,4 @@ done
 
 ### miseとHomebrewの外にあるもの
 
-`claude`は`nix/packages`、`fish`、`starship`、`comma`は`nix/tools.nix`に入れました。`~/.cargo/bin`の`rustup`も`nix/tools.nix`に入れました。ログインシェルは`/usr/local/bin/fish`のままです。`/nix`がマウントできないときでもログインできるようにするためです。`~/.local/bin`、`~/.cargo/bin`、`~/.vite-plus/bin`にあるそのほかのツールは、今回の対象に含めていません。
+`claude`と`codex`は手順4の公式インストールを使います。`fish`、`starship`、`comma`は`nix/tools.nix`に入れました。`~/.cargo/bin`の`rustup`も`nix/tools.nix`に入れました。ログインシェルは`/usr/local/bin/fish`のままです。`/nix`がマウントできないときでもログインできるようにするためです。`~/.local/bin`、`~/.cargo/bin`、`~/.vite-plus/bin`にあるそのほかのツールは、今回の対象に含めていません。

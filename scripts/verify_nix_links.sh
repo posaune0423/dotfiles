@@ -68,6 +68,15 @@ if sh "$SCRIPT" "$CLONE" "$TABLE" 2> /dev/null; then fail "someone else's link w
 rm "$HOME/.zshrc"
 ln -s "$CLONE/.zshrc" "$HOME/.zshrc"
 
+# The old Bash login profile also needs to be moved away by the owner.
+rm "$HOME/.bash_profile"
+echo legacy > "$HOME/.bash_profile"
+if sh "$SCRIPT" "$CLONE" "$TABLE" 2> /dev/null; then fail "a legacy Bash profile was accepted"; fi
+[ ! -L "$HOME/.bash_profile" ] && [ "$(cat "$HOME/.bash_profile")" = legacy ] || fail "the legacy Bash profile was changed"
+mv "$HOME/.bash_profile" "$TEST_ROOT/bash_profile.before-dotfiles"
+sh "$SCRIPT" "$CLONE" "$TABLE" || fail "the link check rejected the backed-up Bash profile"
+ln -s "$CLONE/.bash_profile" "$HOME/.bash_profile"
+
 # A switch that stops half way leaves every link in one of the two forms.
 chmod a-w "$HOME/.config"
 if link_generation; then fail "the link step ignored a folder it cannot write"; fi
@@ -79,6 +88,7 @@ snapshot | grep -vcE " -> ($CLONE/|/nix/store/.*-home-manager-files/)" > "$TEST_
 link_generation || fail "the link step failed"
 sh "$SCRIPT" "$CLONE" "$TABLE" || fail "Home Manager's own links were refused"
 expect_link .zshenv "$FILES/.zshenv" "after linking"
+expect_link .bash_profile "$FILES/.bash_profile" "after linking"
 echo keep > "$HOME/unrelated"
 ln -s /somewhere/else "$HOME/unrelated-link"
 
