@@ -89,3 +89,6 @@ try {
     $env:TMP = $previousTmp
     Remove-Item -LiteralPath $sandbox -Recurse -Force
 }
+
+# GitHub Actions propagates the last native status, including the expected failed fetch.
+exit 0
