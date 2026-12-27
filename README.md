@@ -50,6 +50,7 @@ sh ./install.sh --no-update
 
 | source (repo) | destination |
 |---|---|
+| `.bash_profile` | `~/.bash_profile` |
 | `.zshenv` | `~/.zshenv` |
 | `.zshrc` | `~/.zshrc` |
 | `.zprofile` | `~/.zprofile` |

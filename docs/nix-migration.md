@@ -28,7 +28,8 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 - リンク先はNix storeではなくcloneです。Neovim、Karabiner、VS Codeなどが自分の設定ファイルを書き換えるためです。
 - アプリがリンクを実ファイルに置き換えていると、次の`just apply`は何も変えずに止まり、そのパスを表示します。内容をcloneの同じファイルに写し、実ファイルをどけてから、もう一度実行してください。
 - システム設定(27項目)とRaycastの設定(9項目)は、`just apply`のたびに宣言の値に戻ります。画面で変えた値を残すには、`nix/modules/darwin/defaults.nix`か`.conf`にも書いてください。
-- PATHと`EDITOR`は`.config/zsh`と`.config/fish`が作ります。nix-darwinのzshとbashの設定は無効です。有効にすると、親プロセスから受け継いだPATHが消えます。
+- ZshとFishのPATHと`EDITOR`はユーザー設定が用意します。nix-darwinのzshとbashの設定は無効です。有効にすると、親プロセスから受け継いだPATHが消えます。
+- ログインBashは`~/.bash_profile`で、miseのshim、guard、Nixの順にPATHの先頭へ移します。ZshとBashはこの順番を`.config/mise/path.sh`で共有します。
 - macOSのアカウント名と、公開できないサービスはリポジトリに置きません。`just build`が`--impure`でアカウント名を読み、`~/.config/dotfiles-private/darwin.nix`があれば取り込みます。
 - 秘密情報はflakeに書きません。Nix storeはこのMacの全ユーザーが読めます。
 
@@ -88,6 +89,23 @@ Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作り�
 ## 切り替え手順
 
 どの手順も、終わったら確認してから次へ進みます。手順5から8は互いに独立しています。
+
+### 移行済みのMacで既存のBashログイン設定を退避する
+
+Home Managerは既存の`~/.bash_profile`が通常ファイルなら切り替えを止めます。変更を取り込む前に、リンク先のcloneで`git status --short --branch`を確認してください。未コミットの変更を整理してから、以下を実行します。`~/.bashrc`と`~/.profile`は引き続き別の起動経路で使えます。
+
+```sh
+cd "$HOME/ghq/github.com/posaune0423/dotfiles" &&
+git pull --ff-only origin main && just build && sh -ec '
+  profile="$HOME/.bash_profile"
+  test -f "$profile" && test ! -L "$profile" || exit 1
+  backup=$(mktemp -d "$HOME/.dotfiles-bash-backup.XXXXXX")
+  mv "$profile" "$backup/.bash_profile"
+  printf "Backup: %s\n" "$backup/.bash_profile"
+' && just apply && bash -lc 'command -v ruby python3 node mise'
+```
+
+起動時に警告が出ず、Ruby、Python、Node.jsの3つがmiseのshimを指し、mise自体は`/run/current-system/sw/bin/mise`を指すことを確認します。元に戻すときは`just rollback`の後に`~/.bash_profile`が空いていることを確認し、表示された退避ファイルを`~/.bash_profile`へ戻します。
 
 ### 1. 有効にする(PATHはまだmiseのまま)
 

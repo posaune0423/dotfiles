@@ -19,7 +19,7 @@ cd "$REPO_ROOT"
 LIST_FILE="$(mktemp "${TMPDIR:-/tmp}/dotfiles-shell.XXXXXX")"
 trap 'rm -f "$LIST_FILE"' EXIT HUP INT TERM
 
-git ls-files -- '*.sh' '.zshrc' '.zshenv' '.zprofile' '.config/zsh/*.zsh' > "$LIST_FILE" 2> /dev/null || true
+git ls-files -- '*.sh' '.bash_profile' '.zshrc' '.zshenv' '.zprofile' '.config/zsh/*.zsh' > "$LIST_FILE" 2> /dev/null || true
 
 COUNT=0
 CHANGED=0
