@@ -51,7 +51,6 @@ gcloud --version
 gh --version
 git --version
 go version
-graph --version
 gsutil version
 higgsfield --version
 java -version
