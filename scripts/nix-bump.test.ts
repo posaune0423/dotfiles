@@ -82,6 +82,11 @@ describe("lockCask", () => {
     });
   });
 
+  test("leaves out links that an app makes outside its own command folder", () => {
+    const link = { binary: ["$APPDIR/Tool.app/Contents/x", { target: "/usr/local/bin/x" }] };
+    expect(lockCask("tool", { ...cask, artifacts: [{ app: ["Tool.app"] }, link] })).not.toHaveProperty("bins");
+  });
+
   test("rejects what Nix cannot pin or must not put into a build script", () => {
     expect(() => lockCask("tool", { ...cask, sha256: "no_check" })).toThrow("no checksum");
     expect(() => lockCask("tool", { ...cask, url: "http://example.com/tool.dmg" })).toThrow("https");
@@ -134,6 +139,12 @@ describe("bumping", () => {
     put("terraform.json", { version: "1.0.0", url: "https://example.com/terraform_1.0.0_darwin_arm64.zip", sha256: "0" });
     put("apps.json", {
       app: { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345" },
+    });
+    const seed = { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345", ids: ["app"] };
+    put("seeds.json", {
+      app: { ...seed, cask: "app-in-brewfile" },
+      hub: { ...seed, from: { repo: "acme/tool", asset: "tool_1.2.0.zip" } },
+      browser: { app: "Browser.app", team: "ABCDE12345", ids: ["browser"], from: "nixpkgs" },
     });
     pages = {
       "registry.npmjs.org/@acme%2fweb": {
@@ -301,6 +312,40 @@ describe("bumping", () => {
     expect(get("apps.json").new.team).toBe("FGHIJ67890");
   });
 
+  test("seed: takes a cask after six hours and keeps what a person wrote", async () => {
+    pages["homebrew-cask/commits"] = [{ commit: { committer: { date: "2026-12-24T19:00:00Z" } } }];
+    expect(await bumper().bump("seed/app", { now: false })).toBe("1.0.0");
+    pages["homebrew-cask/commits"] = [{ commit: { committer: { date: "2026-12-24T17:00:00Z" } } }];
+    expect(await bumper().bump("seed/app", { now: false })).toBe("2.0.0");
+    expect(get("apps.json").app.version).toBe("1.0.0");
+    expect(get("seeds.json").app).toEqual({
+      version: "2.0.0",
+      url: "https://example.com/2.dmg",
+      sha256: "c".repeat(64),
+      app: "App.app",
+      team: "ABCDE12345",
+      ids: ["app"],
+      cask: "app-in-brewfile",
+    });
+  });
+
+  test("seed: refuses a cask that now installs another app", async () => {
+    pages["cask/app.json"] = { ...(pages["cask/app.json"] as object), artifacts: [{ app: ["Other.app"] }] };
+    await expect(bumper().bump("seed/app", { now: false })).rejects.toThrow("now installs Other.app");
+    expect(get("seeds.json").app.version).toBe("1.0.0");
+  });
+
+  test("seed: takes a GitHub release with its digest, and leaves Chrome to nixpkgs", async () => {
+    expect(await bumper().bump("seed/hub", { now: false })).toBe("1.2.0");
+    expect(get("seeds.json").hub).toMatchObject({
+      url: "https://github.com/acme/tool/releases/download/v1.2.0/tool_1.2.0.zip",
+      sha256: "b".repeat(64),
+    });
+    pages["repos/acme/tool/releases"] = [release("v1.3.0", OLD, null)];
+    await expect(bumper().bump("seed/hub", { now: false })).rejects.toThrow("no SHA-256");
+    await expect(bumper().bump("seed/browser", { now: false })).rejects.toThrow("just update nixpkgs");
+  });
+
   test("stays put when there is nothing newer, and names an unknown tool", async () => {
     pages["repos/acme/tool/releases"] = [release("v0.9.9", OLD)];
     expect(await bumper().bump("tool", { now: true })).toBe("1.0.0");
@@ -330,7 +375,7 @@ test("every package and app in nix/packages can be bumped", () => {
   expect(own.filter((name) => !(name in known))).toEqual([]);
   // A lock file that no source reads would silently stop getting updates.
   const locks = readdirSync(real).filter((name) => name.endsWith(".json"));
-  expect(locks.sort()).toEqual(["apps.json", "claude-code.json", "releases.json", "sources.json", "terraform.json"]);
+  expect(locks.sort()).toEqual(["apps.json", "claude-code.json", "releases.json", "seeds.json", "sources.json", "terraform.json"]);
 });
 
 test("no pinned entry has the name of a flake input, so `just update <name>` is clear", () => {

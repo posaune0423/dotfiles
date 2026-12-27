@@ -113,11 +113,18 @@
             twice =
               lib.intersectLists casks (apps.casks ++ apps.user) ++ lib.intersectLists apps.casks apps.user;
             unknown = lib.subtractLists (lib.attrNames pkgs.dotfilesApps) apps.user;
+            seedCasks = lib.mapAttrsToList (name: seed: seed.cask or name) (
+              lib.importJSON ../packages/seeds.json
+            );
           in
           assert lib.assertMsg (
             unknown == [ ]
           ) "in `user` of nix/apps.nix but not in apps.json: ${toString unknown}";
           assert lib.assertMsg (twice == [ ]) "installed twice (Brewfile, nix/apps.nix): ${toString twice}";
+          # A seed whose line is not in the Brewfile would not be taken out of it.
+          assert lib.assertMsg (
+            lib.subtractLists casks seedCasks == [ ]
+          ) "in seeds.json but not in the Brewfile: ${toString (lib.subtractLists casks seedCasks)}";
           pkgs.emptyFile;
       };
     };

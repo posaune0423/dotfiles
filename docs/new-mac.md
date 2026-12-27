@@ -37,6 +37,7 @@ pkgutil --check-signature ~/Downloads/Homebrew.pkg
 git clone --recurse-submodules https://github.com/posaune0423/dotfiles.git ~/ghq/github.com/posaune0423/dotfiles
 cd ~/ghq/github.com/posaune0423/dotfiles
 export NIX_CONFIG="experimental-features = nix-command flakes"
+nix shell --inputs-from . nixpkgs#bun -c bun scripts/nix-bump.ts seeds   # stages.seedAppsを有効にしている場合だけ
 nix run '.#build'
 nix run '.#apply'
 ```
@@ -44,6 +45,7 @@ nix run '.#apply'
 - cloneの場所は変えないでください。リンクがこの場所を指します。
 - `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、もう一度`nix run '.#apply'`を実行します。
 - アプリの管理を許可するか聞かれたら、ターミナルに許可します。
+- `stages.seedApps`を有効にしていて`[fail] ... was not placed`と出たアプリは、`just update seed/<名前>`で版を上げてから、もう一度ビルドして切り替えます([詳しく](seed-apps.md))。
 - 次からは`just build`と`just apply`が使えます。
 
 ここまでで、CLIツール、アプリ、フォント、リンク、システム設定が揃います。sudoのTouch ID、ダークモード、キーリピート、トラックパッド、Finder、Dock、スクリーンショットの形式も含みます。

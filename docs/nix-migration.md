@@ -305,6 +305,7 @@ done
 
 1. `just update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。codexやClaude Codeのように更新の早いものがあるので、週1回を勧めます。
 2. Homebrewに残した6個のアプリ(Discord、Figma、Notion、Slack、Telegram、Zoom)を、いつNixに移すか。人が操作しなくても新しい版が入る仕組みと、6個の定義は用意してあります。有効にする順番は[app-updates.md](app-updates.md)にあります。
+3. Homebrewのcaskのうち、自分で更新する19個を、Nixが1回だけ置く方法に替えるか([自分で更新するアプリを、Nixで1回だけ置く](seed-apps.md))。`stages.seedApps`を`true`にすると替わります。Discord、Figma、Notion、Slack、Telegramは2の方法でも入れられますが、1つのアプリに使えるのはどちらか片方です。両方に書くと`nix flake check`が止めます。
 
 ## プロジェクトの道具
 
