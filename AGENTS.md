@@ -104,7 +104,7 @@ Run the checks that cover the change.
 | Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
-| Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |
+| Installer | `sh scripts/verify_install.sh`, `sh ./install.sh --dry-run --yes` in a checkout. |
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |
 | Raycast defaults on macOS | `sh scripts/verify_raycast_defaults.sh` |
 | macOS defaults | `sh scripts/verify_macos_defaults.sh` |

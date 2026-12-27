@@ -11,6 +11,7 @@ fish scripts/verify_fish_tool_routing.fish
 sh scripts/verify_build_apply.sh
 sh scripts/verify_git_hooks.sh
 sh scripts/verify_gitconfig_privacy.sh
+sh scripts/verify_install.sh
 sh scripts/verify_login_apps.sh
 sh scripts/verify_macos_defaults.sh
 sh scripts/verify_raycast_defaults.sh
