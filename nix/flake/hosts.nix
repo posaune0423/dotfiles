@@ -63,6 +63,7 @@ in
       stages = {
         appUpdates = true;
         loginApps = true;
+        seedApps = true;
         tailscaled = true;
         networkProfile = true;
       };
