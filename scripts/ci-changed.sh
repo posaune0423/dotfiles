@@ -28,6 +28,7 @@ needs() {
   fi
 }
 needs shortcuts true '^(scripts/(macos-app-shortcuts|open-login-app\.sh|verify_login_apps\.sh)|nix/(login-apps\.nix|modules/home/darwin/login-apps\.nix)|\.config/macos/app-shortcuts\.toml|\.github/workflows/ci\.yml)'
+needs app_updates false '^(scripts/(app-|verify_app_apply|nix-bump)|nix/(apps\.nix|packages/(apps|signed-by|default)|modules/.*app-updates)|flake\.lock|\.github/workflows/app-updates\.yml)'
 
 if [ -z "$base" ]; then
   echo "packages=false"

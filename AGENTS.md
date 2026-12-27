@@ -34,6 +34,10 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   slowly, and move them with `just update`. mise stays as
   the switcher for the Ruby, Node.js, and Python versions that projects pin. Do not remove it or the
   versions in `~/.local/share/mise/installs` that projects pin.
+- Keep `scripts/app-update-check.ts` strict and fail closed. It decides which app updates merge
+  without a person, and `dotfiles-apps` applies the same rules on the Mac. Setting the repository
+  variables `APP_UPDATES` and `APP_UPDATES_MERGE`, or `stages.appUpdates`, is the owner's decision
+  (`docs/app-updates.md`).
 - Add Mac apps to `nix/apps.nix`, from nixpkgs first and `nix/packages/apps.json` second. Add an
   entry there with `just update <cask> --team <ID>`, and read the team ID from an app you already
   trust. Use a Brewfile cask only when a read-only copy in `/Applications/Nix Apps` would not do,
@@ -102,6 +106,7 @@ Run the checks that cover the change.
 | Git hooks | `sh scripts/verify_git_hooks.sh` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
+| App update check, apply step, or workflow | `bun test scripts/app-update-check.test.ts scripts/app-apply.test.ts`, `sh scripts/verify_app_apply.sh` |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
 | Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |

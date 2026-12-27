@@ -3,8 +3,11 @@
 # fills the first three from Homebrew's official cask API. The team is set by
 # hand once, so a changed download that someone else signed does not build.
 #
+# The lock is an argument, so nix/packages/app-updates.nix can build a newer one with
+# this file's checks.
+#
 # The unpacking follows brew-nix (MIT, see apps.LICENSE).
-pkgs:
+pkgs: lock:
 let
   inherit (pkgs) lib;
   signedBy = import ./signed-by.nix;
@@ -32,6 +35,11 @@ let
         runHook preUnpack
         case "$(file --mime-type -b "$src")" in
           application/zip) unzip -q "$src" ;;
+          # An installer package. Only its files are taken; its scripts never run.
+          application/x-xar)
+            /usr/sbin/pkgutil --expand-full "$src" package
+            mv package/*/Payload payload
+            ;;
           *)
             # undmg reads only HFS images; 7zz reads APFS but writes extended
             # attributes as extra files, which break the signature.
@@ -59,8 +67,25 @@ let
       # Any change to the bundle breaks the vendor's signature.
       dontFixup = true;
       doInstallCheck = true;
-      installCheckPhase = signedBy spec.team ''"$out/Applications/${spec.app}"'';
+      installCheckPhase = ''
+        ${signedBy spec.team ''"$out/Applications/${spec.app}"''}
+        # The signature covers the app's own version. Without this, a lock could
+        # call an old, vulnerable build of the vendor a new version.
+        numbers() { tr -cs '0-9' '.' <<< "$1" | sed 's/^\.*//; s/\.*$/./'; }
+        wanted="$(numbers ${lib.escapeShellArg spec.version})"
+        matches=
+        for key in CFBundleShortVersionString CFBundleVersion; do
+          value="$(/usr/bin/plutil -extract "$key" raw -o - "$out/Applications/${spec.app}/Contents/Info.plist")" || continue
+          echo "${name}: $key is $value"
+          found="$(numbers "$value")"
+          # Either may carry a build number that the other leaves out.
+          case "$found" in *.*.) ;; *) continue ;; esac
+          case "$wanted" in "$found"*) matches=1 ;; esac
+          case "$found" in "$wanted"*) matches=1 ;; esac
+        done
+        [ -n "$matches" ] || { echo "${name}: the app is not version "${lib.escapeShellArg spec.version} >&2; exit 1; }
+      '';
       meta.platforms = [ "aarch64-darwin" ];
     };
 in
-lib.mapAttrs vendorApp (lib.importJSON ./apps.json)
+lib.mapAttrs vendorApp lock
