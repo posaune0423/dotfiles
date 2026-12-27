@@ -151,11 +151,35 @@ in
 npmClis
 // lib.mapAttrs releaseBinary (lib.importJSON ./releases.json)
 // {
-  # `manifest` is nixpkgs' own argument. If `just nix-update` brings a nixpkgs
+  # `manifest` is nixpkgs' own argument. If `just update` brings a nixpkgs
   # that renamed it, evaluation fails here, before anything is built.
   claude-code = pkgs.claude-code.override { manifest = lib.importJSON ./claude-code.json; };
 
   mysql-client = pkgs.callPackage ./mysql-client.nix { };
+
+  # HashiCorp's own build. cache.nixos.org has none because of the licence, and
+  # compiling it with its tests takes CI eight minutes.
+  terraform =
+    let
+      lock = lib.importJSON ./terraform.json;
+    in
+    pkgs.stdenvNoCC.mkDerivation {
+      pname = "terraform";
+      inherit (lock) version;
+      src = pkgs.fetchurl { inherit (lock) url sha256; };
+      nativeBuildInputs = [ pkgs.unzip ];
+      sourceRoot = ".";
+      # Any change to the file breaks HashiCorp's code signature.
+      dontFixup = true;
+      installPhase = ''
+        install -Dm755 terraform $out/bin/terraform
+        ${import ./signed-by.nix "D38WU7D763" "$out/bin/terraform"}
+      '';
+      meta = {
+        license = lib.licenses.bsl11;
+        mainProgram = "terraform";
+      };
+    };
 
   # Apple Notes CLI from the antoniorodr/memo tap.
   memo = pkgs.python3Packages.buildPythonApplication {
@@ -181,6 +205,7 @@ npmClis
       ":"
       (lib.makeBinPath [ pkgs.fzf ])
     ];
+    passthru.ciCache = true;
     meta.mainProgram = "memo";
   };
 
@@ -195,6 +220,7 @@ npmClis
     installPhase = ''
       install -Dm755 screenresolution $out/bin/screenresolution
     '';
+    passthru.ciCache = true;
     meta.mainProgram = "screenresolution";
   };
 }

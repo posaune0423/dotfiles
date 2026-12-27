@@ -47,10 +47,10 @@ cmd_check() {
       echo "[fail] $_name: not installed (locked $_locked)" >&2
       _fail=1
     elif [ "$_installed" != "$_locked" ]; then
-      echo "[fail] $_name: installed $_installed, locked $_locked (run: just brew-lock bump $_name)" >&2
+      echo "[fail] $_name: installed $_installed, locked $_locked (run: just pin-homebrew bump $_name)" >&2
       _fail=1
     elif ! is_pinned "$_name"; then
-      echo "[fail] $_name $_locked: not pinned (run: just brew-lock pin)" >&2
+      echo "[fail] $_name $_locked: not pinned (run: just pin-homebrew pin)" >&2
       _fail=1
     else
       echo "[ok] $_name $_locked"

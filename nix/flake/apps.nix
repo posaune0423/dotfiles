@@ -20,27 +20,15 @@
     in
     {
       apps = {
-        build = app "Build this Mac's configuration into ./result without activating it" ''
-          nix build --impure --max-jobs 2 --cores 2 --out-link result \
-            '.#darwinConfigurations.default.system' "$@"
-          if [ -e /run/current-system ]; then
-            nix store diff-closures /run/current-system ./result
-          fi
+        build = app "Build this Mac's environment into ./result and test it, without activating it" ''
+          exec /bin/sh scripts/build.sh "$@"
         '';
-        switch = app "Activate ./result (asks for the sudo password)" ''
-          if [ ! -x ./result/activate ]; then
-            echo "run the build app first" >&2
-            exit 1
-          fi
-          sudo nix-env -p /nix/var/nix/profiles/system --set "$(readlink -f ./result)"
-          sudo ./result/activate
+        apply = app "Activate the tested ./result (asks for the sudo password)" ''
+          exec /bin/sh scripts/apply.sh "$@"
         '';
         rollback = app "Return to the previous generation (asks for the sudo password)" ''
           sudo nix-env -p /nix/var/nix/profiles/system --rollback
           sudo /nix/var/nix/profiles/system/activate
-        '';
-        update = app "Move every flake input, or only the named ones, to its newest revision" ''
-          nix flake update "$@"
         '';
       };
     };

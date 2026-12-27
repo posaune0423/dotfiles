@@ -25,10 +25,10 @@ CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設�
 - `/Applications/Nix Apps`のアプリは読み取り専用で、アプリ自身の自動更新は効きません。版は`flake.lock`で動きます。
 - アプリのコピーだけは、nix-darwinの処理を`nix/modules/darwin/copy-apps.sh`に置き換えています。nix-darwinはNix storeの日時(1970年)のままコピーするので、macOSが更新に気付かず、署名が正しいアプリの起動を拒むことがあります([nix-darwin#1842](https://github.com/nix-darwin/nix-darwin/issues/1842))。置き換えた処理はコピーした時刻を付け、1970年のまま残っているファイルも直します。中身が同じファイルはコピーし直しません。[nix-darwin#1964](https://github.com/nix-darwin/nix-darwin/pull/1964)が`flake.lock`に入ると、ビルドが止まって削除を促します。
 - リンク先はNix storeではなくcloneです。Neovim、Karabiner、VS Codeなどが自分の設定ファイルを書き換えるためです。
-- アプリがリンクを実ファイルに置き換えていると、次の`just nix-switch`は何も変えずに止まり、そのパスを表示します。内容をcloneの同じファイルに写し、実ファイルをどけてから、もう一度実行してください。
-- システム設定(27項目)とRaycastの設定(9項目)は、`just nix-switch`のたびに宣言の値に戻ります。画面で変えた値を残すには、`nix/modules/darwin/defaults.nix`か`.conf`にも書いてください。
+- アプリがリンクを実ファイルに置き換えていると、次の`just apply`は何も変えずに止まり、そのパスを表示します。内容をcloneの同じファイルに写し、実ファイルをどけてから、もう一度実行してください。
+- システム設定(27項目)とRaycastの設定(9項目)は、`just apply`のたびに宣言の値に戻ります。画面で変えた値を残すには、`nix/modules/darwin/defaults.nix`か`.conf`にも書いてください。
 - PATHと`EDITOR`は`.config/zsh`と`.config/fish`が作ります。nix-darwinのzshとbashの設定は無効です。有効にすると、親プロセスから受け継いだPATHが消えます。
-- macOSのアカウント名と、公開できないサービスはリポジトリに置きません。`just nix-build`が`--impure`でアカウント名を読み、`~/.config/dotfiles-private/darwin.nix`があれば取り込みます。
+- macOSのアカウント名と、公開できないサービスはリポジトリに置きません。`just build`が`--impure`でアカウント名を読み、`~/.config/dotfiles-private/darwin.nix`があれば取り込みます。
 - 秘密情報はflakeに書きません。Nix storeはこのMacの全ユーザーが読めます。OpenClawは、起動時に今のenvファイルを読みます。
 
 ### miseのshimをPATHの先頭に残す理由
@@ -41,19 +41,19 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 
 | やりたいこと | コマンド |
 |---|---|
-| すべての入力を更新 | `just nix-update` |
-| `nix/packages`で新しい版が出ているものを見る | `just nix-bump outdated` |
-| `nix/packages`のツールやアプリを1つ更新(公開から3日以上たった版) | `just nix-bump codex` |
-| 当日中のセキュリティ修正を入れる | `just nix-bump codex --now` |
-| 版を指定する、古い版に戻す | `just nix-bump codex --version 0.177.4` |
-| ビルドして差分を見る | `just nix-build` |
-| ツールの起動とアプリの署名を確かめる | `just nix-verify` |
-| 有効にする | `just nix-switch` |
-| 1つ前に戻す | `just nix-rollback` |
+| flakeの入力と、`nix/packages`のツールとアプリをすべて更新 | `just update` |
+| flakeの入力を1つ更新 | `just update nixpkgs` |
+| `nix/packages`で新しい版が出ているものを見る | `just update outdated` |
+| `nix/packages`のツールやアプリを1つ更新(公開から3日以上たった版) | `just update codex` |
+| 当日中のセキュリティ修正を入れる | `just update codex --now` |
+| 版を指定する、古い版に戻す | `just update codex --version 0.177.4` |
+| ビルドして差分を見て、ツールの起動、アプリの署名、シェル、リンクを確かめる | `just build` |
+| 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
+| 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、27個のツールも8個のアプリもすべて`just nix-bump`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just nix-bump outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは`package-lock.json`のハッシュで取得し、インストールスクリプトは実行しません。例外は`openclaw`で、自分のフォルダを片付けるだけのスクリプトを1つ、名前を挙げて実行します。Claude Codeは自動更新が止まるので、更新は`just nix-bump claude-code`で行います。
+`nix/packages`のものは、28個のツールも8個のアプリもすべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。例外は`openclaw`で、自分のフォルダを片付けるだけのスクリプトを1つ、名前を挙げて実行します。Claude Codeは自動更新が止まるので、更新は`just update claude-code`で行います。
 
-Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作ります。`just nix-update`のあとに`claude-code`の評価で失敗したら、nixpkgs側の引数の名前が変わっています。`nix/packages/default.nix`を直すか、`flake.lock`を戻してください。
+Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作ります。`just update`のあとに`claude-code`の評価で失敗したら、nixpkgs側の引数の名前が変わっています。`nix/packages/default.nix`を直すか、`flake.lock`を戻してください。
 
 `npm install -g`はNix storeに書き込めないため失敗します。ツールは`nix/tools.nix`か`nix/packages`に足してください。
 
@@ -64,7 +64,7 @@ Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作り�
 3. ツールで更新が遅いもの、無いものは`nix/packages`。
 4. 残りはHomebrew。
 
-`apps.json`の版、URL、SHA-256は、`just nix-bump`がHomebrewの公式APIから取ります。チームIDは、このMacに入っているアプリから読んで手で書いたもので、更新しても変わりません。ビルドでは、署名が壊れていないこと、Appleが発行した証明書であること、チームIDが一致することを確かめ、違えば失敗します。[brew-nix](https://github.com/BatteredBunny/brew-nix)を入力にする方法もありますが、個人のリポジトリが取得先を決めることになるので使いません。ダウンロードしたファイルの展開方法だけは同じものを使い(MIT)、ライセンスを`nix/packages/apps.LICENSE`に置いています。
+`apps.json`の版、URL、SHA-256は、`just update`がHomebrewの公式APIから取ります。チームIDは、このMacに入っているアプリから読んで手で書いたもので、更新しても変わりません。ビルドでは、署名が壊れていないこと、Appleが発行した証明書であること、チームIDが一致することを確かめ、違えば失敗します。[brew-nix](https://github.com/BatteredBunny/brew-nix)を入力にする方法もありますが、個人のリポジトリが取得先を決めることになるので使いません。ダウンロードしたファイルの展開方法だけは同じものを使い(MIT)、ライセンスを`nix/packages/apps.LICENSE`に置いています。
 
 [llm-agents.nix](https://github.com/numtide/llm-agents.nix)は使いません。2026-12-25に比べた結果です。
 
@@ -85,30 +85,29 @@ Claude Codeのパッケージはnixpkgsの定義に今の版を渡して作り�
 ### 1. 有効にする(PATHはまだmiseのまま)
 
 > [!NOTE]
-> このMacでは2026-12-27に完了しました。`just nix-switch`はエラーなく終わっています。次は手順2です。今後、設定を変えたときは`just nix-build && just nix-switch`だけを実行します。`sudo mv`をもう一度実行すると、元のファイルの控えが上書きされます。
+> このMacでは2026-12-27に完了しました。`just apply`はエラーなく終わっています。次は手順2です。今後、設定を変えたときは`just build && just apply`だけを実行します。`sudo mv`をもう一度実行すると、元のファイルの控えが上書きされます。
 
 Macの画面の前にあるターミナルで、botやほかのNixビルドが動いていないときに行います。sudoのパスワードとアプリ管理の許可が要り、nix-daemonの入れ替えとDockの再起動が起きるためです。SSHやエージェントからは実行しないでください。
 
 ```sh
 ls ~/Documents > /dev/null   # 書類フォルダへのアクセスを聞かれたら許可する
-just nix-build
-just nix-verify
+just build
 sudo mv /etc/shells /etc/shells.before-nix-darwin
 sudo mv /etc/pam.d/sudo_local /etc/pam.d/sudo_local.before-nix-darwin
-just nix-switch
+just apply
 ```
 
 - 2つのファイルはこのMacで変更されていて、nix-darwinが中身を知りません。退避しないと、有効化は`/etc`とリンクに触らずに止まります(システムのプロファイルだけは新しい構成を指します)。中身(fishとsudoのTouch ID)は新しい設定に引き継いであります。
-- `just nix-switch`が途中で止まってやり直すときに、`sudo mv`が`No such file or directory`で失敗したら、ファイルはもう退避してあります。`just nix-switch`だけを実行します。
+- `just apply`が途中で止まってやり直すときに、`sudo mv`が`No such file or directory`で失敗したら、ファイルはもう退避してあります。`just apply`だけを実行します。
 - このブランチのworktreeで実行します。リンクはこれまでと同じcloneを指します。
-- 新しく開いたzsh、bash、fishは、受け継いだPATH、`rm`の保護、`EDITOR`をそのまま使います。`just nix-verify`が、有効化せずに前後を比べます。
-- リンクは1つずつ置き換えるので、無くなる時間はありません。`install.sh`のリンク以外のものがあれば、リンクは1つも変えずに止まります。このときほかの部分(`/etc`、nix-daemon、システム設定、Homebrew、アプリ)は適用済みです。表示されたファイルを直して、`just nix-switch`をもう一度実行します。
+- 新しく開いたzsh、bash、fishは、受け継いだPATH、`rm`の保護、`EDITOR`をそのまま使います。`just build`が、有効化せずに前後を比べます。
+- リンクは1つずつ置き換えるので、無くなる時間はありません。`install.sh`のリンク以外のものがあれば、リンクは1つも変えずに止まります。このときほかの部分(`/etc`、nix-daemon、システム設定、Homebrew、アプリ)は適用済みです。表示されたファイルを直して、`just apply`をもう一度実行します。
 - Homebrewは宣言済みで足りないものだけを入れます。更新と削除はしません。今のMacで足りないのは`granola`だけで、手で入れた今のアプリがHomebrewの管理に入ります。
 - システム設定は、今の値と同じものを書きます(2026-12-25に36項目すべてが一致)。
 - アプリは`/Applications/Nix Apps`に入り、`/Applications`の今のアプリもそのまま残ります。
-- `just nix-verify`は、アプリをコピーする処理も一時フォルダで動かし、日時、署名、2回目に何も変わらないことを確かめます。
+- `just build`の確認は、アプリをコピーする処理も一時フォルダで動かし、日時、署名、2回目に何も変わらないことを確かめます。
 - 確認: `/run/current-system/sw/bin/node --version`、新しいターミナルでのログイン、`sudo -k; sudo true`でのTouch ID、`tailscale status`、別の端末からのSSH。
-- 2つの`sudo mv`のあとで切り替えをやめるときは、`just nix-switch`の前なら次の2行で元に戻します。`just nix-switch`を始めたあとなら、下の戻し方を使います。
+- 2つの`sudo mv`のあとで切り替えをやめるときは、`just apply`の前なら次の2行で元に戻します。`just apply`を始めたあとなら、下の戻し方を使います。
 
 ```sh
 sudo mv /etc/shells.before-nix-darwin /etc/shells
@@ -133,7 +132,7 @@ cd ~/ghq/github.com/posaune0423/dotfiles && sh ./install.sh --no-update
 
 ### 2. 固定パスを書き換える
 
-`just mise-paths`が出すファイルの`~/.local/share/mise/installs/.../bin/<ツール>`と`~/.local/share/mise/shims/<ツール>`を、`/run/current-system/sw/bin/<ツール>`に変えます。PATHにshimsを入れているスクリプトには`/run/current-system/sw/bin`を足します。Orcaの自動化のプロンプトにも同じパスがあり、`just mise-paths`が件数を出します。該当する自動化は`orca automations list --json`で探せます。
+`just find-mise-paths`が出すファイルの`~/.local/share/mise/installs/.../bin/<ツール>`と`~/.local/share/mise/shims/<ツール>`を、`/run/current-system/sw/bin/<ツール>`に変えます。PATHにshimsを入れているスクリプトには`/run/current-system/sw/bin`を足します。Orcaの自動化のプロンプトにも同じパスがあり、`just find-mise-paths`が件数を出します。該当する自動化は`orca automations list --json`で探せます。
 
 - 確認: 書き換えたジョブを1回ずつ動かす。
 - 戻し方: 元のパスに戻す。miseのファイルはまだ残っています。
@@ -187,7 +186,7 @@ grep -rl '\.local/bin/claude' ~/.orca/bots ~/Library/LaunchAgents
 2. `/Applications/Nix Apps`から開き、データと権限を確認します。
 3. Dockとログイン項目に登録していたものは、登録し直します。
 
-アプリの版を上げて`just nix-switch`したあとは、そのアプリを一度開いて確認します。署名が正しいのに起動しないときは、macOSが前の版の記録を使っています。次を自分のユーザーで(sudoなしで)実行すると直る、とissueで報告されています(このMacでは試していません)。
+アプリの版を上げて`just apply`したあとは、そのアプリを一度開いて確認します。署名が正しいのに起動しないときは、macOSが前の版の記録を使っています。次を自分のユーザーで(sudoなしで)実行すると直る、とissueで報告されています(このMacでは試していません)。
 
 ```sh
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f -R '/Applications/Nix Apps'
@@ -205,7 +204,7 @@ grep -rl '\.local/bin/claude' ~/.orca/bots ~/Library/LaunchAgents
 ```sh
 launchctl bootout gui/$(id -u)/ai.openclaw.gateway
 mv ~/Library/LaunchAgents/ai.openclaw.gateway.plist ~/.openclaw/backups/
-just nix-build && just nix-switch
+just build && just apply
 ```
 
 - `openclaw gateway uninstall`は使いません。秘密情報の入ったenvファイルを残すためです。
@@ -222,7 +221,7 @@ sudo cp -Rp /Library/Tailscale /Library/Tailscale.backup
 sudo brew services stop tailscale
 sudo mv /etc/resolver/ts.net /etc/resolver/ts.net.before-nix-darwin   # 残っている場合だけ
 # stages.tailscaled = true
-just nix-build && just nix-switch
+just build && just apply
 ```
 
 - 確認: `tailscale status`、別の端末からのSSH、再起動後にもう一度SSH。Nix版は`/nix`のマウントを待って起動するので、再起動後の確認は省けません。
@@ -255,9 +254,9 @@ done
 
 ### 10. 使わなくなったものを消す
 
-ここまでが数日問題なく動いてから行います。`just mise-paths`が、Orcaの自動化も含めて何も出さないことが条件です。
+ここまでが数日問題なく動いてから行います。`just find-mise-paths`が、Orcaの自動化も含めて何も出さないことが条件です。
 
-- 確認: `just nix-build`が通り、普段の作業とサービスが動く。
+- 確認: `just build`が通り、普段の作業とサービスが動く。
 - 戻し方: Homebrewは`brew install <formula>`(`postgresql@14`を除く)。miseは、マージ前の`.config/mise/config.toml`を戻して`mise install`。
 
 ## 消えるもの
@@ -290,7 +289,7 @@ done
 
 ## オーナーが決めること
 
-1. `just nix-bump outdated`と`just nix-update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。codexやClaude Codeのように更新の早いものがあるので、週1回を勧めます。
+1. `just update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。codexやClaude Codeのように更新の早いものがあるので、週1回を勧めます。
 2. Homebrewに残した9個のアプリ(Comfy、Discord、Figma、Loom、Notion、Slack、Telegram、VS Code、Zoom)のうち、Nixで版を固定したいものがあるか。`Brewfile`の各行に移し方があります。固定すると、更新は上のコマンドを実行したときだけになります。
 
 ## プロジェクトの道具
@@ -408,7 +407,7 @@ done
 | mise | `sheldon` | 0.8.5 | `sheldon` | 0.8.6 |
 | mise | `gcloud` | 590.0.1 | `google-cloud-sdk` | 594.0.0 |
 | mise | `aws` | 2.38.5 | `awscli2` | 2.36.31 |
-| mise | `terraform` | 1.17.0 | `terraform` | 1.17.3 |
+| mise | `terraform` | 1.17.0 | `dotfiles.terraform` | 1.17.3 |
 | mise | `act` | 0.2.89 | `act` | 0.2.99 |
 | mise | `railway` | 5.71.0 | `railway` | 5.77.1 |
 | mise | `supabase` | 2.122.0 | `supabase-cli` | 2.111.0 |

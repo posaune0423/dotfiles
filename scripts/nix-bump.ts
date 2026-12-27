@@ -1,5 +1,7 @@
 // Move the packages and apps that nix/packages pins, without waiting for nixpkgs.
 //
+//   bun scripts/nix-bump.ts                    (every flake input and every entry here)
+//   bun scripts/nix-bump.ts <flake input>
 //   bun scripts/nix-bump.ts list
 //   bun scripts/nix-bump.ts outdated
 //   bun scripts/nix-bump.ts <name> [--now | --version <version>]
@@ -9,8 +11,9 @@
 // hijacked release has time to be noticed and pulled. `--now` takes the newest
 // version for a same-day security fix. Both only ever move up; `--version`
 // takes exactly that version, also a lower one.
-// The script changes lock files only; `just nix-switch` installs the result.
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
+// The script changes lock files only; `just apply` installs the result.
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 export const MIN_AGE_DAYS = 3;
@@ -89,6 +92,21 @@ const read = <T>(path: string) => JSON.parse(readFileSync(path, "utf8")) as T;
 const write = (path: string, value: unknown) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 const untag = (tag: string) => tag.replace(/^v/, "");
 
+/** The hash of all tarballs in one lock, as nix/packages/npm-cli.nix downloads them. */
+export function tarballsHash(deps: Pick<Deps, "run">, lockPath: string): string {
+  const work = mkdtempSync(join(tmpdir(), "npm-tarballs-"));
+  try {
+    const folder = join(work, "tarballs");
+    const script = join(import.meta.dir, "..", "nix", "packages", "npm-tarballs.mjs");
+    deps.run([process.execPath, "--no-env-file", "--no-install", script, lockPath, folder, "darwin", "arm64"], work);
+    const hash = deps.run(["nix", "--extra-experimental-features", "nix-command", "hash", "path", folder], work).trim();
+    if (!/^sha256-[A-Za-z0-9+/]{43}=$/.test(hash)) throw new Error("nix did not report the hash of the tarballs");
+    return hash;
+  } finally {
+    rmSync(work, { recursive: true });
+  }
+}
+
 function createSources(deps: Deps): Source[] {
   const json = async <T>(url: string) => JSON.parse(await deps.fetchText(url)) as T;
   const file = (name: string) => join(deps.packages, name);
@@ -134,6 +152,7 @@ function createSources(deps: Deps): Source[] {
     async lock(name, { version, publishedAt }, choice) {
       const folder = join(npmFolder, name);
       const [manifestPath, lockPath] = [join(folder, "package.json"), join(folder, "package-lock.json")];
+      const hashPath = join(folder, "tarballs.hash");
       const before = { manifest: readFileSync(manifestPath), lock: readFileSync(lockPath) };
       const manifest = read<{ dependencies: Record<string, string> }>(manifestPath);
       const packageName = Object.keys(manifest.dependencies)[0]!;
@@ -158,6 +177,7 @@ function createSources(deps: Deps): Source[] {
           ],
           folder,
         );
+        writeFileSync(hashPath, `${tarballsHash(deps, lockPath)}\n`);
       } catch (error) {
         writeFileSync(manifestPath, before.manifest);
         writeFileSync(lockPath, before.lock);
@@ -234,6 +254,32 @@ function createSources(deps: Deps): Source[] {
     },
   };
 
+  // HashiCorp publishes neither on GitHub nor with a digest in its API.
+  const terraformFile = file("terraform.json");
+  const HASHICORP = "https://api.releases.hashicorp.com/v1/releases/terraform";
+  type HashicorpRelease = {
+    version: string;
+    timestamp_created: string;
+    is_prerelease: boolean;
+    builds: { os: string; arch: string; url: string }[];
+    url_shasums: string;
+  };
+  const terraform: Source = {
+    current: () => ({ terraform: read<{ version: string }>(terraformFile).version }),
+    published: async () =>
+      (await json<HashicorpRelease[]>(`${HASHICORP}?limit=20`))
+        .filter((release) => !release.is_prerelease)
+        .map((release) => ({ version: release.version, publishedAt: release.timestamp_created })),
+    async lock(_, { version }) {
+      const release = await json<HashicorpRelease>(`${HASHICORP}/${version}`);
+      const url = release.builds.find((build) => build.os === "darwin" && build.arch === "arm64")?.url;
+      const sums = await deps.fetchText(release.url_shasums);
+      const sha256 = sums.split("\n").map((line) => line.split(/\s+/)).find(([, name]) => name && url?.endsWith(`/${name}`))?.[0];
+      if (!url || !/^[0-9a-f]{64}$/.test(sha256 ?? "")) throw new Error(`terraform ${version} has no SHA-256 for this Mac`);
+      write(terraformFile, { version, url, sha256 });
+    },
+  };
+
   const appsFile = file("apps.json");
   type Cask = { version: string; url: string; sha256: string; ruby_source_path: string; artifacts: Record<string, unknown>[] };
   const cask = (name: string) => json<Cask>(`${BREW_API}/cask/${encodeURIComponent(name)}.json`);
@@ -251,7 +297,7 @@ function createSources(deps: Deps): Source[] {
     },
   };
 
-  return [npm, releases, git, claude, mysql, apps];
+  return [npm, releases, git, claude, mysql, terraform, apps];
 }
 
 /** What apps.nix needs from a cask, or an error when Nix cannot pin it. */
@@ -289,6 +335,12 @@ export function lockCask(
   };
 }
 
+/** The flake inputs that `nix flake update` can move by name. */
+export function flakeInputs(lock: string): string[] {
+  const { nodes, root } = JSON.parse(lock) as { nodes: Record<string, { inputs?: Record<string, unknown> }>; root: string };
+  return Object.keys(nodes[root]?.inputs ?? {});
+}
+
 export type Outdated = { name: string; current: string; ready?: string; newest?: string; error?: string };
 
 export function createBumper(deps: Deps) {
@@ -301,7 +353,7 @@ export function createBumper(deps: Deps) {
     /** Moves one entry and returns its version afterwards. */
     async bump(name: string, choice: Choice): Promise<string> {
       const source = sources.find((entry) => name in entry.current());
-      if (!source) throw new Error(`${name} is not pinned in nix/packages; nixpkgs tools move with \`just nix-update\``);
+      if (!source) throw new Error(`${name} is not pinned in nix/packages; nixpkgs tools move with \`just update nixpkgs\``);
       const before = source.current()[name]!;
       const target = pick(await source.published(name, choice), before, choice, deps.now);
       if (!target) return before;
@@ -358,8 +410,33 @@ const realDeps = (): Deps => ({
 
 async function main(args: string[]) {
   const [name, ...flags] = args;
-  const bumper = createBumper(realDeps());
-  if (!name || name === "list") {
+  const deps = realDeps();
+  const bumper = createBumper(deps);
+  const flake = join(deps.packages, "..", "..");
+  const updateInputs = (...inputs: string[]) =>
+    deps.run(["nix", "--extra-experimental-features", "nix-command flakes", "flake", "update", ...inputs], flake);
+  if (!name) {
+    updateInputs();
+    const entries = await bumper.outdated();
+    for (const { name: tool, current, ready, error } of entries) {
+      try {
+        if (error) throw new Error(error);
+        if (ready) console.log(`${tool} ${current} -> ${await bumper.bump(tool, { now: false })}`);
+      } catch (failure) {
+        // One vendor that is down must not hold back the others.
+        console.error(`[fail] ${tool}: ${failure instanceof Error ? failure.message : String(failure)}`);
+        process.exitCode = 1;
+      }
+    }
+    return;
+  }
+  if (flakeInputs(readFileSync(join(flake, "flake.lock"), "utf8")).includes(name)) {
+    if (flags.length > 0) throw new Error(`${name} is a flake input; it takes no options`);
+    updateInputs(name);
+    return;
+  }
+  if (name.startsWith("-")) throw new Error(`name one tool or app before ${name}`);
+  if (name === "list") {
     for (const [tool, version] of Object.entries(bumper.current()).sort()) console.log(`${tool} ${version}`);
     return;
   }

@@ -115,7 +115,7 @@ pkgs: with pkgs; [
   awscli2
   aws-cdk-cli
   python3Packages.cfn-lint
-  terraform
+  dotfiles.terraform
   dotfiles.cdktf-cli
   dotfiles.serverless
   railway

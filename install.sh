@@ -578,7 +578,7 @@ if [ "$(uname -s 2> /dev/null || echo unknown)" = "Darwin" ]; then
     MCP_ACTION=migrate
     if command -v uv > /dev/null 2>&1 && command -v "${BLENDER_PATH:-blender}" > /dev/null 2>&1; then
       if [ "$DRY_RUN" -eq 0 ] && pgrep -x Blender > /dev/null 2>&1; then
-        skip "Close Blender and run just blender-mcp to configure the extension"
+        skip "Close Blender and run just setup-blender-mcp to configure the extension"
       else
         MCP_ACTION=setup
       fi
@@ -589,10 +589,10 @@ if [ "$(uname -s 2> /dev/null || echo unknown)" = "Darwin" ]; then
     fi
     if run bun install --cwd "$DOTFILES_DIR" --frozen-lockfile --ignore-scripts --silent; then
       if ! run env BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 bun --no-env-file --no-install "$DOTFILES_DIR/scripts/blender-mcp.ts" "$MCP_ACTION" "$@"; then
-        warn "MCP setup incomplete: retry with just blender-mcp $MCP_ACTION"
+        warn "MCP setup incomplete: retry with just setup-blender-mcp $MCP_ACTION"
       fi
     else
-      warn "MCP dependency install failed: retry with just blender-mcp $MCP_ACTION"
+      warn "MCP dependency install failed: retry with just setup-blender-mcp $MCP_ACTION"
     fi
   fi
   VSCODE_USER_DIR="$HOME/Library/Application Support/Code/User"

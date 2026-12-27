@@ -137,9 +137,9 @@ function verify(tmp: string) {
   write(join(addons, "blender_mcp.py"), "# unrelated add-on\n");
   const paths = [claude, codex, routed];
   const desktopBefore = readFileSync(desktop);
-  assert.throws(() => run(["just", "blender-mcp", "verify"], env));
+  assert.throws(() => run(["just", "setup-blender-mcp", "verify"], env));
   const originals = paths.map((path) => readFileSync(path));
-  run(["just", "blender-mcp"], env);
+  run(["just", "setup-blender-mcp"], env);
   const backups = join(home, ".dotfiles-backup");
   const dirs = readdirSync(backups);
   assert.equal(dirs.length, 1);
@@ -147,7 +147,7 @@ function verify(tmp: string) {
     assert.deepEqual(readFileSync(join(backups, dirs[0], relative(home, path))), originals[i]);
   }
   const binary = join(home, "bin/blender-mcp");
-  run(["just", "blender-mcp", "verify"], env);
+  run(["just", "setup-blender-mcp", "verify"], env);
   const local = JSON.parse(readFileSync(claude, "utf8")).projects;
   assert.deepEqual(local["with-old"], { mcpServers: { blender: old }, keep: true });
   assert.deepEqual(local["with-custom"], custom);
@@ -196,7 +196,7 @@ function verify(tmp: string) {
   const files = [desktop, ...paths, claudeOptIn, nanoOptIn, ...codexOptIns, prefs, binary];
   const snapshot = () => files.map((path) => [readFileSync(path), statSync(path, { bigint: true }).mtimeNs]);
   const before = snapshot();
-  run(["just", "blender-mcp"], env);
+  run(["just", "setup-blender-mcp"], env);
   assert.deepEqual(snapshot(), before);
   assert.deepEqual(readdirSync(backups), dirs);
   console.log("OK: global MCP check, opt-in files, user preferences and repeat provision");

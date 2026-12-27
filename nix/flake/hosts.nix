@@ -26,14 +26,14 @@ let
     };
 
   # The macOS account name and machine-private services stay out of this public
-  # repository. `just nix-build` evaluates with --impure, which lets these reads
+  # repository. `just build` evaluates with --impure, which lets these reads
   # work; pure evaluation can only build the `ci` systems.
   localUser =
     let
       user = builtins.getEnv "USER";
     in
     if user == "" || user == "root" then
-      throw "evaluate this configuration as your own user with --impure (just nix-build)"
+      throw "evaluate this configuration as your own user with --impure (just build)"
     else
       user;
   privateModule = /. + "${builtins.getEnv "HOME"}/.config/dotfiles-private/darwin.nix";

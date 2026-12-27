@@ -7,22 +7,29 @@
       home = ci.home-manager.users.runner;
     in
     {
+      # Decided while Nix reads the configuration, so Linux can run them as well.
       checks = {
         # Leaving Nix runs install.sh again, so both must link the same files.
         # The installer links .vscode in a loop over editors, so it is left out.
         links =
-          pkgs.runCommand "links-match-installer"
-            {
-              nix = lib.concatLines (lib.unique (lib.attrValues home.dotfiles.links));
-              installer = ../../install.sh;
-              passAsFile = [ "nix" ];
-            }
-            ''
-              sed -nE 's/^ *link_item "\$DOTFILES_DIR\/([^"]+)".*/\1/p' "$installer" | sort -u > installer
-              [ -s installer ]
-              grep -v "^$\|^\.vscode/" "$nixPath" | sort -u | diff -u installer - | tee "$out"
-              [ ! -s "$out" ]
-            '';
+          let
+            nix = lib.unique (
+              lib.filter (source: !lib.hasPrefix ".vscode/" source) (lib.attrValues home.dotfiles.links)
+            );
+            installer = lib.concatMap (
+              line:
+              let
+                source = builtins.match ''[ ]*link_item "\$DOTFILES_DIR/([^"]+)".*'' line;
+              in
+              if source == null then [ ] else source
+            ) (lib.splitString "\n" (builtins.readFile ../../install.sh));
+            missing = lib.subtractLists nix installer ++ lib.subtractLists installer nix;
+          in
+          assert lib.assertMsg (installer != [ ]) "found no link_item line in install.sh";
+          assert lib.assertMsg (
+            missing == [ ]
+          ) "only one of install.sh and the Nix links has: ${toString missing}";
+          pkgs.emptyFile;
 
         # An app that both Homebrew and Nix install ends up on the Mac twice.
         apps =

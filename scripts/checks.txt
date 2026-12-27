@@ -1,0 +1,19 @@
+# What `just check` runs, all at the same time. One command per line, from the
+# repository root. Every scripts/*.test.ts is already included.
+just lint
+nix flake check --max-jobs 2 --cores 2
+bun install --frozen-lockfile --ignore-scripts --silent && bun --no-env-file test ./scripts
+bun --no-env-file --no-install scripts/macos-app-shortcuts.ts validate
+sh scripts/verify_agent_shell_aliases.sh
+sh scripts/verify_brew_lock.sh
+sh scripts/verify_brewfile.sh
+fish scripts/verify_fish_tool_routing.fish
+sh scripts/verify_build_apply.sh
+sh scripts/verify_git_hooks.sh
+sh scripts/verify_gitconfig_privacy.sh
+sh scripts/verify_macos_defaults.sh
+sh scripts/verify_raycast_defaults.sh
+sh scripts/verify_run_checks.sh
+sh scripts/verify_superwhisper_settings.sh
+sh scripts/verify_zsh_cloudsdk_python.sh
+sh scripts/verify_zsh_tool_routing.sh

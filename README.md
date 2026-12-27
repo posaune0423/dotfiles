@@ -10,10 +10,11 @@ macOS 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](https://git
 CLIツール、Macアプリ、フォント、dotfileのリンク、macOSの設定、サービスは`flake.nix`と`flake.lock`で決まります。Homebrewには、Nixに移せない理由があるアプリ、App Storeのアプリ、`tailscale`だけを残します。
 
 ```sh
-just nix-build    # ビルドして差分を見る。Macは変わらない
-just nix-verify   # ツールの起動、アプリの署名とコピー、シェル、リンクを確かめる
-just nix-switch   # 有効にする(sudo)
-just nix-rollback # 1つ前に戻す(sudo)
+just build    # ビルドして差分を見て、ツール、アプリ、シェル、リンクを確かめる。Macは変わらない
+just apply    # 確認に通ったビルドを有効にする(sudo)
+just rollback # 1つ前に戻す(sudo)
+just update   # ツールとアプリの版を上げる
+just check    # このリポジトリの検査をすべて動かす
 ```
 
 ```text
@@ -126,12 +127,12 @@ Orcaのアカウントで使う場合は、そのアカウントの`CLAUDE_CONFI
 
 #### 既存環境を移行する
 
-Claude Code、CodexとOrcaの該当セッションを終了して、次を実行します。ドライランは移行対象の登録名だけを表示し、設定の競合があれば適用前に報告します。適用時は対象の起動用設定から登録を除き、Claude CodeとCodexの専用設定を権限`0600`で作成します。既存の起動コマンドと環境変数などの設定は専用設定に引き継がれます。旧版の`uvx blender-mcp`もそのまま起動でき、次に`just blender-mcp`を実行すると公式サーバーに切り替わります。1つの設定にBlenderの登録が複数ある場合や、作成済みの専用設定と内容が異なる場合は、何も書き換えずに停止します。
+Claude Code、CodexとOrcaの該当セッションを終了して、次を実行します。ドライランは移行対象の登録名だけを表示し、設定の競合があれば適用前に報告します。適用時は対象の起動用設定から登録を除き、Claude CodeとCodexの専用設定を権限`0600`で作成します。既存の起動コマンドと環境変数などの設定は専用設定に引き継がれます。旧版の`uvx blender-mcp`もそのまま起動でき、次に`just setup-blender-mcp`を実行すると公式サーバーに切り替わります。1つの設定にBlenderの登録が複数ある場合や、作成済みの専用設定と内容が異なる場合は、何も書き換えずに停止します。
 
 ```sh
-just blender-mcp migrate --dry-run
-just blender-mcp migrate
-just blender-mcp verify
+just setup-blender-mcp migrate --dry-run
+just setup-blender-mcp migrate
+just setup-blender-mcp verify
 ```
 
 `verify`は対象のグローバル登録が残っていれば終了コード1を返します。`~/.dotfiles-backup/`の日時フォルダに変更前の設定が保存されます。復元するときはクライアントを閉じ、対応するバックアップで元の設定を戻します。既定ホーム、Orcaのアカウント、`agent-accounts/config`の登録先、`CLAUDE_CONFIG_DIR`と`CODEX_HOME`の指定先を確認します。
@@ -142,12 +143,12 @@ Claude Codeには`/mcp disable <server>`、Codexには`mcp_servers.<id>.enabled`
 
 #### Blender Labをセットアップする
 
-Blender 5.1以降で`Preferences → System → Allow Online Access`を有効にして設定を保存し、BlenderとMCPクライアントを閉じます。`just blender-mcp`で[Blender Labの公式サーバーv1.0.3](https://projects.blender.org/lab/blender_mcp/src/tag/v1.0.3/mcp)と同じリリースの拡張をセットアップします。拡張はSHA-256で検証します。BlenderのGUIを開くと拡張が`127.0.0.1:9876`で待ち受けます。[Blender公式ガイド](https://www.blender.org/lab/mcp-server/)
+Blender 5.1以降で`Preferences → System → Allow Online Access`を有効にして設定を保存し、BlenderとMCPクライアントを閉じます。`just setup-blender-mcp`で[Blender Labの公式サーバーv1.0.3](https://projects.blender.org/lab/blender_mcp/src/tag/v1.0.3/mcp)と同じリリースの拡張をセットアップします。拡張はSHA-256で検証します。BlenderのGUIを開くと拡張が`127.0.0.1:9876`で待ち受けます。[Blender公式ガイド](https://www.blender.org/lab/mcp-server/)
 
 - 実機での統合チェックはmacOSで`bun --no-env-file scripts/verify_blender_mcp.ts`を使います。セットアップは`BLENDER_PATH`またはPATH上の`blender`を使います。
-- Blenderや公式サーバーの場所が変わったら`just blender-mcp`を再実行します。専用設定をバックアップして実行パスを更新し、同じ内容なら書き換えません。独自の`blender`登録はそのまま残します。
-- 既存のCodex環境を1件だけセットアップするには`CODEX_HOME=/path/to/profile just blender-mcp codex`を実行します。
-- Blender 5.0の旧アドオンを整理するには`just blender-mcp cleanup`を使います。作者、アドオン名とサーバークラスが一致し、Pythonの構文検査を通った候補を削除します。
+- Blenderや公式サーバーの場所が変わったら`just setup-blender-mcp`を再実行します。専用設定をバックアップして実行パスを更新し、同じ内容なら書き換えません。独自の`blender`登録はそのまま残します。
+- 既存のCodex環境を1件だけセットアップするには`CODEX_HOME=/path/to/profile just setup-blender-mcp codex`を実行します。
+- Blender 5.0の旧アドオンを整理するには`just setup-blender-mcp cleanup`を使います。作者、アドオン名とサーバークラスが一致し、Pythonの構文検査を通った候補を削除します。
 
 ## Inventory (plugins / tools)
 
@@ -186,7 +187,7 @@ Blender 5.1以降で`Preferences → System → Allow Online Access`を有効に
 - 読むファイル（Brewfile・`Brewfile.lock`・`nix/tools.nix`・`.zshenv`）が無い
 
 ```bash
-just update
+just update-homebrew
 ```
 
 `scripts/update.sh` が `brew update` → `brew-lock.sh pin` → `brew upgrade --greedy --no-quit` → `mas upgrade` → `brew cleanup` を続けて実行します。最後に、次の 3 つを表示だけします（何も変更しません）。
@@ -203,27 +204,28 @@ just update
 #### CLIツールを更新する
 
 ```sh
-just nix-update            # ツールとアプリをまとめて更新
-just nix-bump outdated     # nix/packagesで新しい版が出ているものを見る
-just nix-bump codex        # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
-just nix-bump codex --now  # 当日中のセキュリティ修正を入れる
-just nix-build && just nix-switch
+just update              # flakeの入力と、nix/packagesのツールとアプリをまとめて更新
+just update nixpkgs      # flakeの入力を1つ更新
+just update outdated     # nix/packagesで新しい版が出ているものを見る
+just update codex        # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
+just update codex --now  # 当日中のセキュリティ修正を入れる
+just build && just apply
 ```
 
 どちらも変わるのはlockファイルだけなので、gitで戻せます。
 
 #### Homebrew formula の版を固定する
 
-Homebrew には lockfile が無いので、固定したい formula は `.config/homebrew/Brewfile.lock` に `formula 版` の形で書き、`brew pin` で止めます。`scripts/brew-lock.sh`（`just brew-lock`）がこの 2 つを揃えます。
+Homebrew には lockfile が無いので、固定したい formula は `.config/homebrew/Brewfile.lock` に `formula 版` の形で書き、`brew pin` で止めます。`scripts/brew-lock.sh`（`just pin-homebrew`）がこの 2 つを揃えます。
 
 | コマンド | 動作 |
 |---|---|
-| `just brew-lock`（`check`） | lock の formula が、書いてある版で入っていて pin されているかを確かめる。違えば失敗する |
-| `just brew-lock pin` | 入っている版が lock と同じ formula を `brew pin` する |
-| `just brew-lock bump <formula>` | pin を外して最新版に上げ、その版を lock に書いて pin し直す |
+| `just pin-homebrew`（`check`） | lock の formula が、書いてある版で入っていて pin されているかを確かめる。違えば失敗する |
+| `just pin-homebrew pin` | 入っている版が lock と同じ formula を `brew pin` する |
+| `just pin-homebrew bump <formula>` | pin を外して最新版に上げ、その版を lock に書いて pin し直す |
 
-- `just update` は `brew upgrade` の前に `brew-lock.sh pin` を実行するので、lock にある formula は上がりません。入っている版が lock と違うときは、その手順が失敗として報告されます。
-- Homebrew は最新の bottle しか配らないので、新しいマシンでは lock より新しい版が入ることがあります。そのときは `just brew-lock bump <formula>` で lock を合わせます。
+- `just update-homebrew` は `brew upgrade` の前に `brew-lock.sh pin` を実行するので、lock にある formula は上がりません。入っている版が lock と違うときは、その手順が失敗として報告されます。
+- Homebrew は最新の bottle しか配らないので、新しいマシンでは lock より新しい版が入ることがあります。そのときは `just pin-homebrew bump <formula>` で lock を合わせます。
 - 今 lock しているのは `tailscale`（GUI 無しの [`tailscaled`](https://github.com/tailscale/tailscale/wiki/Tailscaled-on-macOS)）です。デーモンは root で動かすので、起動は `sudo brew services start tailscale`、版を上げたあとは `sudo brew services restart tailscale` を手で実行します。
 
 手で入れたアプリを brew の管理に移すには、版が同じなら `brew install --cask --adopt <cask>` を使います。版が古いなら `brew install --cask --force <cask>` で上書きします。pkg 形式の cask（Karabiner-Elements・Logi Options+・NordVPN）は sudo が要ります。
@@ -291,11 +293,11 @@ flake も同じファイルを読みます。
 数字、記号、F キー、Space、Tab、矢印は別の用途に残します。
 `⌃⌥⇧⌘+.` は sysdiagnose の予約キーです。[Apple のキーボードショートカット](https://support.apple.com/HT201236)、[WWDC の sysdiagnose 資料](https://devstreaming-cdn.apple.com/videos/wwdc/2016/721wh2etddp4ghxhpcg/721/721_unified_logging_and_activity_tracing.pdf#page=168)
 
-1. `just test-macos-app-shortcuts` で宣言と生成物を検査します。
-2. `just macos-app-shortcuts status` と `just macos-app-shortcuts --dry-run apply` で差分を確認します。`status` はインストール済みアプリの差分、サービスの未登録、宣言から外れたサービスがある場合に終了コード 1 を返します。
-3. 適用してよければ、システム設定を閉じ、ログイン中の一般ユーザーで `just macos-app-shortcuts apply` を実行します。未インストールのアプリは警告して飛ばします。作成先は `~/Library/Services/Dotfiles Switch to *.workflow` です。キーは `pbs` の `NSServicesStatus` に追加します。ワークフローを書き込んだ場合やサービスが未登録の場合は、キャッシュを消去してからサービス一覧を更新します。ほかのサービスとキーが重複する場合や、作成先に管理対象外のファイルがある場合は適用を中断します。
+1. `just app-shortcuts validate` と `bun test scripts/macos-app-shortcuts.test.ts` で宣言と生成物を検査します（`just check` にも入っています）。
+2. `just app-shortcuts status` と `just app-shortcuts --dry-run apply` で差分を確認します。`status` はインストール済みアプリの差分、サービスの未登録、宣言から外れたサービスがある場合に終了コード 1 を返します。
+3. 適用してよければ、システム設定を閉じ、ログイン中の一般ユーザーで `just app-shortcuts apply` を実行します。未インストールのアプリは警告して飛ばします。作成先は `~/Library/Services/Dotfiles Switch to *.workflow` です。キーは `pbs` の `NSServicesStatus` に追加します。ワークフローを書き込んだ場合やサービスが未登録の場合は、キャッシュを消去してからサービス一覧を更新します。ほかのサービスとキーが重複する場合や、作成先に管理対象外のファイルがある場合は適用を中断します。
 4. `status` を再実行し、インストール済みアプリで `registration=registered` を確認します。システム設定の **キーボード → キーボードショートカット → サービス** と、Finder などのアプリメニューを確認します。反映が遅い場合は前面アプリを開き直します。必要ならログアウトして再ログインします。[Apple のサービスガイド](https://support.apple.com/guide/mac-help/mchlp1012/mac)
-5. Finder などで物理キーを押し、終了中のアプリの起動と、起動済みのアプリへの切り替えを確認します。同じキーを Electron アプリの前面時と、前面ウィンドウがないときにも試します。`just macos-app-shortcuts table` の版番号と一覧を Skydive のタスクノートに貼り、Skydive からも同じ組み合わせを送ります。
+5. Finder などで物理キーを押し、終了中のアプリの起動と、起動済みのアプリへの切り替えを確認します。同じキーを Electron アプリの前面時と、前面ウィンドウがないときにも試します。`just app-shortcuts table` の版番号と一覧を Skydive のタスクノートに貼り、Skydive からも同じ組み合わせを送ります。
 
 サービスのキーは前面アプリのサービスメニューに依存します。上の確認で反応しない場合は、
 Dock に `⌃F3` でフォーカスして頭文字と Return で選ぶ方法、アプリを置いたデスクトップへ
@@ -499,10 +501,23 @@ Superwhisper はモードと設定を `~/Documents/superwhisper/` 配下の JSON
 
 ### CI
 
+検査は、早く分かる場所から順に動きます。`git commit`と`git push`の検査は[lefthook](https://github.com/evilmartians/lefthook)が動かし、ファイルもステージも変えません。1回だけ飛ばすときは`--no-verify`を付けます。
+
+| いつ | 何を | 定義 |
+|---|---|---|
+| `git commit` | ステージした内容だけの書式と`shellcheck`、秘密情報の検査(`gitleaks`) | `lefthook.yml`, `scripts/check-staged.sh` |
+| `git push` | `just check` | `lefthook.yml`, `scripts/checks.txt`（1行に1つ） |
+| `just build` | システム全体のビルドと、ツール、署名、シェル、リンクの検査。通らないと`just apply`できない | `scripts/build.sh` |
+| すべてのPR | 書式、lint、シェルと設定の検査、Nixの構成の評価(Linux) | `.github/workflows/ci.yml` |
+| パッケージが変わるPR | 変わったツールとアプリだけのビルドと検査(Mac) | `.github/workflows/ci.yml`, `nix/changed.nix` |
+| マージのあとと、1日1回 | システム全体のビルドと検査を、何も入っていないMacで行う。失敗するとIssueが1つ開き、直ると閉じる | `.github/workflows/system.yml` |
+
+gitのhookは`just apply`がcloneに書き込み、すべてのworktreeで働きます。今すぐ入れるときは`sh scripts/install-git-hooks.sh`を実行します。ほかの人が書いたhookは置き換えません。
+
 | area | tool | config |
 |---|---|---|
-| Format check | `just format` (`scripts/format.sh`) | `justfile`, `scripts/format/*.sh` |
-| Lint check | `just lint` (`just format` + `shellcheck`) | `justfile` |
-| GitHub Actions | `CI` workflow (`format` / `lint` / `verify`) | `.github/workflows/ci.yml` |
+| Format check | `scripts/format.sh --check` | `justfile`, `scripts/format/*.sh` |
+| Lint check | `just lint` (`scripts/format.sh --check` + `shellcheck`) | `justfile` |
+| Git hooks | `sh scripts/verify_git_hooks.sh` | `lefthook.yml`, `scripts/install-git-hooks.sh` |
 | Brewfile ownership | `sh scripts/verify_brewfile.sh` | `.config/homebrew/Brewfile`, `.config/homebrew/Brewfile.lock`, `.config/mise/config.toml` |
 | Homebrew version lock | `sh scripts/verify_brew_lock.sh` | `scripts/brew-lock.sh` |
