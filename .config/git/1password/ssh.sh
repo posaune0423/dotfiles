@@ -1,24 +1,12 @@
 #!/bin/sh
-# ssh.sh [--from <pid>] [argument]...: ssh with the keys in 1Password. Only by-hand.sh
-# starts it. ~/.ssh/config still decides, also about another agent.
+# Only the opted-in Git process's SSH transport uses 1Password.
 set -u
 
 here="$(dirname "$0")"
-if [ "${1:-}" = --from ]; then
-  from="$2"
-  shift 2
-  # Git passes -c settings to children. A hook can exec Git, so checking for
-  # only Git in the ancestry would let that hook reach the agent.
-  if [ "$PPID" != "$from" ]; then
-    # Git clears command-line settings for transport subprocesses. Honor an
-    # SSH command from the child's own repository before falling back to ssh.
-    plain="$(
-      unset GIT_CONFIG_PARAMETERS
-      git config --get core.sshCommand 2> /dev/null
-    )"
-    if [ -n "$plain" ]; then exec sh -c "$plain \"\$@\"" "$plain" "$@"; fi
-    exec "${GIT_SSH:-ssh}" "$@"
-  fi
+if [ -n "${DOTFILES_ONEPASSWORD_GIT_PID:-}" ]; then
+  if [ "$PPID" != "$DOTFILES_ONEPASSWORD_GIT_PID" ]; then exec ssh "$@"; fi
+  # Git probes unknown GIT_SSH executables with OpenSSH's config-only mode.
+  if [ "${1:-}" = -G ]; then exec ssh "$@"; fi
 fi
 
 "$here/agent-ready.sh" || exec ssh "$@"

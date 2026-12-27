@@ -176,6 +176,7 @@ for await (const chunk of process.stdin) shell.terminal?.write(chunk);
   script(
     join(bin, "ssh"),
     `#!/bin/sh
+[ "\${1:-}" != -G ] || exit 0
 echo "\${SSH_AUTH_SOCK:-plain} $*" >> "${work}/ssh.log"
 [ -z "\${SSH_AUTH_SOCK:-}" ] || ssh-add -l > /dev/null 2>&1
 for last; do :; done
@@ -289,11 +290,13 @@ describe.each(["never answers", "refuses", "is locked", "is missing", "works"] a
     expect(contacts).toBe(0);
   });
 
-  test("preserves the SSH command of a hook that execs Git during an opted-in push", async () => {
+  test("preserves the SSH command and plink port of a hook that execs Git during an opted-in push", async () => {
     be(behavior);
     start();
     must(["git", "commit", "-q", "--allow-empty", "-m", "from-hook"], other);
-    must(["git", "config", "core.sshCommand", `'${bin}/ssh' -v`], other);
+    must(["git", "config", "core.sshCommand", `'${bin}/ssh' plink`], other);
+    must(["git", "config", "ssh.variant", "plink"], other);
+    must(["git", "remote", "set-url", "origin", `ssh://git@example.invalid:2222${other}.git`], other);
     const hook = join(project, ".git/hooks/pre-push");
     script(hook, `#!/bin/sh
 unset $(git rev-parse --local-env-vars | grep -v GIT_CONFIG)
@@ -305,11 +308,13 @@ exec git -C "${other}" push -q
       // contacting either SSH agent itself.
       expect(await terminal.line(`use-1password git push '${project}.git' main`)).toMatchObject({ code: 0 });
       expect(pushed(other)).toBe(head(other));
-      expect(sshLog()[0]).toStartWith("plain -v ");
+      expect(sshLog()[0]).toStartWith("plain plink -P 2222 ");
       expect(contacts).toBe(0);
     } finally {
       rmSync(hook);
       must(["git", "config", "--unset", "core.sshCommand"], other);
+      must(["git", "config", "--unset", "ssh.variant"], other);
+      must(["git", "remote", "set-url", "origin", `git@example.invalid:${other}.git`], other);
     }
   });
 
@@ -382,6 +387,7 @@ test("a hook can sign with its own SSH signer during an opted-in commit", async 
   const signerLog = join(work, "signer.log");
   const localSigner = join(bin, "local-signer");
   script(localSigner, `#!/bin/sh\necho used > "${signerLog}"\nexec ssh-keygen "$@"\n`);
+  must(["git", "config", "gpg.format", "ssh"], other);
   must(["git", "config", "gpg.ssh.program", localSigner], other);
   const hook = join(project, ".git/hooks/pre-commit");
   script(hook, `#!/bin/sh
@@ -397,7 +403,89 @@ exec git -C "${other}" -c user.signingKey="${work}/key" commit -q -S --allow-emp
   } finally {
     rmSync(hook);
     must(["git", "config", "--unset", "gpg.ssh.program"], other);
+    must(["git", "config", "--unset", "gpg.format"], other);
   }
+});
+
+test("uses the 1Password signing key even when automatic signing is configured", async () => {
+  be("works");
+  const before = head();
+  await using terminal = app("ghostty", [shells[1][1]]);
+  const config = "-c commit.gpgSign=true -c user.signingKey=OLD-KEY -c gpg.program=false";
+  expect(await terminal.line(`use-1password git ${config} commit --allow-empty -m selected-key`)).toMatchObject({ code: 0 });
+  expect(head()).not.toBe(before);
+  expect(signed()).toBe(true);
+  must(["git", "verify-commit", "HEAD"]);
+  be("never answers");
+  expect(await terminal.line(`use-1password git ${config} commit --no-gpg-sign --allow-empty -m unsigned`)).toMatchObject({ code: 0 });
+  expect(signed()).toBe(false);
+  expect(contacts).toBe(0);
+});
+
+test("a hook keeps its OpenPGP format and signing key during an opted-in commit", async () => {
+  be("works");
+  const signerLog = join(work, "openpgp.log");
+  const localSigner = join(bin, "local-openpgp");
+  script(localSigner, `#!/bin/sh
+echo "$*" > "${signerLog}"
+cat > /dev/null
+echo '[GNUPG:] SIG_CREATED D 1 10 00 0 TEST' >&2
+echo '-----BEGIN PGP SIGNATURE-----'
+echo 'test'
+echo '-----END PGP SIGNATURE-----'
+`);
+  const hooks = join(project, ".git/hook fixtures");
+  mkdirSync(hooks);
+  script(join(hooks, "pre-commit"), `#!/bin/sh
+unset $(git rev-parse --local-env-vars | grep -v GIT_CONFIG)
+exec git -C "${other}" -c core.hooksPath=/dev/null -c gpg.program="${localSigner}" -c user.signingKey=HOOK-KEY commit -q -S --allow-empty -m from-hook
+`);
+  // Set OpenPGP in the hook repository, so the outer command's Git configuration
+  // would win if it were inherited.
+  must(["git", "config", "gpg.format", "openpgp"], other);
+  try {
+    await using terminal = app("ghostty", [shells[1][1]]);
+    expect(await terminal.line("use-1password git -c core.hooksPath='.git/hook fixtures' commit --allow-empty -m outer")).toMatchObject({ code: 0 });
+    expect(readFileSync(signerLog, "utf8")).toContain("HOOK-KEY");
+    expect(must(["git", "cat-file", "commit", "HEAD"], other)).toContain("BEGIN PGP SIGNATURE");
+    must(["git", "verify-commit", "HEAD"]);
+  } finally {
+    rmSync(hooks, { recursive: true });
+    must(["git", "config", "--unset", "gpg.format"], other);
+  }
+});
+
+test("passes input and caller settings to a reference-transaction hook", async () => {
+  be("works");
+  const received = join(work, "ref-transaction.log");
+  const hook = join(project, ".git/hooks/reference-transaction");
+  script(hook, `#!/bin/sh
+[ "$1" = committed ] || exit 0
+git config --get dotfiles.fixture >> "${received}"
+cat >> "${received}"
+`);
+  try {
+    await using terminal = app("ghostty", [shells[1][1]]);
+    const result = await terminal.line("use-1password git -c dotfiles.fixture=kept commit --allow-empty -m with-ref-hook");
+    expect(result).toMatchObject({ code: 0 });
+    const input = readFileSync(received, "utf8");
+    expect(input).toStartWith("kept\n");
+    expect(input).toContain(` ${head()} refs/heads/main`);
+    must(["git", "verify-commit", "HEAD"]);
+  } finally {
+    rmSync(hook);
+  }
+});
+
+test("stops before changing HEAD if a configured hook could bypass isolation", async () => {
+  be("never answers");
+  const before = head();
+  await using terminal = app("ghostty", [shells[1][1]]);
+  const result = await terminal.line("use-1password git -c hook.example.event=pre-commit -c hook.example.command=false commit --allow-empty -m stopped");
+  expect(result.code).toBe(2);
+  expect(result.text).toContain("configured Git hook commands");
+  expect(head()).toBe(before);
+  expect(contacts).toBe(0);
 });
 
 const conflictSeries = (name: string) => {
@@ -419,6 +507,33 @@ const conflictSeries = (name: string) => {
   commitFile("shared", "main");
   return folder;
 };
+
+test.each(["--no-rebase", "--rebase"])("stops opted-in pull %s before fetch or signing", async (args) => {
+  be("never answers");
+  start();
+  const before = head();
+  await using terminal = app("ghostty", [shells[1][1]]);
+  const result = await terminal.line(`use-1password git pull ${args}`);
+  expect(result.code).not.toBe(0);
+  expect(result.text).toContain("use-1password git fetch");
+  expect(head()).toBe(before);
+  expect(sshLog()).toEqual([]);
+  expect(contacts).toBe(0);
+});
+
+test.each(["--apply", "--whitespace=fix", "-C1", "config"])("stops opted-in apply rebase (%s) before changing HEAD", async (mode) => {
+  be("never answers");
+  const folder = conflictSeries(`apply-${mode.replace(/[^a-z0-9]/gi, "")}`);
+  const before = head(folder);
+  await using terminal = app("ghostty", [shells[1][1]], folder);
+  const command = mode === "config" ? "-c rebase.backend=apply rebase" : `rebase ${mode}`;
+  const result = await terminal.line(`use-1password git ${command} main topic`);
+  expect(result.code).not.toBe(0);
+  expect(result.text).toContain("merge backend");
+  expect(head(folder)).toBe(before);
+  expect(must(["git", "branch", "--show-current"], folder)).toBe("main");
+  expect(contacts).toBe(0);
+});
 
 test.each(["continue", "skip", "abort", "quit"] as const)("git am --%s handles an in-progress patch series", async (mode) => {
   be("works");
@@ -445,6 +560,47 @@ test.each(["continue", "skip", "abort", "quit"] as const)("git am --%s handles a
   } else {
     expect(head(folder)).toBe(before);
   }
+});
+
+test("stops an apply-backend rebase already in progress, leaving plain abort available", async () => {
+  be("never answers");
+  const folder = conflictSeries("apply-in-progress");
+  expect(run(["git", "rebase", "--apply", "main", "topic"], folder).text).toContain("Patch failed");
+  const before = head(folder);
+  const original = must(["git", "rev-parse", "topic"], folder);
+  await using terminal = app("ghostty", [shells[1][1]], folder);
+  const result = await terminal.line(`use-1password git -C '${folder}' rebase --skip`);
+  expect(result.code).toBe(2);
+  expect(result.text).toContain("merge backend");
+  expect(head(folder)).toBe(before);
+  expect(contacts).toBe(0);
+  expect(await terminal.line("use-1password git rebase --abort")).toMatchObject({ code: 0 });
+  expect(head(folder)).toBe(original);
+});
+
+test("a signing child cannot fall back to a different SSH agent", async () => {
+  be("works");
+  const folder = conflictSeries("delegated-continue");
+  await using terminal = app("ghostty", [shells[1][1]], folder);
+  const start = await terminal.line("use-1password git rebase main topic");
+  expect(start.text).toContain("CONFLICT");
+  expect(start.code).not.toBe(0);
+  writeFileSync(join(folder, "shared"), "resolved\n");
+  must(["git", "add", "shared"], folder);
+  const before = head(folder);
+  // The ordinary agent has the exact key, so a delegated fallback could succeed.
+  // The opted-in operation must use the mock 1Password agent or fail closed.
+  be("never answers");
+  const result = await terminal.line(`SSH_AUTH_SOCK='${realAgent}' use-1password git rebase --continue`);
+  expect(result.code).not.toBe(0);
+  expect(result.text).toContain("started a separate process");
+  expect(head(folder)).toBe(before);
+  expect(contacts).toBe(0);
+
+  be("works");
+  expect(await terminal.line("use-1password git commit --no-edit")).toMatchObject({ code: 0 });
+  expect(await terminal.line("use-1password git rebase --continue")).toMatchObject({ code: 0 });
+  must(["git", "verify-commit", "HEAD~1", "HEAD"], folder);
 });
 
 test.each(["rebase", "cherry-pick"] as const)("git %s --skip signs the next commit", async (operation) => {

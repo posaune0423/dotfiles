@@ -119,7 +119,7 @@ NixOSの最初のパスワードは、[インストールの途中](new-linux.md
 ### 3. 開発用の保管庫
 
 1. 1Passwordで、開発用の保管庫を新しく作ります。
-2. SSHエージェントが最初に見るのは、個人用の保管庫だけです。次のファイルを作り、開発用の保管庫だけを見るようにします。
+2. SSHエージェントが最初に見るのは、個人用の保管庫だけです。対象の`agent.toml`がすでにある場合は、変更前に上書きしない名前で退避します。元のファイルがなかった場合も控えます。そのうえで、開発用の保管庫だけを見るように次の内容を書きます。
 
 ```toml
 [[ssh-keys]]
@@ -133,7 +133,7 @@ vault = "<開発用の保管庫の名前>"
 
 書いたあとに、1Passwordを一度ロックして、ロックを外します。
 
-**戻し方**: `agent.toml`を消します。保管庫は、中に鍵がないことを見てから消します。
+**戻し方**: 既存の`agent.toml`を退避した場合は、退避したファイルを元の場所に戻します。今回新規に作った場合だけ`agent.toml`を削除します。その後、1Passwordを一度ロックして解除します。保管庫は、中に鍵がないことを見てから消します。
 
 ### 4. 新しい鍵
 
@@ -153,13 +153,19 @@ vault = "<開発用の保管庫の名前>"
 
 ### 5. 切り替える前に試す
 
-接続を試します。1Passwordの鍵だけを使うので、GitHubの挨拶が出れば、新しい鍵で入れています。
+接続を試します。新しい認証用の公開鍵だけを一時ファイルに保存し、そのパスを指定します。次のコマンドはSSH設定を読まず、指定した鍵の公開鍵認証に絞ります。
 
 ```bash
-env SSH_AUTH_SOCK="$(~/.config/git/1password/agent-ready.sh socket)" ssh -F /dev/null -o IdentityFile=none -T git@github.com
+env SSH_AUTH_SOCK="$(~/.config/git/1password/agent-ready.sh socket)" ssh -F none -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -i /path/to/authentication-key.pub -vT git@github.com
 ```
 
-WSLの中では、代わりに`ssh.exe -T git@github.com`を実行します。
+WSLでは、同じ公開鍵をWindows側の一時ファイルに保存し、Windows形式のパスを指定します。
+
+```bash
+ssh.exe -F none -o IdentitiesOnly=yes -o PreferredAuthentications=publickey -i 'C:\path\to\authentication-key.pub' -vT git@github.com
+```
+
+`Server accepts key`に出るSHA256指紋が`ssh-keygen -lf <公開鍵のファイル>`で表示した指紋と一致し、その後にGitHubの挨拶が出ることを確認します。確認が済んだら、一時ファイルを削除できます。
 
 署名は、次の手順でスイッチを入れてから試します。
 

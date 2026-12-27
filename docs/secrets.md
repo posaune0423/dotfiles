@@ -47,7 +47,9 @@ fishとzshで、本人が1回だけ1Passwordを使うときは`use-1password git
 
 Gitでは、`clone`、`fetch`、`push`、`ls-remote`の直接のSSH接続だけが対象です。サブモジュールや`git pull`が別のGitプロセスで行う取得は従来の認証を使います。1Passwordで取得するには`use-1password git fetch`を使います。
 
-署名の対象は、`commit`、`merge`、`rebase`、`cherry-pick`、`revert`、`am`、`pull`のプロセス自身が作るコミットです。Gitのフックから起動した別のGitは1Passwordのエージェントに接続しません。
+署名の対象は、`commit`、`merge`、`rebase`、`cherry-pick`、`revert`、`am`のプロセス自身が作るコミットです。`commit.gpgSign=true`でもスイッチで選んだ鍵を使い、`--no-gpg-sign`を指定した場合は署名を省けます。フックファイルは既存の設定で実行されます。`hook.<名前>.command`でフックを登録したリポジトリでは、署名を切り替える前に停止します。
+
+署名鍵を設定しているときの`use-1password git pull`、apply方式の`rebase`、対話的な`rebase`や`rebase --exec`は対象外です。取得と署名が必要なら、`use-1password git fetch`の後に、`use-1password git merge`かmerge方式の`use-1password git rebase`を実行します。Gitが別プロセスに署名を委譲した場合は、従来のエージェントへ署名を渡さず停止します。merge方式の`rebase --continue`で競合解消後の署名が委譲された場合は、解消済みの変更をステージし、`use-1password git commit --no-edit`で署名してから`use-1password git rebase --continue`で残りを進めます。
 
 `git am --continue`と`git am --skip`はGitの再開処理に従います。Git 2.43.0と2.56.1で確認したところ、開始時の署名指定は引き継がれず、再開後のコミットには1Passwordの署名が付きません。
 

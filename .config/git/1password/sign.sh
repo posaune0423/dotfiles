@@ -9,10 +9,9 @@ case " $* " in
   *) exec ssh-keygen "$@" ;;
 esac
 
-caller="$(git config --get onepassword.caller 2> /dev/null)"
-if [ "$PPID" != "$caller" ]; then
-  plain="$(git config --get-all gpg.ssh.program 2> /dev/null | sed '$d' | tail -n 1)"
-  exec "${plain:-ssh-keygen}" "$@"
+if [ "$PPID" != "${DOTFILES_ONEPASSWORD_GIT_PID:-}" ]; then
+  echo "1Password: this Git signing operation started a separate process. No signature was made." >&2
+  exit 1
 fi
 
 "$here/agent-ready.sh" || {
