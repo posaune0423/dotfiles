@@ -112,7 +112,7 @@ describe("start/unix.sh stops", () => {
   test("when a package cannot be installed, before anything else", () => {
     // Only the programs that the script needs, so that xz is missing on every system.
     const few = mkdtempSync(join(work, "few."));
-    for (const name of ["id", "grep", "xargs", "mktemp", "date", "rm", "mkdir", "dirname"]) {
+    for (const name of ["echo", "id", "grep", "xargs", "mktemp", "date", "rm", "mkdir", "dirname"]) {
       symlinkSync(Bun.which(name, { PATH: "/usr/bin:/bin" }) ?? "", join(few, name));
     }
     const run = start(["--yes", "--revision", commit], { "apt-get": "", curl: "exit 1", xz: MISSING }, few);
