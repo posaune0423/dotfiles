@@ -19,5 +19,6 @@ if [ ! -e ./result-checked ] || [ "$(readlink -f ./result-checked)" != "$build" 
   echo "[fail] the last build did not pass its checks; run the build command again" >&2
   exit 1
 fi
+sh scripts/agent-clis.sh --check
 sudo nix-env -p /nix/var/nix/profiles/system --set "$build"
 sudo "$build/activate"

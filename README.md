@@ -210,14 +210,16 @@ just update-homebrew
 just update              # flakeの入力と、nix/packagesのツールとアプリをまとめて更新
 just update nixpkgs      # flakeの入力を1つ更新
 just update outdated     # nix/packagesで新しい版が出ているものを見る
-just update codex        # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
-just update codex --now  # 当日中のセキュリティ修正を入れる
+just update wrangler     # nix/packagesのツールやアプリを1つ更新(公開から3日以上たった版)
+just update wrangler --now # 当日中のセキュリティ修正を入れる
 just build && just apply
 ```
 
 `nix/packages/apps.json`のアプリは、公開から6時間で上げられます。人がコマンドを打たずに更新する仕組みは[docs/app-updates.md](docs/app-updates.md)にあります(まだ有効にしていません)。
 
 どちらも変わるのはlockファイルだけなので、gitで戻せます。
+
+Claude CodeとCodexは各社のインストーラーで入れます。Claude Codeはバックグラウンドで更新し、CodexはTUIの更新案内か`codex update`で更新します。初回は[Nixの適用前に両方を準備](docs/nix-migration.md#4-claude-codeとcodexを公式インストールに切り替える)してください。
 
 #### Homebrew formula の版を固定する
 

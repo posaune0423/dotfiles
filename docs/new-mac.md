@@ -37,6 +37,8 @@ pkgutil --check-signature ~/Downloads/Homebrew.pkg
 git clone --recurse-submodules https://github.com/posaune0423/dotfiles.git ~/ghq/github.com/posaune0423/dotfiles
 cd ~/ghq/github.com/posaune0423/dotfiles
 export NIX_CONFIG="experimental-features = nix-command flakes"
+sh scripts/agent-clis.sh --install
+sh scripts/agent-clis.sh --check
 nix run '.#build'
 nix run '.#apply'
 ```
