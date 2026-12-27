@@ -75,14 +75,20 @@ Assert 'WSL is gone' (-not (Test-Path "$env:ProgramFiles\WSL\wsl.exe"))
 if ($Part -eq 'linux') {
     Write-Host '== a system drive that is too small'
     # C: of a runner has less than Linux needs.
-    Start-Setup '-Yes'
-    Assert 'it stops before it changes anything' ($Code -eq 1 -and $Output -match 'nothing was changed' -and $Output -notmatch '==>') $Code
+    Start-Setup '-Yes', '-Revision', $Revision
+    Assert 'it stops before it changes anything' ($Code -eq 1 -and $Output -match 'GB left; nothing was changed' -and $Output -notmatch '==>') $Code
 }
 $folder = @(if ($Part -eq 'linux') { '-LinuxFolder', 'D:\wsl' })
 
+if ($Part -eq 'linux' -and (Select-String -Quiet -Path (Join-Path $Root 'start\unix.sh') -Pattern '^REVISION=""')) {
+    Write-Host '== no commit to install'
+    Start-Setup (@('-Yes') + $folder)
+    Assert 'it stops before it changes anything' ($Code -eq 1 -and $Output -match 'no commit to install in Linux' -and $Output -notmatch '==>') $Code
+}
+
 Write-Host '== saying no'
-'n' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Start -Part $Part @folder | Out-Host
-Assert 'it stops' ($LASTEXITCODE -eq 1) $LASTEXITCODE
+'n' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Start -Part $Part -Revision $Revision @folder | Tee-Object -Variable lines | Out-Host
+Assert 'it stops' ($LASTEXITCODE -eq 1 -and ($lines -join ' ') -match 'This sets up this PC') $LASTEXITCODE
 Assert 'and changes nothing' ((Get-Settings) -eq $before) (Get-Settings)
 
 # A runner cannot restart, so this takes the place of the restart: first the same

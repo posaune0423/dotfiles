@@ -131,14 +131,23 @@ function Install-Dsc {
 # Returns whether Windows has to restart. The only step that asks for administrator
 # rights by itself.
 function Install-Wsl {
-    $msi = Join-Path $State 'wsl.msi'
-    if ((Get-WslVersion) -lt $WslVersion) { Get-Checked $WslUrl $WslSha256 $msi -SignedByMicrosoft }
+    $msi = ''
+    if ((Get-WslVersion) -lt $WslVersion) {
+        $msi = Join-Path $State 'wsl.msi'
+        Get-Checked $WslUrl $WslSha256 $msi -SignedByMicrosoft
+    }
     $command = @"
 `$ErrorActionPreference = 'Stop'
 `$ProgressPreference = 'SilentlyContinue'
 `$restart = `$false
-if (Test-Path '$($msi.Replace("'", "''"))') {
-    `$code = (Start-Process msiexec.exe -ArgumentList '/i', '"$($msi.Replace("'", "''"))"', '/qn', '/norestart' -Wait -PassThru).ExitCode
+if ('$($msi.Replace("'", "''"))') {
+    # Any program of the user can write to the first place, so check the hash again
+    # in one that only administrators can write to.
+    `$msi = Join-Path `$env:ProgramFiles 'dotfiles-wsl.msi'
+    Copy-Item -Force '$($msi.Replace("'", "''"))' `$msi
+    if ((Get-FileHash `$msi).Hash -ne '$WslSha256') { Remove-Item `$msi; exit 1 }
+    `$code = (Start-Process msiexec.exe -ArgumentList '/i', ('"' + `$msi + '"'), '/qn', '/norestart' -Wait -PassThru).ExitCode
+    Remove-Item `$msi
     if (`$code -notin 0, 3010) { exit 1 }
     `$restart = `$code -eq 3010
 }
@@ -149,7 +158,7 @@ exit 0
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     $process = Start-Process powershell.exe -Verb RunAs -WindowStyle Hidden -Wait -PassThru -ArgumentList '-NoProfile', '-EncodedCommand', $encoded
     if ($process.ExitCode -notin 0, 3010) { Stop-Setup "WSL was not installed ($($process.ExitCode))" }
-    if (Test-Path $msi) { Remove-Item $msi }
+    if ($msi) { Remove-Item $msi }
     $script:RestartNeeded = $process.ExitCode -eq 3010
 }
 
@@ -231,6 +240,9 @@ $needsWinget = $windows -and (Get-WingetVersion) -lt $WingetVersion
 $needsDsc = $windows -and (Get-DscVersion) -lt $DscVersion
 $needsDistribution = $linux -and -not (Test-Distribution)
 if ($needsDistribution) {
+    if (-not $Revision -and -not (Select-String -Quiet -Path (Join-Path $State 'unix.sh') -Pattern '^REVISION="[0-9a-f]{40}"')) {
+        Stop-Setup 'no commit to install in Linux; nothing was changed. Name one with -Revision <40 digits>, or leave Linux out with -Part windows.'
+    }
     # The first setup took 28 GB on a test machine.
     $drive = if ($LinuxFolder) { Split-Path -Qualifier $LinuxFolder } else { $env:SystemDrive }
     $free = (Get-PSDrive $drive.TrimEnd(':')).Free / 1GB
