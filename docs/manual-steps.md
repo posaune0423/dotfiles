@@ -111,9 +111,9 @@ NixOSの最初のパスワードは、[インストールの途中](new-linux.md
 | Developer > Integrate with 1Password CLI | オン |
 
 - **Linux(NixOS以外)**: アプリは[公式の手順](https://support.1password.com/install-linux/)で入れます。デスクトップのあるNixOSには、もう入っています。
-- **Windows**: サービスの「OpenSSH Authentication Agent」が動いていたら、止めて無効にします。1Passwordと同じ接続先を使うためです。
+- **Windows**: サービスの「OpenSSH Authentication Agent」が動いていたら、今の「スタートアップの種類」を控えてから、止めて無効にします。1Passwordと同じ接続先を使うためです。
 
-**戻し方**: 同じ画面でオフに戻します。
+**戻し方**: 同じ画面でオフに戻します。Windowsでは、控えておいた「スタートアップの種類」に戻し、動いていたならサービスを開始します。
 
 ### 3. 開発用の保管庫
 

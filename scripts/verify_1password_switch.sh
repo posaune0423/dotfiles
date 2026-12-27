@@ -59,10 +59,12 @@ mkdir -p "$(dirname "$SOCKET")"
 
 # ssh finds ~ through the account and not through HOME. This gives it the test home,
 # and an own configuration, so nothing in the real ~/.ssh is read.
-echo 'ServerAliveInterval 7' > "$WORK_DIR/before"
+printf 'ServerAliveInterval 7\nServerAliveCountMax 9\n' > "$WORK_DIR/before"
 {
-  cat "$WORK_DIR/before"
+  echo 'ServerAliveInterval 7'
   sed "/IdentityAgent/s|~|$HOME|" "$REPO_ROOT/.config/git/1password/$conf"
+  # What follows must not depend on the switch.
+  echo 'ServerAliveCountMax 9'
 } > "$WORK_DIR/after"
 {
   echo "IdentityAgent $WORK_DIR/chosen"
