@@ -76,6 +76,8 @@ check_shells() {
       found="$(login "$shell" -c "command -v $tool")" || fail "$shell: no $tool"
       case "$found" in
         "$HOME/.nix-profile/bin/$tool" | "/nix/var/nix/profiles/default/bin/$tool") ;;
+        # In front of the Nix version; check_pins looks at which one it runs.
+        "$HOME/.config/mise/guard/node") ;;
         *) fail "$shell: $tool is $found" ;;
       esac
     done

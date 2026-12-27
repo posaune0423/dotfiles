@@ -81,9 +81,12 @@ testers.runNixOSTest {
         assert broken == [], broken
 
     with subtest("a login shell finds the tools"):
-        for tool in ("git", "nvim", "rg", "claude", "node", "mise", "zsh"):
+        for tool in ("git", "nvim", "rg", "claude", "mise", "zsh"):
             path = machine.succeed(f"su - ${username} -c 'command -v {tool}'").strip()
             assert path == f"/run/current-system/sw/bin/{tool}", path
+        # In front of the Nix version; the next subtest looks at which one it runs.
+        path = machine.succeed("su - ${username} -c 'command -v node'").strip()
+        assert path == "${homeDirectory}/.config/mise/guard/node", path
         assert "NVIM" in machine.succeed("su - ${username} -c 'nvim --version'")
         assert machine.succeed("su - ${username} -c 'zsh -lic \"command -v git\"' 2>/dev/null").strip().endswith("/run/current-system/sw/bin/git")
 
@@ -95,11 +98,12 @@ testers.runNixOSTest {
         )
         pinned = "${homeDirectory}/.local/share/mise/installs/node/24.11.1/bin/node"
         machine.succeed(f"printf '#!/bin/sh\necho pinned\n' > {pinned} && chmod +x {pinned}")
+        from_nix = machine.succeed("/run/current-system/sw/bin/node --version").strip()
         for shell in ("fish", "zsh"):
             inside = machine.succeed(f"su - ${username} -c '{shell} -lc \"cd project; node --version\"'").strip()
             assert inside == "pinned", inside
             outside = machine.succeed(f"su - ${username} -c '{shell} -lc \"node --version\"'").strip()
-            assert outside.startswith("v"), outside
+            assert outside == from_nix, outside
 
     with subtest("the firewall drops what no service opened"):
         machine.wait_for_unit("firewall.service")
