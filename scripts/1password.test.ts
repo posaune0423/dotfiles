@@ -157,6 +157,9 @@ beforeAll(() => {
     symlinkSync(join(repo, path), join(home, path));
   }
   symlinkSync(join(repo, ".config/zsh/1password.zsh"), join(home, ".config/zsh/1password.zsh"));
+  // Ubuntu's system zshrc can prompt about completion directories before the
+  // PTY receives a shell prompt. Keep the fixture's own startup files enabled.
+  writeFileSync(join(home, ".zshenv"), "unsetopt GLOBAL_RCS\n");
   writeFileSync(join(home, ".zshrc"), "unsetopt zle\nPROMPT='test> '\nsource ~/.config/zsh/1password.zsh\n");
   for (const name of ["ghostty", "orca-terminal-host"]) symlinkSync(process.execPath, join(bin, name));
   writeFileSync(
