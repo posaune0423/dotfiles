@@ -13,7 +13,10 @@ const decodeEntities = (text: string) =>
 /** Parses the XML form that `defaults export` prints and nix-darwin writes. Throws on anything else. */
 export function parsePlist(xml: string): Plist {
   const body = xml.replace(/<\?.*?\?>|<!DOCTYPE[^>]*>|<!--.*?-->|<\/?plist[^>]*>/gs, "");
-  const tokens = [...body.matchAll(TOKEN)].filter(([whole]) => whole.trim() !== "");
+  // Spaces between elements mean nothing; as the whole of a string they are its value.
+  const tokens = [...body.matchAll(TOKEN)].filter(
+    ([whole], index, all) => whole.trim() !== "" || /^<(string|key)>$/.test(all[index - 1]?.[0] ?? ""),
+  );
   let position = 0;
 
   const text = (tag: string): string => {

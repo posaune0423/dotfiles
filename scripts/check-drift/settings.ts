@@ -174,7 +174,9 @@ export async function changedSettings(wanted: Setting[], running: Setting[], liv
       const known = switched ? "the config changed since the last apply" : "changed outside Nix";
       const why = before === undefined ? "not declared at the last apply" : known;
       const text = `${name}: config ${show(setting.value)}, this Mac ${show(now.value)} (${why})`;
-      return [{ area: "settings", state: "drift", text, item, overwritten: !switched && now.value !== undefined }];
+      // A key that was declared and is gone now was deleted by hand.
+      const byHand = !switched && (now.value !== undefined || before !== undefined);
+      return [{ area: "settings", state: "drift", text, item, overwritten: byHand }];
     }),
   );
   return findings.flat();

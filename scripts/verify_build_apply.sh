@@ -57,7 +57,16 @@ one="$(readlink -f "$TEST_ROOT/one")"
 : > "$TEST_ROOT/sudo"
 if sh scripts/apply.sh false > /dev/null 2>&1; then fail "applied although the drift check said no"; fi
 [ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran although the drift check said no"
-sh scripts/apply.sh true > /dev/null || fail "refused although the drift check passed"
+# The check reads the build that gets activated, also when ./result moves meanwhile.
+cat > "$TEST_ROOT/bin/moves-result" << 'STUB'
+#!/bin/sh
+echo "$*" > "$TEST_ROOT/checked"
+ln -sfn "$TEST_ROOT/two" result
+STUB
+chmod +x "$TEST_ROOT/bin/moves-result"
+sh scripts/apply.sh moves-result --host x > /dev/null || fail "refused although the drift check passed"
+[ "$(cat "$TEST_ROOT/checked")" = "--host x --before-apply $one" ] || fail "the drift check read another build"
+[ "$(tail -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "activated another build than the checked one"
 
 for check in build shell_env links apps; do
   echo "$check" > "$TEST_ROOT/broken"

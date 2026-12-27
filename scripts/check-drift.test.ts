@@ -371,6 +371,14 @@ describe("before apply", () => {
     expect(decide(report, true, undefined).go).toBe(true);
   });
 
+  test("a declared key that was deleted by hand stops, and one that was never declared does not", async () => {
+    const { KeyRepeat: _, ...rest } = LIVE.NSGlobalDomain as Record<string, Plist>;
+    const deleted = await before({ ...LIVE, NSGlobalDomain: rest });
+    expect(decide(deleted, false, undefined).go).toBe(false);
+    const added = await before(LIVE, SCRIPT + write("-g NewKey", 1));
+    expect(decide(added, false, undefined).go).toBe(true);
+  });
+
   test("a value set by hand that the config already agrees with does not stop", async () => {
     expect(decide(await before(withLive("NSGlobalDomain", { KeyRepeat: 3 })), false, undefined).go).toBe(true);
   });
@@ -412,6 +420,13 @@ describe("the not-managed list", () => {
 });
 
 describe("values", () => {
+  test("a string of spaces is not an empty string", () => {
+    expect(parsePlist("<dict>\n  <key>a</key>\n  <string>  </string>\n  <key>b</key> <string></string>\n</dict>")).toEqual({
+      a: "  ",
+      b: "",
+    });
+  });
+
   test("types that macOS reads alike are the same", () => {
     expect(sameSetting(true, 1)).toBe(true);
     expect(sameSetting(false, 0)).toBe(true);
