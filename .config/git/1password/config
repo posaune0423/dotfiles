@@ -1,0 +1,8 @@
+# Signs commits with a key in 1Password. Read only after the switch of this
+# machine is on (docs/secrets.md); the public key stays in that untracked file.
+[gpg]
+	format = ssh
+[gpg "ssh"]
+	program = ~/.config/git/1password/sign.sh
+[commit]
+	gpgSign = true

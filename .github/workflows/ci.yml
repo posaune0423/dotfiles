@@ -79,6 +79,9 @@ jobs:
       - name: Verify tracked Git config privacy
         run: sh scripts/verify_gitconfig_privacy.sh
 
+      - name: Verify the switch for 1Password
+        run: sh scripts/verify_1password_switch.sh
+
       - name: Verify Fish tool routing
         run: fish scripts/verify_fish_tool_routing.fish
 

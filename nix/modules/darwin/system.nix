@@ -23,6 +23,10 @@ in
     cores = 2;
   };
 
+  # Changes nothing until the switch for 1Password is on (docs/secrets.md).
+  # ~/.ssh/config is read first and still wins.
+  programs.ssh.extraConfig = builtins.readFile ../../../.config/git/1password/ssh-macos.conf;
+
   # .config/zsh and .config/fish build PATH and EDITOR. nix-darwin's /etc/zshenv
   # and /etc/bashrc would replace the inherited PATH and export EDITOR=nano in
   # every new shell. That also drops the folder of the `rm` guard that Orca puts

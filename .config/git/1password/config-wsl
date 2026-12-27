@@ -1,0 +1,9 @@
+# WSL has no key and no agent of its own: it uses 1Password on Windows.
+[include]
+	path = config
+[core]
+	sshCommand = ~/.config/git/1password/ssh-wsl.sh
+[ssh]
+	variant = ssh
+[gpg "ssh"]
+	program = ~/.config/git/1password/sign-wsl.sh
