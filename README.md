@@ -15,7 +15,28 @@ just apply    # 確認に通ったビルドを有効にする(sudo)
 just rollback # 1つ前に戻す(sudo)
 just update   # ツールとアプリの版を上げる
 just check    # このリポジトリの検査をすべて動かす
+just check-drift # 設定と実際のMacの違いを見る。何も変えない
 ```
+
+### 設定と実際のMacの違いを見る
+
+`just check-drift`は、次の違いを一覧にします。読むだけで、sudoも要りません。
+
+- 宣言したシステム設定と、今の値
+- 前は宣言していたのに今は宣言から消え、Macに値が残っている設定。nix-darwinは値を書くだけで消さないためです。さかのぼれるのは、`/nix/var/nix/profiles`に残っている一番古い世代までです。どこまで見たかは最後の行に出ます
+- 有効なシステムと、今の設定から作られるシステム
+- clone(`~/ghq/github.com/posaune0423/dotfiles`)の未コミットの変更と、`origin/main`との差
+- 設定に無いアプリ、ログイン時に動くもの、brew、npm、mise、cargo、uvのツール
+
+| 終了コード | 意味 |
+|---|---|
+| 0 | 違いなし |
+| 1 | 違いがある |
+| 2 | 確認できないものがあった。`[not checked]`と出る。違いなしとは扱わない |
+
+`apply`も最初に同じ一覧を出します。Nixの外で変えた値を上書きする場合は、止まって確認します。端末が無いときは止まり、`--overwrite`を付けたときだけ進みます。
+
+わざと管理しないものは、理由を付けて`nix/unmanaged.toml`に書きます。公開できない名前は`~/.config/dotfiles-private/unmanaged.toml`に同じ形で書きます。Nixではできない手順は[新しいMacのセットアップ](docs/new-mac.md#5-手で行うこと)にあります。システム設定の「ログイン項目」は、読むのに管理者権限が要るので対象外です。
 
 ```text
 flake.nix            入力の一覧

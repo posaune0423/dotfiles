@@ -42,9 +42,11 @@ cd "$TEST_ROOT/repo"
 
 build() { sh scripts/build.sh > /dev/null 2>&1; }
 refused() {
+  description="$1"
+  shift
   : > "$TEST_ROOT/sudo"
-  if sh scripts/apply.sh > /dev/null 2>&1; then fail "applied $1"; fi
-  [ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran for $1"
+  if sh scripts/apply.sh "$@" > /dev/null 2>&1; then fail "applied $description"; fi
+  [ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran for $description"
 }
 
 : > "$TEST_ROOT/broken"
@@ -66,6 +68,7 @@ printf '#!/bin/sh\nexit 0\n' > "$claude"
 printf '#!/bin/sh\nexit 1\n' > "$codex"
 chmod +x "$claude" "$codex"
 refused "a native Codex that cannot start"
+refused "a native Codex that cannot start even with a passing pre-apply check" true
 printf '#!/bin/sh\nexit 0\n' > "$codex"
 sh scripts/agent-clis.sh --install > /dev/null || fail "a working CLI under a symlinked directory was refused"
 
@@ -79,8 +82,18 @@ one="$(readlink -f "$TEST_ROOT/one")"
 [ "$(tail -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "the tested build was not activated"
 
 : > "$TEST_ROOT/sudo"
-if sh scripts/apply.sh --unknown > /dev/null 2>&1; then fail "an unknown option was ignored"; fi
-[ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran for an unknown option"
+if sh scripts/apply.sh false > /dev/null 2>&1; then fail "applied although the drift check said no"; fi
+[ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran although the drift check said no"
+# The check reads the build that gets activated, also when ./result moves meanwhile.
+cat > "$TEST_ROOT/bin/moves-result" << 'STUB'
+#!/bin/sh
+echo "$*" > "$TEST_ROOT/checked"
+ln -sfn "$TEST_ROOT/two" result
+STUB
+chmod +x "$TEST_ROOT/bin/moves-result"
+sh scripts/apply.sh moves-result --host x > /dev/null || fail "refused although the drift check passed"
+[ "$(cat "$TEST_ROOT/checked")" = "--host x --before-apply $one" ] || fail "the drift check read another build"
+[ "$(tail -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "activated another build than the checked one"
 
 for check in build shell_env links apps; do
   echo "$check" > "$TEST_ROOT/broken"
