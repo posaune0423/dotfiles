@@ -18,7 +18,7 @@ Windows 11で使えます。NixはWindowsでは直接動かないので、2つ�
 
 `-Part windows`か`-Part linux`を付けると、アプリと設定だけ、WSLの中だけを行います。Cドライブが小さいPCでは、`-LinuxFolder D:\wsl`のように、Linuxを置くフォルダーを変えられます。
 
-最初にWSLの構成を入れるときは、WindowsとWSLのSystem検査が通った`main`の40桁のコミットを`-Revision`に指定します。再起動後は同じ引数で再開します。WSLディストリビューションがすでにあっても、clone前に中断した場合は同じコミットを指定します。既存のWSL cloneをそのまま使うときと`-Part windows`だけを実行するときは、`-Revision`を省略できます。既存のcloneにコミットを指定した場合は、現在のHEADと一致するときだけWSLのビルドへ進みます。
+READMEのコマンドにはWindowsとWSLのSystem検査に通ったコミットが入っています。再起動後も同じコミットで再開します。clone内のスクリプトを直接使う場合、既存のWSL cloneをそのまま使うときと`-Part windows`だけを実行するときは`-Revision`を省略できます。指定したコミットと既存cloneのHEADが一致するときだけ、WSLのビルドへ進みます。
 
 ## Windowsの設定
 
@@ -39,7 +39,7 @@ Windowsのキーリピートは、Macの設定ほど速くできません。
 
 winget、WSL、Ubuntu、Nixは、版とハッシュを`start/`のファイルに固定しています。DSCはwingetで版を指定して入れます。アプリは自分で更新するものが多いので、版を固定していません。wingetが、公開されている索引のハッシュとインストーラーを比べます。索引に最初に登録された中身が正しいことまでは保証しません。
 
-`start/`のファイルを変えたら、`bun scripts/start-files.ts --write`でハッシュを書き直します。忘れると`just check`が失敗します。
+READMEが配布する3ファイルは同じコミットに固定し、すべて検証してから実行します。[固定コミットとハッシュの更新](setup-pins.md)を参照してください。
 
 ## WSL
 

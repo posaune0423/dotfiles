@@ -12,7 +12,8 @@ git diff --cached --name-only -z --no-renames --diff-filter=d > "$WORK_DIR/files
 
 # The staged files, and what `just lint` itself needs.
 git checkout-index -f -z --stdin --prefix="$WORK_DIR/copy/" < "$WORK_DIR/files"
-git ls-files -z -- justfile stylua.toml install.sh .bash_profile .config/mise/path.sh .zshenv .zprofile .zshrc scripts/format.sh scripts/format |
+git ls-files -z -- justfile stylua.toml .bash_profile .config/mise/path.sh .zshenv .zprofile .zshrc \
+  scripts/restore-dotfile-links.sh nix/modules/home/check-links.sh scripts/format.sh scripts/format |
   git checkout-index -f -z --stdin --prefix="$WORK_DIR/copy/"
 
 # From here on git means the copy. Git tells a hook about the real repository

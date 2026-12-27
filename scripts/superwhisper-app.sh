@@ -3,7 +3,7 @@
 #
 # A running Superwhisper keeps its settings in memory and writes them back to
 # settings/settings.json, so a file written while it runs is overwritten with
-# its stale state. superwhisper-settings.sh and install.sh stop it through this
+# its stale state. The settings and mode scripts stop it through this
 # script before they write, and start it again afterwards. Tests replace this
 # script through SUPERWHISPER_APP_CTL.
 set -eu
