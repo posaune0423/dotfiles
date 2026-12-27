@@ -19,10 +19,6 @@ let
         "cloudflare"
       ];
     };
-    codex = {
-      package = "@openai/codex";
-      bins = [ "codex" ];
-    };
     ntn = {
       package = "ntn";
       bins = [ "ntn" ];
@@ -65,6 +61,7 @@ let
     };
   };
 
+  releases = lib.importJSON ./releases.json;
   releaseBinary =
     name: spec:
     let
@@ -103,11 +100,29 @@ let
     };
 in
 npmClis
-// lib.mapAttrs releaseBinary (lib.importJSON ./releases.json)
+// lib.mapAttrs releaseBinary releases
 // {
-  # `manifest` is nixpkgs' own argument. If `just update` brings a nixpkgs
-  # that renamed it, evaluation fails here, before anything is built.
-  claude-code = pkgs.claude-code.override { manifest = lib.importJSON ./claude-code.json; };
+  # jdx's own build. The one in nixpkgs cannot speak TLS 1.3, which the server
+  # behind its signature checks requires, so it installs no Ruby.
+  mise = (releaseBinary "mise" releases.mise).overrideAttrs {
+    # Without a wrapper: mise acts on the name it is called by, and links its
+    # shims to its own path. The archive's fish file is left out on purpose; it
+    # would activate mise in every fish.
+    installPhase = ''
+      install -Dm755 mise/bin/mise $out/bin/mise
+      ${import ./signed-by.nix "4993Y37DX6" "$out/bin/mise"}
+      install -Dm644 mise/man/man1/mise.1 $out/share/man/man1/mise.1
+      mkdir -p $out/lib/mise
+      touch $out/lib/mise/.disable-self-update
+      export HOME=$TMPDIR
+      for shell in bash fish zsh; do
+        $out/bin/mise completion $shell > mise.$shell
+      done
+      install -Dm644 mise.bash $out/share/bash-completion/completions/mise.bash
+      install -Dm644 mise.fish $out/share/fish/vendor_completions.d/mise.fish
+      install -Dm644 mise.zsh $out/share/zsh/site-functions/_mise
+    '';
+  };
 
   # HashiCorp's own build. cache.nixos.org has none because of the licence, and
   # compiling it with its tests takes CI eight minutes.

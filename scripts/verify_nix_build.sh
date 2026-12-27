@@ -40,8 +40,6 @@ apm --version
 aws --version
 bun --version
 cf --version
-claude --version
-codex --version
 deno --version
 duckdb --version
 dune --version
@@ -83,6 +81,20 @@ terraform --version
 uv --version
 wrangler --version
 EOF
+
+# The system command must run the user's CLI and forward arguments with spaces.
+mkdir -p "$WORK_DIR/.local/bin"
+for name in claude codex; do
+  if [ "$CHANGED" -eq 1 ] && [ ! -e "$BIN/$name" ]; then continue; fi
+  printf '%s\n' '#!/bin/sh' 'printf "%s\n" "$#:$1"' > "$WORK_DIR/.local/bin/$name"
+  chmod +x "$WORK_DIR/.local/bin/$name"
+  if [ "$(HOME="$WORK_DIR" "$BIN/$name" 'forwarded argument')" = '1:forwarded argument' ]; then
+    echo "[ok] $name: forwards to the user-installed CLI"
+  else
+    echo "[fail] $name: did not run the user-installed CLI" >&2
+    FAIL=1
+  fi
+done
 
 for command in darwin-rebuild darwin-uninstaller screenresolution; do
   if [ "$CHANGED" -eq 0 ] && [ ! -x "$BIN/$command" ]; then
