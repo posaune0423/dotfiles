@@ -67,6 +67,7 @@ just check-drift # 現在の環境と宣言の差分を表示
 | Home Managerのリンク | [nix/modules/home/](nix/modules/home/) |
 
 Home Managerのリンクはcloneを指します。プロジェクトが指定するRuby、Node.js、Pythonの版はmiseが切り替えます。
+pnpmのストアとプロジェクトごとの設定は[JavaScriptとPythonの版管理](docs/js-python-toolchain.md)を参照してください。
 
 ## リンクの復旧
 

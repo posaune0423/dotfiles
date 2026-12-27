@@ -1,5 +1,5 @@
 #!/bin/sh
-# Keeps a project from getting the Nix version of Node.js, Python, or Ruby when it
+# Keeps a project from getting the Nix version of a tool when it
 # pins another one. This folder sits on PATH between the mise shims and the Nix
 # tools, so it runs only when a shim found nothing to run, or when mise has no
 # shim for the command yet. mise itself only warns there and runs the next command
@@ -16,6 +16,7 @@ mise=${DOTFILES_NIX_BIN:-/run/current-system/sw/bin}/mise
 [ -x "$mise" ] || mise=$(command -v mise) || mise=
 case $command in
   node | npm | npx) tool=node ;;
+  pnpm | bun | yarn) tool=$command ;;
   python | python3 | pip | pip3) tool=python ;;
   *) tool=ruby ;;
 esac

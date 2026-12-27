@@ -6,5 +6,12 @@
 experimental = true
 disable_backends = ["vfox"]
 auto_install = true
-# .ruby-version, .node-version, .nvmrc, and .python-version count as pins too.
-idiomatic_version_file_enable_tools = ["ruby", "node", "python"]
+# Read runtime version files and package.json package manager pins.
+idiomatic_version_file_enable_tools = [
+  "ruby",
+  "node",
+  "python",
+  "pnpm",
+  "bun",
+  "yarn",
+]

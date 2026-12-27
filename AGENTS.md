@@ -34,6 +34,10 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   slowly, and move them with `just update`. mise stays as
   the switcher for the Ruby, Node.js, and Python versions that projects pin. Do not remove it or the
   versions in `~/.local/share/mise/installs` that projects pin.
+- Follow [the JavaScript and Python policy](docs/js-python-toolchain.md).
+  Use one package manager per project. Let mise select pinned pnpm, Bun, and Yarn
+  versions. Keep Vite+ in `vp env off` mode and never use `npm i -g`. The policy
+  lists PATH checks, shared stores, and cache maintenance.
 - Keep `scripts/app-update-check.ts` strict and fail closed. It decides which app updates merge
   without a person, and `dotfiles-apps` applies the same rules on the Mac. Setting the repository
   variables `APP_UPDATES` and `APP_UPDATES_MERGE`, or `stages.appUpdates`, is the owner's decision
