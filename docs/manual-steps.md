@@ -111,9 +111,9 @@ NixOSの最初のパスワードは、[インストールの途中](new-linux.md
 | Developer > Integrate with 1Password CLI | オン |
 
 - **Linux(NixOS以外)**: アプリは[公式の手順](https://support.1password.com/install-linux/)で入れます。デスクトップのあるNixOSには、もう入っています。
-- **Windows**: サービスの「OpenSSH Authentication Agent」が動いていたら、今の「スタートアップの種類」を控えてから、止めて無効にします。1Passwordと同じ接続先を使うためです。
+- **Windows**: サービスの「OpenSSH Authentication Agent」が動いていたら、今の「スタートアップの種類」と、動いていたことを控えてから、止めて無効にします。1Passwordと同じ接続先を使うためです。
 
-**戻し方**: 同じ画面でオフに戻します。Windowsでは、控えておいた「スタートアップの種類」に戻し、動いていたならサービスを開始します。
+**戻し方**: 同じ画面でオフに戻します。Windowsでは、控えておいた「スタートアップの種類」に戻し、動いていたと控えたなら、サービスを開始します。
 
 ### 3. 開発用の保管庫
 
@@ -180,7 +180,7 @@ git -C /tmp/sign-test cat-file commit HEAD
 mv ~/.config/dotfiles-private/1password.gitconfig.off ~/.config/dotfiles-private/1password.gitconfig
 ```
 
-- **NixOS以外のLinux**: `~/.config/git/1password/ssh-linux.conf`の中身を、`~/.ssh/config`の最後に書き足します。MacとNixOSでは要りません。
+- **NixOS以外のLinux(WSLを除く)**: `~/.config/git/1password/ssh-linux.conf`の中身を、`~/.ssh/config`の最後に書き足します。Mac、NixOS、WSLでは要りません。
 - **`~/.ssh/config`に鍵を指定している接続先**: その指定が優先されます。新しい鍵を使うには、認証用の公開鍵をファイルに保存し、`IdentityFile`でそのファイルを指定します。
 
 いつものリポジトリで`git fetch`とコミットを1回ずつ行い、pushしたコミットに、GitHubで「Verified」と出ることを確かめます。
