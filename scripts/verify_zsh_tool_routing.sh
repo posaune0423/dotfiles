@@ -16,7 +16,7 @@ ln -s "$REPO_ROOT/.config/zsh" "$TEST_HOME/.config/zsh"
 ln -s "$REPO_ROOT/.config/mise" "$TEST_HOME/.config/mise"
 ln -s "$REPO_ROOT/.zshenv" "$TEST_ZDOTDIR/.zshenv"
 ln -s "$REPO_ROOT/.zprofile" "$TEST_ZDOTDIR/.zprofile"
-for tool in "$MISE_SHIMS/node" "$NIX_BIN/node" "$NIX_BIN/claude" "$TEST_HOME/.local/bin/claude"; do
+for tool in "$MISE_SHIMS/node" "$NIX_BIN/node" "$NIX_BIN/launchctl" "$TEST_HOME/.local/bin/python3"; do
   printf '%s\n' '#!/bin/sh' 'exit 0' > "$tool"
   chmod +x "$tool"
 done
@@ -40,7 +40,15 @@ expect() {
 }
 
 expect 'command -v node' "$MISE_SHIMS/node" "mise shim ahead of Nix"
-expect 'python3 --version' nix-python3 "mise guard passes through to Nix ahead of the system"
-expect 'command -v claude' "$NIX_BIN/claude" "Nix ahead of ~/.local/bin"
+expect 'python3 --version' nix-python3 "mise guard passes through to Nix ahead of user and system tools"
+for tool in claude codex; do
+  printf '%s\n' '#!/bin/sh' 'exit 0' > "$TEST_HOME/.local/bin/$tool"
+  chmod +x "$TEST_HOME/.local/bin/$tool"
+  expect "command -v $tool" "$TEST_HOME/.local/bin/$tool" "user install is reachable without the Nix launcher"
+
+  printf '%s\n' '#!/bin/sh' 'exit 0' > "$NIX_BIN/$tool"
+  chmod +x "$NIX_BIN/$tool"
+  expect "command -v $tool" "$NIX_BIN/$tool" "Nix launcher ahead of the user install"
+done
 
 exit "$FAIL"

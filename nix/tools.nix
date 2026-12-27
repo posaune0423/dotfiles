@@ -95,8 +95,6 @@ pkgs: with pkgs; [
   kotlin
 
   # Agents
-  dotfiles.claude-code
-  dotfiles.codex
   dotfiles.aiand-cli
   dotfiles.apm
   dotfiles.opencli

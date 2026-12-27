@@ -18,7 +18,6 @@ import { join } from "node:path";
 
 export const MIN_AGE_DAYS = 3;
 const DAY = 86_400_000;
-const CLAUDE_URL = "https://downloads.claude.ai/claude-code-releases";
 const BREW_API = "https://formulae.brew.sh/api";
 
 export type Choice = { now: boolean; version?: string };
@@ -248,26 +247,6 @@ function createSources(deps: Deps): Source[] {
     },
   };
 
-  const claudeFile = file("claude-code.json");
-  type ClaudeManifest = { version: string; buildDate: string };
-  const claudeManifest = (version: string) => {
-    if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`unexpected Claude Code version: ${version.slice(0, 40)}`);
-    return json<ClaudeManifest>(`${CLAUDE_URL}/${version}/manifest.zst.json`);
-  };
-  const claude: Source = {
-    current: () => ({ "claude-code": read<ClaudeManifest>(claudeFile).version }),
-    async published(_, choice) {
-      const versions = choice.version
-        ? [choice.version]
-        : await Promise.all(["stable", "latest"].map(async (channel) => (await deps.fetchText(`${CLAUDE_URL}/${channel}`)).trim()));
-      const manifests = await Promise.all([...new Set(versions)].map(claudeManifest));
-      return manifests.map(({ version, buildDate }) => ({ version, publishedAt: buildDate }));
-    },
-    async lock(_, { version }) {
-      write(claudeFile, await claudeManifest(version));
-    },
-  };
-
   // HashiCorp publishes neither on GitHub nor with a digest in its API.
   const terraformFile = file("terraform.json");
   const HASHICORP = "https://api.releases.hashicorp.com/v1/releases/terraform";
@@ -311,7 +290,7 @@ function createSources(deps: Deps): Source[] {
     },
   };
 
-  return [npm, releases, git, claude, terraform, apps];
+  return [npm, releases, git, terraform, apps];
 }
 
 /** What apps.nix needs from a cask, or an error when Nix cannot pin it. */

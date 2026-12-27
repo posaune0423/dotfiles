@@ -7,7 +7,6 @@ lib: {
       "antigravity-cli"
       "appcleaner"
       "chromedriver"
-      "claude-code"
       "ngrok"
       "terraform"
     ];

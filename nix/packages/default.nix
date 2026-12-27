@@ -19,10 +19,6 @@ let
         "cloudflare"
       ];
     };
-    codex = {
-      package = "@openai/codex";
-      bins = [ "codex" ];
-    };
     ntn = {
       package = "ntn";
       bins = [ "ntn" ];
@@ -127,10 +123,6 @@ npmClis
       install -Dm644 mise.zsh $out/share/zsh/site-functions/_mise
     '';
   };
-
-  # `manifest` is nixpkgs' own argument. If `just update` brings a nixpkgs
-  # that renamed it, evaluation fails here, before anything is built.
-  claude-code = pkgs.claude-code.override { manifest = lib.importJSON ./claude-code.json; };
 
   # HashiCorp's own build. cache.nixos.org has none because of the licence, and
   # compiling it with its tests takes CI eight minutes.

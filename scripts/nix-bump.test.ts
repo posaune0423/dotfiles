@@ -130,7 +130,6 @@ describe("bumping", () => {
     put("npm/web/package-lock.json", { old: true });
     put("releases.json", { tool: { repo: "acme/tool", tag: "v1.0.0", asset: "tool_{version}.zip", sha256: "0", bins: { tool: "tool" } } });
     put("sources.json", { built: { repo: "acme/built", tag: "v1.0.0", hash: "sha256-old" } });
-    put("claude-code.json", { version: "2.1.0", buildDate: OLD });
     put("terraform.json", { version: "1.0.0", url: "https://example.com/terraform_1.0.0_darwin_arm64.zip", sha256: "0" });
     put("apps.json", {
       app: { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345" },
@@ -143,10 +142,6 @@ describe("bumping", () => {
       },
       "repos/acme/tool/releases": [release("v1.2.0", YOUNG), release("v0.9.9", "2026-12-21T00:00:00Z"), release("v1.1.0", OLD)],
       "repos/acme/built/releases": [release("v1.1.0", OLD)],
-      "claude-code-releases/stable": "2.1.5\n",
-      "claude-code-releases/latest": "2.1.9\n",
-      "2.1.5/manifest.zst.json": { version: "2.1.5", buildDate: OLD, platforms: {} },
-      "2.1.9/manifest.zst.json": { version: "2.1.9", buildDate: YOUNG, platforms: {} },
       "cask/app.json": {
         version: "2.0.0",
         url: "https://example.com/2.dmg",
@@ -276,12 +271,6 @@ describe("bumping", () => {
     expect(get("sources.json").built).toEqual({ repo: "acme/built", tag: "v1.1.0", hash: "sha256-new" });
   });
 
-  test("Claude Code: takes the manifest that is old enough", async () => {
-    expect(await bumper().bump("claude-code", { now: false })).toBe("2.1.5");
-    expect(get("claude-code.json").version).toBe("2.1.5");
-    expect(await bumper().bump("claude-code", { now: true })).toBe("2.1.9");
-  });
-
   test("app: moves the download and keeps the signing team", async () => {
     expect(await bumper().bump("app", { now: false })).toBe("2.0.0");
     expect(get("apps.json").app).toEqual({
@@ -330,7 +319,7 @@ test("every package and app in nix/packages can be bumped", () => {
   expect(own.filter((name) => !(name in known))).toEqual([]);
   // A lock file that no source reads would silently stop getting updates.
   const locks = readdirSync(real).filter((name) => name.endsWith(".json"));
-  expect(locks.sort()).toEqual(["apps.json", "claude-code.json", "releases.json", "sources.json", "terraform.json"]);
+  expect(locks.sort()).toEqual(["apps.json", "releases.json", "sources.json", "terraform.json"]);
 });
 
 test("no pinned entry has the name of a flake input, so `just update <name>` is clear", () => {
