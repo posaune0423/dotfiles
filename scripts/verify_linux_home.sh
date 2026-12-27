@@ -176,8 +176,14 @@ roll_back() {
 }
 
 as_user() {
+  local rejection
   export USER=someone
-  if sh /setup/start.sh --revision main < /dev/null; then fail "it took a name instead of a commit"; fi
+  if rejection="$(sh /setup/start.sh --revision main < /dev/null 2>&1)" ||
+    [ "$rejection" != "[fail] no commit to install; name one with --revision <40 digits>" ]; then
+    echo "$rejection" >&2
+    fail "the revision name was not rejected by the commit check"
+    return 1
+  fi
   start
   cd "$HOME/$CHECKOUT_BELOW_HOME"
   # shellcheck source=/dev/null

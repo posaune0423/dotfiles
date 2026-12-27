@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { check, type Config, decide, exitCode, type Inputs, parseIgnored, render } from "./check-drift";
+import { check, type Config, decide, exitCode, type Inputs, parseIgnored, render, runnerDrift } from "./check-drift";
 import type { Host } from "./check-drift/host";
 import { type Packages, parseBrewfile, unmanagedItems } from "./check-drift/inventory";
 import { type Plist, parsePlist, sameSetting } from "./check-drift/plist";
@@ -464,6 +464,21 @@ describe("the not-managed list", () => {
     const file = join(import.meta.dir, "../nix/unmanaged.toml");
     expect(parseIgnored(readFileSync(file, "utf8"), file).length).toBeGreaterThan(0);
   });
+});
+
+test("only the same observed inventory drift is expected on a clean Mac runner", async () => {
+  const baseline = new Set(["formula: wget"]);
+  const report = await run({ commands: { "brew leaves --installed-on-request": "wget\njq\n" } });
+  const { expected, remaining } = runnerDrift(report, baseline);
+  expect(expected.map(({ text }) => text)).toEqual(["formula: wget"]);
+  expect(remaining.findings.map(({ text }) => text)).toContain("formula: jq");
+  expect(exitCode(remaining)).toBe(1);
+
+  const expectedOnly = { scope: report.scope, findings: expected };
+  expect(exitCode(runnerDrift(expectedOnly, baseline).remaining)).toBe(0);
+
+  const unreadable = { ...expectedOnly, findings: expected.map((finding) => ({ ...finding, state: "unknown" as const })) };
+  expect(exitCode(runnerDrift(unreadable, baseline).remaining)).toBe(2);
 });
 
 describe("values", () => {

@@ -4,24 +4,32 @@ macOS と Linux 向けの dotfiles（XDG 準拠）。Zsh / Fish、[nix-darwin](h
 
 ## Quick start
 
-空のPCからは、OSごとに次のコマンドを1回貼り付けます。ファイルを保存し、ハッシュが合ったときだけ動かします。変えるものを先に一覧で出し、確認してから始めます。途中で止まっても、同じコマンドでやり直せます。
+空のPCで使う既定のコミットは準備中です。既定値の公開までは、このセットアップ手順と対象OSの構成が入った`main`上の40桁のコミットを、[Systemの成功した実行](https://github.com/posaune0423/dotfiles/actions/workflows/system.yml)から選びます。下のコマンドが聞くコミットにその値を入力してください。スクリプトを保存し、ハッシュが合ったときだけ動かします。変更予定を表示してから確認を求めます。既存のcloneをそのまま使う場合は、保存済みでハッシュを確認したスクリプトを`--revision`なしで実行します。
 
 Mac(Apple Silicon):
 
 ```sh
-curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
-echo "909582d5aa7f41948c8d9e34143f348f4e6722f9105aff9863bcbccb262c0eaf  $HOME/dotfiles-start.sh" | shasum -a 256 -c - && sh ~/dotfiles-start.sh
+printf 'Systemが成功したコミット(40桁): '
+read -r dotfiles_revision &&
+  printf '%s' "$dotfiles_revision" | grep -qxE '[0-9a-f]{40}' &&
+  curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh &&
+  echo "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624  $HOME/dotfiles-start.sh" | shasum -a 256 -c - &&
+  sh ~/dotfiles-start.sh --revision "$dotfiles_revision"
 ```
 
 Linux(x86_64とaarch64。`curl`がなければ先に入れる):
 
 ```sh
-curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh
-echo "909582d5aa7f41948c8d9e34143f348f4e6722f9105aff9863bcbccb262c0eaf  $HOME/dotfiles-start.sh" | sha256sum -c - && sh ~/dotfiles-start.sh
+printf 'Systemが成功したコミット(40桁): '
+read -r dotfiles_revision &&
+  printf '%s' "$dotfiles_revision" | grep -qxE '[0-9a-f]{40}' &&
+  curl -fsSL --proto '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/unix.sh -o ~/dotfiles-start.sh &&
+  echo "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624  $HOME/dotfiles-start.sh" | sha256sum -c - &&
+  sh ~/dotfiles-start.sh --revision "$dotfiles_revision"
 ```
 
 > [!IMPORTANT]
-> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。その先でダウンロードするNixとHomebrewは、版を固定し、スクリプトの中のハッシュと比べてから使います。
+> コマンドはGitHubのこのページから貼り付けてください。ハッシュもスクリプトも同じリポジトリにあるので、防げるのは壊れたファイルや途中でのすり替えだけです。このリポジトリに書き込める人は両方を変えられます。NixとHomebrewのインストーラー、およびMacで初回に用意するClaude CodeとCodexのインストーラーは、固定のハッシュを確かめてから使います。
 
 - くわしい説明: [Mac](docs/new-mac.md)、[LinuxとNixOS](docs/new-linux.md)
 - コマンドのあとに手で行うこと: [docs/manual-steps.md](docs/manual-steps.md)

@@ -105,13 +105,14 @@ install_homebrew() {
 
 # Next to the final place first, so a clone that was cut off is never used.
 clone() {
-  rm -rf "$CLONE.partial"
   mkdir -p "$(dirname "$CLONE")"
-  git clone --quiet --no-checkout "$REPOSITORY" "$CLONE.partial"
-  git -C "$CLONE.partial" checkout --quiet -B main "$REVISION"
-  git -C "$CLONE.partial" branch --quiet --set-upstream-to=origin/main main
-  git -C "$CLONE.partial" submodule --quiet update --init --recursive
-  mv "$CLONE.partial" "$CLONE"
+  PARTIAL="$(mktemp -d "$CLONE.partial.XXXXXX")"
+  git clone --quiet --no-checkout "$REPOSITORY" "$PARTIAL"
+  git -C "$PARTIAL" checkout --quiet -B main "$REVISION"
+  git -C "$PARTIAL" branch --quiet --set-upstream-to=origin/main main
+  git -C "$PARTIAL" submodule --quiet update --init --recursive
+  mv "$PARTIAL" "$CLONE"
+  PARTIAL=
 }
 
 plan() {
@@ -141,12 +142,14 @@ plan() {
 
 main() {
   yes=0
+  explicit_revision=0
   while [ "$#" -gt 0 ]; do
     case "$1" in
       --yes) yes=1 ;;
       --revision)
         [ "$#" -ge 2 ] || fail "--revision needs a commit"
         REVISION="$2"
+        explicit_revision=1
         shift
         ;;
       *) fail "unknown option: $1" ;;
@@ -161,8 +164,14 @@ main() {
     Darwin-arm64 | Linux-x86_64 | Linux-aarch64) ;;
     *) fail "this repository has no configuration for $SYSTEM on $(uname -m)" ;;
   esac
-  if [ ! -e "$CLONE" ]; then
+  if [ "$explicit_revision" -eq 1 ] || [ ! -e "$CLONE" ]; then
     printf '%s' "$REVISION" | grep -qxE '[0-9a-f]{40}' || fail "no commit to install; name one with --revision <40 digits>"
+  fi
+  if [ "$explicit_revision" -eq 1 ] && [ -e "$CLONE" ]; then
+    [ -e "$CLONE/.git" ] && has git &&
+      head="$(git --no-optional-locks -C "$CLONE" rev-parse --verify 'HEAD^{commit}' 2> /dev/null)" ||
+      fail "could not verify HEAD in the clone at $CLONE"
+    [ "$head" = "$REVISION" ] || fail "the clone at $CLONE is at $head, not $REVISION"
   fi
   packages=""
   if [ "$SYSTEM" = Linux ]; then packages="$(missing_packages | xargs)"; fi
@@ -178,8 +187,13 @@ main() {
     esac
   fi
 
+  WORK=
+  PARTIAL=
+  trap 'if [ -n "$WORK" ]; then rm -rf "$WORK"; fi; if [ -n "$PARTIAL" ]; then rm -rf "$PARTIAL"; fi' EXIT
+  trap 'exit 129' HUP
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
   WORK="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-start.XXXXXX")"
-  trap 'rm -rf "$WORK"' EXIT HUP INT TERM
 
   if [ "$SYSTEM" = Darwin ] && ! xcode-select -p > /dev/null 2>&1; then step "command line tools" install_command_line_tools; fi
   if [ -n "$packages" ]; then step "packages" install_packages "$packages"; fi
@@ -191,7 +205,9 @@ main() {
   export NIX_CONFIG="experimental-features = nix-command flakes"
   # Older revisions bundled both CLIs in Nix and had no vendor setup script.
   if [ "$SYSTEM" = Darwin ] && [ -f scripts/agent-clis.sh ]; then
-    step "official agent CLIs" sh scripts/agent-clis.sh --install
+    if [ ! -x "$HOME/.local/bin/claude" ] || [ ! -x "$HOME/.local/bin/codex" ]; then
+      step "official agent CLIs" sh scripts/agent-clis.sh --install-verified
+    fi
     step "agent CLI preflight" sh scripts/agent-clis.sh --check
   fi
   step "build" nix run '.#build'

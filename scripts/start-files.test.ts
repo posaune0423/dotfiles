@@ -2,7 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { outdated, withHash } from "./start-files";
+import { outdated, sha256, withHash } from "./start-files";
 
 const read = (path: string) => readFileSync(join(import.meta.dir, "..", path), "utf8");
 const old = "0".repeat(64);
@@ -10,6 +10,14 @@ const hash = "a".repeat(64);
 
 test("the hashes in the repository are right", () => {
   expect([...outdated(read).keys()]).toEqual([]);
+});
+
+test("the README passes an explicit revision to either fresh Unix setup", () => {
+  const commands = read("README.md").match(/sh ~\/dotfiles-start\.sh[^\n]*/g);
+  expect(commands).toEqual([
+    'sh ~/dotfiles-start.sh --revision "$dotfiles_revision"',
+    'sh ~/dotfiles-start.sh --revision "$dotfiles_revision"',
+  ]);
 });
 
 test("a hash is replaced on the same line and on the next one, in every place", () => {
@@ -89,10 +97,14 @@ describe("start/unix.sh stops", () => {
     return { code, answered, ...left() };
   };
   const nothing = { code: 1, calls: "", home: [] };
+  const clonePath = (home: string) => join(home, "ghq/github.com/posaune0423/dotfiles");
 
   test("without a commit, with a wrong option, or on another system", () => {
     expect(start(["--yes", "--revision"])).toMatchObject({ ...nothing, text: "[fail] --revision needs a commit\n" });
-    expect(start(["--yes", "--revision", "main"])).toMatchObject(nothing);
+    expect(start(["--revision", "main"])).toMatchObject({
+      ...nothing,
+      text: "[fail] no commit to install; name one with --revision <40 digits>\n",
+    });
     expect(start(["--force"])).toMatchObject({ ...nothing, text: "[fail] unknown option: --force\n" });
     expect(start(["--yes", "--revision", commit], { uname: "echo Plan9" })).toMatchObject(nothing);
   });
@@ -121,10 +133,41 @@ describe("start/unix.sh stops", () => {
   });
 
   test("when the clone fails, before it builds", () => {
-    const run = start(["--yes", "--revision", commit]);
-    expect(run.code).not.toBe(0);
-    expect(run.calls).toStartWith("git clone");
-    expect(run.calls).not.toContain("nix");
+    const { env, left } = prepare({ git: 'for last do :; done; touch "$last/sentinel"; exit 1' });
+    const run = Bun.spawnSync(command(["--yes", "--revision", commit]), { stdin: "ignore", env });
+    expect(run.exitCode).not.toBe(0);
+    expect(left().calls).toStartWith("git clone");
+    expect(left().calls).not.toContain("nix");
+    expect(readdirSync(join(clonePath(env.HOME), ".."))).toEqual([]);
+  });
+
+  test("validates explicit revisions before changing an existing clone", () => {
+    const { env, left } = prepare({ git: `echo "${commit}"`, nix: "exit 0" });
+    const clone = clonePath(env.HOME);
+    mkdirSync(join(clone, ".git"), { recursive: true });
+    for (const revision of ["", "main", "b".repeat(40)]) {
+      const run = Bun.spawnSync(command(["--yes", "--revision", revision]), { stdin: "ignore", env });
+      expect(run.exitCode).toBe(1);
+      expect(run.stderr.toString()).toContain(revision.length === 40 ? "the clone" : "no commit to install");
+      expect(left().calls).not.toContain("nix");
+      expect(readdirSync(clone)).toEqual([".git"]);
+    }
+    for (const args of [["--yes", "--revision", commit], ["--yes"]]) {
+      expect(Bun.spawnSync(command(args), { stdin: "ignore", env }).exitCode).toBe(0);
+    }
+    expect(left().calls.match(/nix run \.#build/g)).toHaveLength(2);
+    expect(left().calls).not.toContain("git clone");
+  });
+
+  test("cleans up on termination and never reaches apply", () => {
+    for (const signal of ["HUP", "INT", "TERM"]) {
+      const { env, left } = prepare({ nix: `[ "$2" != .#build ] || kill -${signal} "$PPID"` });
+      mkdirSync(clonePath(env.HOME), { recursive: true });
+      const run = Bun.spawnSync(command(["--yes"]), { stdin: "ignore", env });
+      expect(run.exitCode).not.toBe(0);
+      expect(left().calls).toBe("nix run .#build");
+      expect(readdirSync(env.TMPDIR).some((name) => name.startsWith("dotfiles-start."))).toBe(false);
+    }
   });
 
   test("runs the official CLI preflight before the Mac build and keeps it out of Linux", () => {
@@ -139,7 +182,7 @@ describe("start/unix.sh stops", () => {
         sudo: "exit 0",
         nix: "exit 0",
       });
-      const scripts = join(env.HOME, "ghq/github.com/posaune0423/dotfiles/scripts");
+      const scripts = join(clonePath(env.HOME), "scripts");
       mkdirSync(scripts, { recursive: true });
       writeFileSync(join(scripts, "agent-clis.sh"), 'echo "agent-clis $*" >> "$TMPDIR/calls"\n');
       const run = Bun.spawnSync(command(["--yes"]), { stdin: "ignore", env });
@@ -150,12 +193,12 @@ describe("start/unix.sh stops", () => {
       const preflight = calls.indexOf("agent-clis --check");
       if (system === "Darwin") {
         expect(preflight).toBeGreaterThan(0);
-        expect(calls[preflight - 1]).toBe("agent-clis --install");
+        expect(calls[preflight - 1]).toBe("agent-clis --install-verified");
         expect(preflight).toBeLessThan(build);
       } else {
         expect(preflight).toBe(-1);
-        expect(calls).not.toContain("agent-clis --install");
       }
+      expect(calls).not.toContain("agent-clis --install");
     }
   });
 
@@ -171,4 +214,69 @@ ${download}\ndownload https://example.invalid/x ${hash} "${target}"\necho reache
     expect(run.stdout.toString()).toMatch(/has the hash .* not a+\n$/);
     expect(readdirSync(work)).not.toContain("installer");
   });
+});
+
+test("Mac bootstrap verifies both vendor installers before execution and keeps existing CLIs", () => {
+  const root = mkdtempSync(join(tmpdir(), "agent-clis-test."));
+  try {
+    const bin = join(root, "bin");
+    mkdirSync(bin);
+    const claude = [".local/share/claude/versions", "claude"];
+    const codex = [".codex/packages/standalone/releases", "codex"];
+    const payload = ([directory, name]: string[]) => `#!/bin/sh
+set -eu
+echo "${name} $*" >> "$TMPDIR/calls"
+mkdir -p "$HOME/${directory}" "$HOME/.local/bin"
+printf '#!/bin/sh\\nexit 0\\n' > "$HOME/${directory}/test"
+chmod +x "$HOME/${directory}/test"
+ln -s "$HOME/${directory}/test" "$HOME/.local/bin/${name}"
+`;
+    const helper = join(root, "agent-clis.sh");
+    writeFileSync(
+      helper,
+      read("scripts/agent-clis.sh")
+        .replace(/^CLAUDE_BOOTSTRAP_SHA256=.*$/m, `CLAUDE_BOOTSTRAP_SHA256=${sha256(payload(claude))}`)
+        .replace(/^CODEX_BOOTSTRAP_SHA256=.*$/m, `CODEX_BOOTSTRAP_SHA256=${sha256(payload(codex))}`),
+    );
+    const curl = join(bin, "curl");
+    writeFileSync(curl, `#!/bin/sh
+for arg do
+  case "$arg" in
+    https://downloads.claude.ai/*) selected=claude ;;
+    https://raw.githubusercontent.com/openai/codex/*) selected=codex ;;
+  esac
+done
+cp "$TMPDIR/$selected" "$arg"
+`);
+    chmodSync(curl, 0o755);
+    for (const bad of ["claude", "codex", undefined]) {
+      const home = mkdtempSync(join(root, "home."));
+      const calls = join(root, "calls");
+      writeFileSync(calls, "");
+      for (const tool of [claude, codex]) {
+        const name = tool[1] ?? "";
+        writeFileSync(join(root, name), bad === name ? '#!/bin/sh\necho unverified >> "$TMPDIR/calls"\n' : payload(tool));
+      }
+      const install = () =>
+        Bun.spawnSync(["/bin/sh", helper, "--install-verified"], {
+          env: { HOME: home, TMPDIR: root, PATH: `${bin}:/usr/bin:/bin` },
+          stdin: "ignore",
+        });
+      const run = install();
+      const ran = readFileSync(calls, "utf8");
+      if (bad) {
+        expect(run.exitCode).toBe(1);
+        expect(run.stderr.toString()).toContain(`unverified ${bad} installer`);
+        expect(ran).not.toContain("unverified");
+        expect(ran).not.toContain(`${bad} `);
+      } else {
+        expect(run.exitCode).toBe(0);
+        expect(ran).toMatch(/^claude install [\d.]+\ncodex \n$/);
+        expect(install().exitCode).toBe(0);
+        expect(readFileSync(calls, "utf8")).toBe(ran);
+      }
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
