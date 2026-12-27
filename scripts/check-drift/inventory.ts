@@ -162,17 +162,53 @@ async function npm(host: Host): Promise<Finding[]> {
 type MiseVersion = { version: string; source?: { path?: string } };
 type MiseTools = Record<string, MiseVersion[]>;
 
+const PIN_FILES: Record<string, string | undefined> = {
+  ".ruby-version": "ruby",
+  ".node-version": "node",
+  ".nvmrc": "node",
+  ".python-version": "python",
+  ".tool-versions": undefined, // names the tool on each line
+};
+const MISE_NAMES: Record<string, string> = { nodejs: "node", golang: "go" };
+
+/** What the clones in ~/ghq pin, as `tool@version`. The version may be only its start, like 24. */
+async function pins(host: Host): Promise<string[]> {
+  const root = `${host.home}/ghq`;
+  if (!host.exists(root)) return [];
+  const names = Object.keys(PIN_FILES).flatMap((name, index) => [...(index === 0 ? [] : ["-o"]), "-name", name]);
+  const skip = ["(", "-name", "node_modules", "-o", "-name", ".git", ")", "-prune"];
+  const files = lines(
+    await output(host, ["/usr/bin/find", root, "-maxdepth", "7", ...skip, "-o", "-type", "f", "(", ...names, ")", "-print"]),
+  );
+  return files.flatMap((path) => {
+    const only = PIN_FILES[path.split("/").at(-1) ?? ""];
+    return lines(host.readFile(path) ?? "").flatMap((line) => {
+      const words = (line.split("#")[0] ?? "").trim().split(/\s+/).filter(Boolean);
+      const [tool, versions] = only === undefined ? [words[0], words.slice(1)] : [only, words.slice(0, 1)];
+      return versions.map((version) => `${MISE_NAMES[tool ?? ""] ?? tool}@${version.replace(/^v(?=\d)/, "")}`);
+    });
+  });
+}
+
 /**
- * Tools no project asks for. mise knows the projects it was used in, so its own
- * "prunable" list tells a leftover from a version some repository pins.
+ * Tools no project asks for. mise lists as "prunable" what no project asks for that
+ * it was used in. It does not know the others, so their files are read here.
  */
 async function mise(host: Host, declared: string[]): Promise<Finding[]> {
   const list = async (flag: string): Promise<MiseTools> =>
     JSON.parse(await output(host, ["mise", "--cd", "/", "ls", "--json", flag])) as MiseTools;
-  const [installed, prunable] = await Promise.all([list("--installed"), list("--prunable")]);
+  const [installed, prunable, pinned] = await Promise.all([list("--installed"), list("--prunable"), pins(host)]);
   const leftover = new Set(
     Object.entries(prunable).flatMap(([tool, versions]) => versions.map(({ version }) => `${tool}@${version}`)),
   );
+  // mise runs the newest installed version that a pin like 24 allows.
+  for (const pin of pinned) {
+    const allowed = Object.entries(installed)
+      .flatMap(([tool, versions]) => versions.map(({ version }) => `${tool}@${version}`))
+      .filter((version) => version === pin || version.startsWith(`${pin}.`))
+      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+    leftover.delete(allowed.at(-1) ?? "");
+  }
   const isGlobal = (version: MiseVersion) => version.source?.path?.startsWith(`${host.home}/.config/mise/`) ?? false;
   return Object.entries(installed)
     .filter(([tool]) => !declared.includes(tool))

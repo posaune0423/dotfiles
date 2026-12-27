@@ -293,6 +293,28 @@ describe("tools, apps, and agents", () => {
     ]);
   });
 
+  test("a version that a clone pins is no leftover, also when mise was never used there", async () => {
+    const versions = ["18.1.0", "20.0.0", "22.9.0", "22.10.0", "24.1.0"].map((version) => ({ version }));
+    const root = `${HOME}/ghq`;
+    const files = {
+      [`${root}/a/.nvmrc`]: "v18.1.0\n",
+      [`${root}/b/.node-version`]: "22",
+      [`${root}/c/.tool-versions`]: "# tools\nnodejs 24.1.0 # why\nzig 0.10.1\n",
+    };
+    const search =
+      `/usr/bin/find ${root} -maxdepth 7 ( -name node_modules -o -name .git ) -prune -o -type f ` +
+      "( -name .ruby-version -o -name .node-version -o -name .nvmrc -o -name .python-version -o -name .tool-versions ) -print";
+    const commands = {
+      "mise --cd / ls --json --installed": JSON.stringify({ node: versions }),
+      "mise --cd / ls --json --prunable": JSON.stringify({ node: versions }),
+      [search]: `${Object.keys(files).join("\n")}\n`,
+    };
+    expect(await texts({ commands, files, paths: [root] })).toEqual(["drift: mise: node 20.0.0, 22.9.0"]);
+    expect(await texts({ commands: { ...commands, [search]: undefined }, files, paths: [root] })).toEqual([
+      `unknown: could not check mise tools: no answer from ${search}`,
+    ]);
+  });
+
   test("a second source of declared apps is added to the Brewfile", async () => {
     const seeds = { ...parseBrewfile(""), cask: new Set(["wget-app"]), apps: new Set(["Stray.app"]) };
     const host = fakeHost({
