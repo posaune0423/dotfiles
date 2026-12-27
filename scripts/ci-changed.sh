@@ -1,5 +1,5 @@
 #!/bin/sh
-# Decide which Mac jobs of ci.yml are needed. Prints `<job>=true` or `<job>=false`
+# Decide which Mac and Linux jobs of ci.yml are needed. Prints `<job>=true` or `<job>=false`
 # for each of them, for $GITHUB_OUTPUT.
 #   sh scripts/ci-changed.sh <base commit>   what changed since then
 #   sh scripts/ci-changed.sh --main          on main, where system.yml builds everything
@@ -29,23 +29,38 @@ needs() {
 }
 needs shortcuts true '^(scripts/(macos-app-shortcuts|open-login-app\.sh|verify_login_apps\.sh)|nix/(login-apps\.nix|modules/home/darwin/login-apps\.nix)|\.config/macos/app-shortcuts\.toml|\.github/workflows/ci\.yml)'
 needs app_updates false '^(scripts/(app-|verify_app_apply|nix-bump)|nix/(apps\.nix|packages/(apps|signed-by|default)|modules/.*app-updates)|flake\.lock|\.github/workflows/app-updates\.yml)'
+# Started by hand on main, it looks for dead links.
+by_hand=false
+[ "${GITHUB_EVENT_NAME:-}" != workflow_dispatch ] || by_hand=true
+needs seeds "$by_hand" '^(flake\.lock|scripts/((verify_)?seed[-_]apps\.sh|seed-rename\.c)|nix/packages/(seeds\.json|(seeds|seed|dotfiles-seed|apps|signed-by)\.nix))'
 
 if [ -z "$base" ]; then
   echo "packages=false"
+  echo "linux=false"
   exit 0
 fi
-names() {
-  nix eval --impure --json --file nix/changed.nix --argstr checkout "$PWD" --argstr head "$head" "$@" names
+
+# packages <job> <system>...: needed when a tool or app of one of the systems
+# changed. When the base cannot be evaluated, every package counts as changed,
+# and the job gets no base.
+packages() {
+  job="$1"
+  shift
+  needed=false
+  against="$base"
+  for system in "$@"; do
+    set -- --argstr checkout "$PWD" --argstr head "$head" --argstr system "$system"
+    if ! changed="$(nix eval --impure --json --file nix/changed.nix "$@" --argstr base "$base" names)"; then
+      echo "The base cannot be evaluated, so every package counts as changed." >&2
+      against=
+      changed="$(nix eval --impure --json --file nix/changed.nix "$@" names)"
+    fi
+    printf '%s\n' "$changed" | jq -r --arg system "$system" '$system + ": " + .[]' >&2
+    [ "$changed" = '[]' ] || needed=true
+  done
+  echo "$job=$needed"
+  if $needed; then echo "$job-base=$against"; fi
 }
-if ! changed="$(names --argstr base "$base")"; then
-  echo "The base cannot be evaluated, so every package counts as changed." >&2
-  base=
-  changed="$(names)"
-fi
-printf '%s\n' "$changed" | jq -r '.[]' >&2
-if [ "$changed" = '[]' ]; then
-  echo "packages=false"
-else
-  echo "packages=true"
-  echo "base=$base"
-fi
+packages packages aarch64-darwin
+# A download can change for one processor only.
+packages linux x86_64-linux aarch64-linux

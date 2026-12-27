@@ -23,9 +23,11 @@ test("leaves out other platforms and what comes inside another package", () => {
     "node_modules/linux": { ...module, integrity: sha512("l"), os: ["linux"] },
     "node_modules/intel": { ...module, integrity: sha512("i"), cpu: ["x64"] },
     "node_modules/mac": { ...module, integrity: sha512("m"), os: ["darwin"], cpu: ["arm64"] },
+    "node_modules/musl": { ...module, integrity: sha512("musl"), os: ["linux"], libc: ["musl"] },
     "node_modules/a/node_modules/bundled": { version: "1.0.0" },
   };
   expect([...tarballs({ packages }, "darwin", "arm64").values()].map((file) => file.integrity)).toEqual([sha512("a"), sha512("m")]);
+  expect([...tarballs({ packages }, "linux", "arm64").values()].map((file) => file.integrity)).toEqual([sha512("a"), sha512("l")]);
 });
 
 test("refuses a package without SHA-512 or https", () => {

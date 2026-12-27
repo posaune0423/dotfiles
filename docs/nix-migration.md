@@ -61,7 +61,7 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、18個のツールも12個のアプリも(うち6個は定義だけで、入れるのはまだHomebrew)すべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.hash`)も固定します。インストールスクリプトは実行しません。
+`nix/packages`のものは、ツールも12個のアプリも(うち6個は定義だけで、入れるのはまだHomebrew)すべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.json`、システムごと)も固定します。インストールスクリプトは実行しません。
 
 Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公式インストールに切り替える)を使います。
 
@@ -144,7 +144,7 @@ sh scripts/restore-dotfile-links.sh
 向け直す前にガベージコレクションをすると、リンクが切れます。スクリプトは切れたリンクを消さずに`[warn]`で示し、エラーで終わります。そのときはcloneで`install.sh`を実行します。切れたリンクを`~/.dotfiles-backup`に退避して、cloneへ張り直します。
 
 ```sh
-cd ~/ghq/github.com/posaune0423/dotfiles && sh ./install.sh --no-update
+cd ~/ghq/github.com/posaune0423/dotfiles && sh ./install.sh
 ```
 
 ### 2. 固定パスを書き換える
@@ -315,6 +315,7 @@ done
 
 1. `just update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。更新の早いものがあるので、週1回を勧めます。
 2. Homebrewに残した6個のアプリ(Discord、Figma、Notion、Slack、Telegram、Zoom)を、いつNixに移すか。人が操作しなくても新しい版が入る仕組みと、6個の定義は用意してあります。有効にする順番は[app-updates.md](app-updates.md)にあります。
+3. Homebrewのcaskのうち、自分で更新する19個を、Nixが1回だけ置く方法に替えるか([自分で更新するアプリを、Nixで1回だけ置く](seed-apps.md))。`stages.seedApps`を`true`にすると替わります。Discord、Figma、Notion、Slack、Telegramは2の方法でも入れられますが、1つのアプリに使えるのはどちらか片方です。`nix/apps.nix`の`user`で管理するアプリは`Brewfile`から外します。同じMacで初回配置も有効にする場合は、そのアプリを`nix/packages/seeds.json`から外します。
 
 ## プロジェクトの道具
 

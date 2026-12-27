@@ -12,10 +12,13 @@ export type Packages = {
   apps: Set<string>;
 };
 export type Declared = {
-  /** One entry per source, such as the Brewfile. A new source needs only a reader. */
-  packages: Packages[];
-  /** launchd labels of the services Nix runs. */
-  agents: string[];
+  /** Homebrew, apps, and login agents. Linux has none of them. */
+  macos?: {
+    /** One entry per source, such as the Brewfile. A new source needs only a reader. */
+    packages: Packages[];
+    /** launchd labels of the services Nix runs. */
+    agents: string[];
+  };
   /** Tools that .config/mise/config.toml in the config names. */
   mise: string[];
 };
@@ -235,7 +238,7 @@ async function uv(host: Host): Promise<Finding[]> {
     .map((line) => unmanaged("uv", line.split(" ")[0] ?? line, `uv: ${line.trim()}`));
 }
 
-export async function unmanagedItems(host: Host, declared: Declared): Promise<Finding[]> {
+async function macosItems(host: Host, declared: NonNullable<Declared["macos"]>): Promise<Finding[]> {
   const packages = merge(declared.packages);
   const caskList = output(host, ["brew", "info", "--json=v2", "--installed", "--cask"]).then(
     (json) => (JSON.parse(json) as { casks: Cask[] }).casks,
@@ -261,6 +264,13 @@ export async function unmanagedItems(host: Host, declared: Declared): Promise<Fi
     ),
     part("apps", async () => apps(host, packages, await caskList, await storeList)),
     part("login agents", async () => agents(host, packages, await caskList, declared.agents)),
+  ]);
+  return findings.flat();
+}
+
+export async function unmanagedItems(host: Host, declared: Declared): Promise<Finding[]> {
+  const findings = await Promise.all([
+    declared.macos ? macosItems(host, declared.macos) : [],
     part("npm packages", () => npm(host)),
     part("mise tools", () => mise(host, declared.mise)),
     part("cargo packages", async () => cargo(host)),

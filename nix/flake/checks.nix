@@ -1,9 +1,5 @@
-{
-  inputs,
-  self,
-  lib,
-  ...
-}:
+# Checks of the macOS configuration. The others are in shared-checks.nix.
+{ self, lib, ... }:
 {
   perSystem =
     { pkgs, ... }:
@@ -13,24 +9,10 @@
 
       example = self.darwinConfigurations.example-mac.config;
       exampleHome = example.home-manager.users.${example.dotfiles.username};
-
-      sharedHome =
-        (inputs.home-manager.lib.homeManagerConfiguration {
-          pkgs = inputs.nixpkgs.legacyPackages.x86_64-linux;
-          modules = [
-            ../modules/home
-            ../modules/home/linux
-          ];
-          extraSpecialArgs.host = {
-            username = "example";
-            homeDirectory = "/home/example";
-            checkout = "/home/example/dotfiles";
-          };
-        }).config;
     in
     {
-      # Decided while Nix reads the configuration, so Linux can run them as well.
-      checks = {
+      # Decided while Nix reads the configuration, so CI evaluates them on Linux.
+      checks = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
         # Leaving Nix runs install.sh again, so both must link the same files.
         # The installer links .vscode in a loop over editors, so it is left out.
         links =
@@ -91,14 +73,6 @@
               [ -s "$out" ]
             '';
 
-        # The shared home modules must also evaluate for Linux, without a macOS path.
-        shared-home =
-          let
-            macOnly = lib.filter (lib.hasPrefix "Library/") (lib.attrNames sharedHome.dotfiles.links);
-          in
-          assert lib.assertMsg (macOnly == [ ]) "macOS paths in nix/modules/home: ${toString macOnly}";
-          builtins.seq sharedHome.home.activationPackage.drvPath pkgs.emptyFile;
-
         # An app that both Homebrew and Nix install ends up on the Mac twice.
         apps =
           let
@@ -113,11 +87,18 @@
             twice =
               lib.intersectLists casks (apps.casks ++ apps.user) ++ lib.intersectLists apps.casks apps.user;
             unknown = lib.subtractLists (lib.attrNames pkgs.dotfilesApps) apps.user;
+            seedCasks = lib.mapAttrsToList (name: seed: seed.cask or name) (
+              lib.importJSON ../packages/seeds.json
+            );
           in
           assert lib.assertMsg (
             unknown == [ ]
           ) "in `user` of nix/apps.nix but not in apps.json: ${toString unknown}";
           assert lib.assertMsg (twice == [ ]) "installed twice (Brewfile, nix/apps.nix): ${toString twice}";
+          # The mapped casks may already have been removed from the Brewfile.
+          assert lib.assertMsg (
+            lib.length seedCasks == lib.length (lib.unique seedCasks)
+          ) "more than one seed maps to the same Homebrew cask";
           pkgs.emptyFile;
       };
     };

@@ -1,12 +1,14 @@
-// Compare this Mac with the Nix config. Reads only, and needs no sudo.
+// Compare this machine with the Nix config. Reads only, and needs no sudo.
 //
-//   bun scripts/check-drift.ts [--host <name>]
+//   bun scripts/check-drift.ts [--config <flake output>] [--profile <path of the active system>]
 //   bun scripts/check-drift.ts --before-apply <built system> [--overwrite]
 //
 // Exit codes: 0 no drift, 1 drift, 2 something could not be checked. With
 // --before-apply they are 0 go on, 1 stop, and 2 the check itself failed.
 //
 // Not covered: login items added in System Settings (reading them needs root).
+// Linux has no settings, Homebrew, or apps to compare: the active generation, the
+// clone, the machine name, and the tools of npm, mise, cargo, and uv are checked.
 import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -25,13 +27,13 @@ const PROFILES = "/nix/var/nix/profiles";
 const RUNNING = "/run/current-system";
 const TIMEOUT_MS = 30_000;
 
-/** The result of nix/drift.nix. */
+/** The result of nix/drift.nix, or of nix/drift-linux.nix without `macos`. */
 export type Config = {
   checkout: string;
   system: string;
-  activation: string;
-  brewfile: string;
-  agents: string[];
+  /** null when the config does not name the machine. */
+  hostName?: string | null;
+  macos?: { activation: string; brewfile: string; agents: string[] };
 };
 export type Ignored = { kind: Kind; name: string; reason: string };
 export type Inputs = {
@@ -44,7 +46,7 @@ export type Inputs = {
   /** Set before a switch: this system's settings are compared instead of the config's. */
   built?: string;
 };
-export type Report = { findings: Finding[]; checked: number; reach: string };
+export type Report = { findings: Finding[]; scope: string };
 
 /** The not-managed list. An entry without a reason is an error, so none is forgotten. */
 export function parseIgnored(toml: string, file: string): Ignored[] {
@@ -78,11 +80,13 @@ function generations(host: Host): Generation[] {
     });
 }
 
-export async function check(
+async function checkSettings(
   host: Host,
-  { config, miseConfig, ignored, runningSystem, built }: Inputs,
+  activation: string,
+  runningSystem: string | undefined,
+  built: string | undefined,
 ): Promise<Report> {
-  const script = built === undefined ? config.activation : host.readFile(`${built}/activate`);
+  const script = built === undefined ? activation : host.readFile(`${built}/activate`);
   const wanted = script === undefined ? [] : declaredSettings(script, host.home);
   // An empty list would mean the script changed its form, not that all is well.
   if (wanted.length === 0) throw new Error("found no declared settings in the activation script");
@@ -103,6 +107,32 @@ export async function check(
     });
   }
 
+  const oldest = earlier[0]?.name;
+  const reach =
+    oldest === undefined
+      ? "no earlier generation is left to look for dropped settings"
+      : `dropped settings are known back to generation ${oldest}, the oldest of ${earlier.length} on disk`;
+  return {
+    findings: [...(await changedSettings(wanted, running, live)), ...dropped],
+    scope: `${wanted.length} settings; ${reach}`,
+  };
+}
+
+async function machineName(host: Host, wanted: string | null | undefined): Promise<Finding[]> {
+  if (!wanted) return [];
+  const { ok, stdout, error } = await host.run(["uname", "-n"]);
+  if (!ok) return [{ area: "system", state: "unknown", text: `could not check the machine name: ${error}` }];
+  const name = stdout.trim();
+  return name === wanted
+    ? []
+    : [{ area: "system", state: "drift", text: `the machine is named ${name}, the config says ${wanted}` }];
+}
+
+export async function check(
+  host: Host,
+  { config, miseConfig, ignored, runningSystem, built }: Inputs,
+): Promise<Report> {
+  const { macos } = config;
   const system: Finding[] =
     built !== undefined || runningSystem === config.system
       ? []
@@ -117,27 +147,36 @@ export async function check(
           },
         ];
   const mise = Object.keys((Bun.TOML.parse(miseConfig) as { tools?: Record<string, unknown> }).tools ?? {});
-  const [settings, clone, items] = await Promise.all([
-    changedSettings(wanted, running, live),
+  const [settings, name, clone, items] = await Promise.all([
+    macos ? checkSettings(host, macos.activation, runningSystem, built) : { findings: [], scope: "no macOS settings" },
+    machineName(host, config.hostName),
     cloneState(host, config.checkout),
-    unmanagedItems(host, { packages: [parseBrewfile(config.brewfile)], agents: config.agents, mise }),
+    unmanagedItems(host, {
+      macos: macos && { packages: [parseBrewfile(macos.brewfile)], agents: macos.agents },
+      mise,
+    }),
   ]);
-  const oldest = earlier[0]?.name;
   return {
-    findings: [...settings, ...dropped, ...system, ...clone, ...items].filter(
+    findings: [...settings.findings, ...system, ...name, ...clone, ...items].filter(
       (finding) => !isIgnored(ignored, finding),
     ),
-    checked: wanted.length,
-    reach:
-      oldest === undefined
-        ? "no earlier generation is left to look for dropped settings"
-        : `dropped settings are known back to generation ${oldest}, the oldest of ${earlier.length} on disk`,
+    scope: settings.scope,
   };
 }
 
 export function exitCode({ findings }: Report): 0 | 1 | 2 {
   if (findings.some(({ state }) => state === "unknown")) return 2;
   return findings.length > 0 ? 1 : 0;
+}
+
+const isInventoryDrift = ({ area, state, item }: Finding) => area === "not in the config" && state === "drift" && item !== undefined;
+
+export function runnerDrift(report: Report, baseline: ReadonlySet<string>): { expected: Finding[]; remaining: Report } {
+  const wasPresent = (finding: Finding) => isInventoryDrift(finding) && baseline.has(finding.text);
+  return {
+    expected: report.findings.filter(wasPresent),
+    remaining: { ...report, findings: report.findings.filter((finding) => !wasPresent(finding)) },
+  };
 }
 
 export function render(report: Report): string {
@@ -151,7 +190,7 @@ export function render(report: Report): string {
   const unknown = report.findings.filter(({ state }) => state === "unknown").length;
   const drift = report.findings.length - unknown;
   const result = report.findings.length === 0 ? "no drift" : `${drift} differences, ${unknown} not checked`;
-  return [...sections, `${result} (${report.checked} settings; ${report.reach})`].join("\n");
+  return [...sections, `${result} (${report.scope})`].join("\n");
 }
 
 export type Decision = { go: boolean; text: string };
@@ -222,18 +261,24 @@ function realHost(): Host {
   };
 }
 
-async function evaluate(host: Host, repo: string, name: string): Promise<Config> {
+async function evaluate(host: Host, repo: string, output: string): Promise<Config> {
+  const file = (name: string) => `import ${JSON.stringify(join(repo, name))}`;
+  if (!output.startsWith("darwinConfigurations.")) return evaluateWith(repo, output, file("nix/drift-linux.nix"));
   const version = host.readFile(`${RUNNING}/darwin-version.json`);
   const { configurationRevision = null } =
     version === undefined ? {} : (JSON.parse(version) as { configurationRevision?: string | null });
+  return evaluateWith(
+    repo,
+    output,
+    `${file("nix/drift.nix")} { revision = ${JSON.stringify(configurationRevision)}; }`,
+  );
+}
+
+async function evaluateWith(repo: string, output: string, apply: string): Promise<Config> {
   const child = Bun.spawn(
     [
       ...["nix", "--extra-experimental-features", "nix-command flakes", "eval", "--impure", "--json"],
-      `${repo}#darwinConfigurations.${name}`,
-      ...[
-        "--apply",
-        `import ${JSON.stringify(join(repo, "nix/drift.nix"))} { revision = ${JSON.stringify(configurationRevision)}; }`,
-      ],
+      ...[`${repo}#${output}`, "--apply", apply],
     ],
     { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
   );
@@ -261,8 +306,22 @@ function option(args: string[], name: string): string | undefined {
 
 async function main(args: string[]): Promise<number> {
   const host = realHost();
-  const name = option(args, "--host") ?? "default";
+  if (args.length === 1 && args[0] === "--snapshot-runner-inventory") {
+    // A fresh runner may lack mas. Only the baseline can use an empty store list.
+    const runner = Bun.which("mas") ? host : {
+      ...host,
+      run: (command: string[]) =>
+        command[0] === "mas" ? Promise.resolve({ ok: true, stdout: "", error: "" }) : host.run(command),
+    };
+    const findings = await unmanagedItems(runner, { macos: { packages: [], agents: [] }, mise: [] });
+    for (const finding of findings.filter(({ state }) => state === "unknown")) console.error(finding.text);
+    console.log(JSON.stringify(findings.filter(isInventoryDrift).map(({ text }) => text)));
+    return 0;
+  }
+  const output = option(args, "--config") ?? "darwinConfigurations.default";
+  const profile = option(args, "--profile") ?? RUNNING;
   const built = option(args, "--before-apply");
+  const runnerInventory = option(args, "--expected-runner-inventory");
   const overwrite = args.includes("--overwrite");
   const unknown = args.filter((arg) => arg !== "--overwrite");
   if (unknown.length > 0) throw new Error(`unknown argument: ${unknown.join(" ")}`);
@@ -276,12 +335,23 @@ async function main(args: string[]): Promise<number> {
   const shared = join(repo, "nix/unmanaged.toml");
   const local = join(host.home, ".config/dotfiles-private/unmanaged.toml");
   const report = await check(host, {
-    config: await evaluate(host, repo, name),
+    config: await evaluate(host, repo, output),
     miseConfig: read(join(repo, ".config/mise/config.toml")),
     ignored: [...parseIgnored(read(shared), shared), ...parseIgnored(host.readFile(local) ?? "", local)],
-    runningSystem: existsSync(RUNNING) ? (await host.run(["readlink", "-f", RUNNING])).stdout.trim() : undefined,
+    runningSystem: existsSync(profile) ? (await host.run(["readlink", "-f", profile])).stdout.trim() : undefined,
     ...(built === undefined ? {} : { built }),
   });
+  if (runnerInventory !== undefined) {
+    if (built !== undefined) throw new Error("the runner inventory applies only to a standalone check");
+    const baseline: unknown = JSON.parse(read(runnerInventory));
+    if (!Array.isArray(baseline) || !baseline.every((entry) => typeof entry === "string")) {
+      throw new Error("the runner inventory must be an array of inventory lines");
+    }
+    const { expected, remaining } = runnerDrift(report, new Set<string>(baseline));
+    for (const { text } of expected) console.log(`[preinstalled on runner] ${text}`);
+    console.log(render(remaining));
+    return exitCode(remaining);
+  }
   console.log(render(report));
   if (built === undefined) return exitCode(report);
   const decision = decide(report, overwrite, hasTerminal() ? (question) => confirm(question) : undefined);

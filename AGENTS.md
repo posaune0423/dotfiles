@@ -34,7 +34,7 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   slowly, and move them with `just update`. mise stays as
   the switcher for the Ruby, Node.js, and Python versions that projects pin. Do not remove it or the
   versions in `~/.local/share/mise/installs` that projects pin.
-- Follow [the JavaScript and Python policy](README.md#javascriptとpythonの版管理).
+- Follow [the JavaScript and Python policy](docs/js-python-toolchain.md).
   Use one package manager per project. Let mise select pinned pnpm, Bun, and Yarn
   versions. Keep Vite+ in `vp env off` mode and never use `npm i -g`. The policy
   lists PATH checks, shared stores, and cache maintenance.
@@ -46,6 +46,9 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   entry there with `just update <cask> --team <ID>`, and read the team ID from an app you already
   trust. Use a Brewfile cask only when a read-only copy in `/Applications/Nix Apps` would not do,
   and put it in the group that says why. Use `mas` for App Store apps.
+- Seeds in `nix/packages/seeds.json` are placed in `/Applications` once and then update themselves
+  (`docs/seed-apps.md`). Keep `scripts/seed-apps.sh` from ever changing an app that is already
+  there. Setting `stages.seedApps` is the owner's decision.
 - Keep `programs.zsh` and `programs.bash` off in nix-darwin. Their `/etc` files replace the
   inherited PATH and drop the guarded `rm` that Orca gives its agents.
 - Do not add a flake input or a binary cache without the owner's approval. A cache key means
@@ -57,14 +60,28 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   `nix/modules/home/darwin/`, and what differs between machines goes in one file in `nix/hosts/`.
   Read the account, home folder, machine name, and clone path from `nix/modules/host.nix`.
   The `shared-home` and `example-mac` checks fail on a hard-coded one.
-- Give a package in `nix/packages/` that runs on some systems only its `meta.platforms`.
+- Give a package in `nix/packages/` that runs on some systems only its `meta.platforms`. For a
+  release binary, add every system the publisher offers to `releases.json`, which sets them. A tool
+  that can never run on Linux needs its reason in `nix/linux-tools.nix`, or `nix flake check` fails.
+- Keep the NixOS modules safe by default: firewall on, SSH off, no password sign-in over SSH, and no
+  default password. Disks and hardware go in the machine's file in `nix/hosts/linux/`.
 - `just check-drift` reads the real Mac, so keep it out of CI and out of `check`. Its tests use fake
   command output. Fix a false alarm in `scripts/check-drift/`. List in `nix/unmanaged.toml` only what
   is deliberately not managed, with a reason, and keep private or work-related names in
   `~/.config/dotfiles-private/unmanaged.toml`. A value it cannot read is `not checked`, never no drift.
+- After changing a file in `start/`, run `bun scripts/start-files.ts --write`. New machines compare
+  these files with the hashes in `README.md`. Every download in them needs a fixed version and a hash.
+  `REVISION` in `start/unix.sh` is what new machines install. Set it to a commit on `main` whose
+  `system.yml` run passed.
+- In `start/windows.winget`, add an app only after you compared its publisher and download host, and
+  mark what installs for every user with `elevated`. A setting may only make security stricter.
 - Keep a link target in both `nix/modules/home/` and `install.sh`. `nix flake check` compares them.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
   the Nix store. Private services go in `~/.config/dotfiles-private/darwin.nix`.
+- Only an interactive command a person prefixes with `use-1password` may use 1Password for SSH and Git, and only while
+  `~/.config/dotfiles-private/1password.gitconfig` exists. Bots, hooks, and jobs must never contact its
+  agent, which can wait for an answer. So put nothing about it in `.gitconfig`, the SSH configuration, or
+  shell startup environment variables. When it is unclear who runs, use the plain command. Public keys stay in that file.
 - Keep the deliberately fast macOS key repeat in `.config/macos/defaults.conf`. System Settings
   cannot express those values.
 - Put login app names in `nix/login-apps.nix` and keep `stages.loginApps` opt-in. Disable the
@@ -112,13 +129,18 @@ Run the checks that cover the change.
 | Git configuration and privacy | `sh scripts/verify_gitconfig_privacy.sh` |
 | Shell command routing | `fish scripts/verify_fish_tool_routing.fish`, `sh scripts/verify_zsh_tool_routing.sh`, `sh scripts/verify_zsh_cloudsdk_python.sh` |
 | Git hooks | `sh scripts/verify_git_hooks.sh` |
+| 1Password for SSH and Git | `bun test scripts/1password.test.ts` |
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
+| Linux home, tools, or shells | `bash scripts/verify_linux_home.sh` (Docker, downloads several GB). `system.yml` runs it after the merge and boots NixOS in a VM. |
+| Start commands | `bun test scripts/start-files.test.ts`, then `bash scripts/verify_linux_home.sh` for Linux. `system.yml` runs `scripts/verify_windows.ps1` after the merge. `mac-setup.yml` runs only by hand. |
+| HTTPS from every shell, on a machine that is set up | `sh scripts/verify_https.sh` |
 | Drift check | `bun test scripts/check-drift.test.ts`, then `just check-drift` on the Mac |
 | App update check, apply step, or workflow | `bun test scripts/app-update-check.test.ts scripts/app-apply.test.ts`, `sh scripts/verify_app_apply.sh` |
+| Seeds or their script | `bun test scripts/nix-bump.test.ts`, `sh scripts/verify_seed_apps.sh`, `nix run '.#dotfiles-seed' -- check <name>` |
 | Shell environment, links, or app copies of a built system | `sh scripts/verify_nix_shell_env.sh`, `sh scripts/verify_nix_links.sh`, `sh scripts/verify_nix_apps.sh` |
 | Brewfile, lock, or tool inventory | `sh scripts/verify_brewfile.sh`, `sh scripts/verify_brew_lock.sh` |
-| Installer | `sh ./install.sh --dry-run --yes --no-update` in a regular clone. The installer expects a `.git` directory. |
+| Installer | `sh scripts/verify_install.sh`, `sh ./install.sh --dry-run --yes` in a checkout. |
 | Network profiles on macOS | `./scripts/macos-network.sh validate --all` |
 | Raycast defaults on macOS | `sh scripts/verify_raycast_defaults.sh` |
 | macOS defaults | `sh scripts/verify_macos_defaults.sh` |

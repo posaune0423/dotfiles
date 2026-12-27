@@ -81,6 +81,22 @@ sh scripts/apply.sh > /dev/null || fail "a tested build was refused"
 one="$(readlink -f "$TEST_ROOT/one")"
 [ "$(tail -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "the tested build was not activated"
 
+mv "$HOME/.local/bin/codex" "$TEST_ROOT/saved-codex"
+mkdir "$TEST_ROOT/one/bin"
+cp "$TEST_ROOT/one/activate" "$TEST_ROOT/one/bin/switch-to-configuration"
+sh scripts/apply.sh > /dev/null || fail "a tested NixOS build was refused"
+[ "$(tail -n 1 "$TEST_ROOT/sudo")" = "$one/bin/switch-to-configuration switch" ] || fail "NixOS was not switched"
+rm -r "$TEST_ROOT/one/bin"
+
+: > "$TEST_ROOT/sudo"
+mkdir "$TEST_ROOT/one/home-path"
+printf '#!/bin/sh\n: > "$TEST_ROOT/home-activated"\n' > "$TEST_ROOT/one/activate"
+sh scripts/apply.sh > /dev/null || fail "a tested home folder was refused"
+[ -e "$TEST_ROOT/home-activated" ] || fail "the home folder was not activated"
+[ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran for a home folder"
+rmdir "$TEST_ROOT/one/home-path"
+mv "$TEST_ROOT/saved-codex" "$HOME/.local/bin/codex"
+
 : > "$TEST_ROOT/sudo"
 if sh scripts/apply.sh false > /dev/null 2>&1; then fail "applied although the drift check said no"; fi
 [ ! -s "$TEST_ROOT/sudo" ] || fail "sudo ran although the drift check said no"

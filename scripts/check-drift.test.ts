@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { check, type Config, decide, exitCode, type Inputs, parseIgnored, render } from "./check-drift";
+import { check, type Config, decide, exitCode, type Inputs, parseIgnored, render, runnerDrift } from "./check-drift";
 import type { Host } from "./check-drift/host";
-import { parseBrewfile, unmanagedItems } from "./check-drift/inventory";
+import { type Packages, parseBrewfile, unmanagedItems } from "./check-drift/inventory";
 import { type Plist, parsePlist, sameSetting } from "./check-drift/plist";
 import { declaredSettings } from "./check-drift/settings";
 
@@ -126,13 +126,16 @@ function fakeHost({
   };
 }
 
-const CONFIG: Config = {
+const CONFIG = {
   checkout: "/home/me/dotfiles",
   system: "/nix/store/active",
-  activation: SCRIPT,
-  brewfile: 'brew "tailscale"\ncask "vpn"\ncask "stablyai/orca/orca", trusted: true\nmas "Xcode", id: 497799835\n',
-  agents: ["org.nixos.nix-daemon"],
-};
+  macos: {
+    activation: SCRIPT,
+    brewfile: 'brew "tailscale"\ncask "vpn"\ncask "stablyai/orca/orca", trusted: true\nmas "Xcode", id: 497799835\n',
+    agents: ["org.nixos.nix-daemon"],
+  },
+} satisfies Config;
+const withActivation = (activation: string): Config => ({ ...CONFIG, macos: { ...CONFIG.macos, activation } });
 const run = (fake: Fake = {}, inputs: Partial<Inputs> = {}) =>
   check(fakeHost(fake), {
     config: CONFIG,
@@ -189,13 +192,13 @@ describe("settings", () => {
     const activation = SCRIPT + write("/Library/Preferences/com.apple.loginwindow GuestEnabled", false);
     const report = await run(
       { unreadable: ["/Library/Preferences/com.apple.loginwindow.plist"] },
-      { config: { ...CONFIG, activation } },
+      { config: withActivation(activation) },
     );
     expect(report.findings.map(({ state }) => state)).toEqual(["unknown"]);
   });
 
   test("an activation script without settings is a failed check", () => {
-    expect(run({}, { config: { ...CONFIG, activation: "exit 0" } })).rejects.toThrow("no declared settings");
+    expect(run({}, { config: withActivation("exit 0") })).rejects.toThrow("no declared settings");
   });
 });
 
@@ -209,7 +212,7 @@ describe("settings with a command of their own", () => {
           "/usr/bin/pmset -g custom": power,
         },
       },
-      { config: { ...CONFIG, activation } },
+      { config: withActivation(activation) },
     );
   const minutes = (battery: number, power: number) =>
     `Battery Power:\n displaysleep         ${battery}\nAC Power:\n displaysleep         ${power}\n`;
@@ -320,9 +323,9 @@ describe("tools, apps, and agents", () => {
     const host = fakeHost({
       folders: { "/Applications": ["Orca.app", "Stray.app", "Other.app"], "/Library/LaunchDaemons": [] },
     });
-    const look = (packages: Parameters<typeof unmanagedItems>[1]["packages"]) =>
-      unmanagedItems(host, { packages, agents: [], mise: [] }).then((found) => found.map(({ text }) => text));
-    const brewfile = parseBrewfile(CONFIG.brewfile);
+    const look = (packages: Packages[]) =>
+      unmanagedItems(host, { macos: { packages, agents: [] }, mise: [] }).then((found) => found.map(({ text }) => text));
+    const brewfile = parseBrewfile(CONFIG.macos.brewfile);
     expect(await look([brewfile])).toEqual(["app: /Applications/Stray.app", "app: /Applications/Other.app"]);
     expect(await look([brewfile, seeds])).toEqual(["app: /Applications/Other.app"]);
   });
@@ -367,6 +370,28 @@ describe("the system and the clone", () => {
   test("no network", async () => {
     const report = await run({ commands: { "git ls-remote origin refs/heads/main": undefined } });
     expect(exitCode(report)).toBe(2);
+  });
+});
+
+describe("Linux", () => {
+  const config: Config = { checkout: CONFIG.checkout, system: "/nix/store/active", hostName: "box" };
+  const linux = (commands: Fake["commands"] = {}) => ({ commands: { "uname -n": "box\n", ...commands } });
+
+  test("compares nothing that only a Mac has", async () => {
+    const report = await run(linux({ "brew tap": undefined, "mas list": undefined }), { config });
+    expect(render(report)).toBe("no drift (no macOS settings)");
+  });
+
+  test("another generation, another name, and a tool of its own", async () => {
+    const found = await texts(linux({ "uname -n": "old\n", "uv tool list": "yt-dlp v1\n" }), {
+      config,
+      runningSystem: "/nix/store/older",
+    });
+    expect(found).toEqual([
+      "drift: the active system is not the one this config builds; run `just build` and `just apply`",
+      "drift: the machine is named old, the config says box",
+      "drift: uv: yt-dlp v1",
+    ]);
   });
 });
 
@@ -439,6 +464,21 @@ describe("the not-managed list", () => {
     const file = join(import.meta.dir, "../nix/unmanaged.toml");
     expect(parseIgnored(readFileSync(file, "utf8"), file).length).toBeGreaterThan(0);
   });
+});
+
+test("only the same observed inventory drift is expected on a clean Mac runner", async () => {
+  const baseline = new Set(["formula: wget"]);
+  const report = await run({ commands: { "brew leaves --installed-on-request": "wget\njq\n" } });
+  const { expected, remaining } = runnerDrift(report, baseline);
+  expect(expected.map(({ text }) => text)).toEqual(["formula: wget"]);
+  expect(remaining.findings.map(({ text }) => text)).toContain("formula: jq");
+  expect(exitCode(remaining)).toBe(1);
+
+  const expectedOnly = { scope: report.scope, findings: expected };
+  expect(exitCode(runnerDrift(expectedOnly, baseline).remaining)).toBe(0);
+
+  const unreadable = { ...expectedOnly, findings: expected.map((finding) => ({ ...finding, state: "unknown" as const })) };
+  expect(exitCode(runnerDrift(unreadable, baseline).remaining)).toBe(2);
 });
 
 describe("values", () => {

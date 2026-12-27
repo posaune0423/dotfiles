@@ -3,6 +3,7 @@ lib: {
   allowUnfreePredicate =
     pkg:
     builtins.elem (lib.getName pkg) [
+      "1password"
       "1password-cli"
       "antigravity-cli"
       "appcleaner"

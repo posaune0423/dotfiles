@@ -82,8 +82,3 @@ pin-homebrew *args="check":
 [positional-arguments]
 find-mise-paths *args:
     @sh scripts/find-mise-paths.sh "$@"
-
-# Link the dotfiles without Nix, then set up MCP and Superwhisper (install.sh)
-[group('until the move to Nix is finished')]
-setup:
-    ./install.sh

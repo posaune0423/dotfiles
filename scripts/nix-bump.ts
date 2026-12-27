@@ -7,6 +7,7 @@
 //   bun scripts/nix-bump.ts <name> [--now | --version <version>]
 //   bun scripts/nix-bump.ts apps      (only the names in apps.json)
 //   bun scripts/nix-bump.ts <Homebrew cask> --team <Apple team ID> [--app <name.app>]   (add an app)
+//   bun scripts/nix-bump.ts seeds     (every seed/<name>)
 //
 // By default only versions published at least MIN_AGE_DAYS ago are taken, so a
 // hijacked release has time to be noticed and pulled. Apps wait APP_MIN_AGE_DAYS. `--now` takes the newest
@@ -19,11 +20,12 @@ import { join } from "node:path";
 
 export const MIN_AGE_DAYS = 3;
 /**
- * Six hours, only for apps.json. A hijacked download or cask does not build
- * there: the app needs the vendor's own Developer ID signature. What is left is
- * a vendor whose release process was taken over, and the self-updating copy of
+ * Six hours for apps.json and seeds.json. A hijacked download or cask does not
+ * build there: the app needs the vendor's own Developer ID signature. What is left
+ * is a vendor whose release process was taken over, and the self-updating copy of
  * the same app would have no delay at all. The hours skip releases that are
- * replaced on the same day. Nothing else in nix/packages has that check.
+ * replaced on the same day. Three days would stop apps that publish daily, because
+ * the cask API offers only the newest version. Nothing else has that check.
  */
 export const APP_MIN_AGE_DAYS = 0.25;
 const DAY = 86_400_000;
@@ -49,14 +51,24 @@ type Source = {
 type Release = {
   repo: string;
   tag: string;
+  /** {version} and {target} stand for the version and the publisher's name of the system. */
   asset: string;
-  sha256: string;
+  /** The publisher's own checksum file, where there is one; {asset} stands for the download. */
+  checksums?: string;
   bins: Record<string, string>;
+  systems: Record<string, { target: string; sha256: string }>;
   /** The workflow that must have built the asset, by GitHub's signed attestation. */
   attested?: string;
 };
 type GitSource = { repo: string; tag: string; hash: string };
 export type App = { version: string; url: string; sha256: string; team: string; app: string; bins?: Record<string, string> };
+/** `cask` is the Brewfile's name for it, where that differs. */
+type Seed = App & {
+  ids: string[];
+  formerly?: string[];
+  cask?: string;
+  from?: "nixpkgs" | { repo: string; asset: string };
+};
 type GithubRelease = {
   tag_name: string;
   published_at: string;
@@ -109,13 +121,23 @@ const read = <T>(path: string) => JSON.parse(readFileSync(path, "utf8")) as T;
 const write = (path: string, value: unknown) => writeFileSync(path, `${JSON.stringify(value, null, 2)}\n`);
 const untag = (tag: string) => tag.replace(/^v/, "");
 
-/** The hash of all tarballs in one lock, as nix/packages/npm-cli.nix downloads them. */
-export function tarballsHash(deps: Pick<Deps, "run">, lockPath: string): string {
+/** The systems of flake.nix, with the names that npm uses for them. */
+const NPM_SYSTEMS = {
+  "aarch64-darwin": ["darwin", "arm64"],
+  "aarch64-linux": ["linux", "arm64"],
+  "x86_64-linux": ["linux", "x64"],
+} as const;
+
+/** The hash of all tarballs in one lock for each system, as nix/packages/npm-cli.nix downloads them. */
+export const tarballsHashes = (deps: Pick<Deps, "run">, lockPath: string): Record<string, string> =>
+  Object.fromEntries(Object.entries(NPM_SYSTEMS).map(([system, platform]) => [system, tarballsHash(deps, lockPath, platform)]));
+
+function tarballsHash(deps: Pick<Deps, "run">, lockPath: string, platform: readonly [os: string, cpu: string]): string {
   const work = mkdtempSync(join(tmpdir(), "npm-tarballs-"));
   try {
     const folder = join(work, "tarballs");
     const script = join(import.meta.dir, "..", "nix", "packages", "npm-tarballs.mjs");
-    deps.run([process.execPath, "--no-env-file", "--no-install", script, lockPath, folder, "darwin", "arm64"], work);
+    deps.run([process.execPath, "--no-env-file", "--no-install", script, lockPath, folder, ...platform], work);
     const hash = deps.run(["nix", "--extra-experimental-features", "nix-command", "hash", "path", folder], work).trim();
     if (!/^sha256-[A-Za-z0-9+/]{43}=$/.test(hash)) throw new Error("nix did not report the hash of the tarballs");
     return hash;
@@ -125,7 +147,7 @@ export function tarballsHash(deps: Pick<Deps, "run">, lockPath: string): string 
 }
 
 /** Throws unless the release's own workflow built this asset from this tag on a GitHub runner. */
-function checkAttestation(deps: Deps, { repo, tag, sha256, attested }: Release & { attested: string }, asset: string) {
+function checkAttestation(deps: Deps, { repo, tag, sha256, attested }: { repo: string; tag: string; sha256: string; attested: string }, asset: string) {
   const work = mkdtempSync(join(tmpdir(), "attestation-"));
   try {
     deps.run(["gh", "release", "download", tag, "--repo", repo, "--pattern", asset], work);
@@ -192,7 +214,7 @@ function createSources(deps: Deps): Source[] {
     async lock(name, { version, publishedAt }, choice) {
       const folder = join(npmFolder, name);
       const [manifestPath, lockPath] = [join(folder, "package.json"), join(folder, "package-lock.json")];
-      const hashPath = join(folder, "tarballs.hash");
+      const hashesPath = join(folder, "tarballs.json");
       const before = { manifest: readFileSync(manifestPath), lock: readFileSync(lockPath) };
       const manifest = read<{ dependencies: Record<string, string> }>(manifestPath);
       const packageName = Object.keys(manifest.dependencies)[0]!;
@@ -217,7 +239,7 @@ function createSources(deps: Deps): Source[] {
           ],
           folder,
         );
-        writeFileSync(hashPath, `${tarballsHash(deps, lockPath)}\n`);
+        write(hashesPath, tarballsHashes(deps, lockPath));
       } catch (error) {
         writeFileSync(manifestPath, before.manifest);
         writeFileSync(lockPath, before.lock);
@@ -235,12 +257,25 @@ function createSources(deps: Deps): Source[] {
       const all = read<Record<string, Release>>(releasesFile);
       const entry = all[name]!;
       const release = await releaseOf(entry.repo, version);
-      const assetName = entry.asset.replace("{version}", version);
-      const digest = release.assets.find((asset) => asset.name === assetName)?.digest;
-      if (!digest?.startsWith("sha256:")) throw new Error(`${entry.repo} ${release.tag_name} has no SHA-256 for ${assetName}`);
-      const sha256 = digest.slice("sha256:".length);
-      if (entry.attested) checkAttestation(deps, { ...entry, attested: entry.attested, tag: release.tag_name, sha256 }, assetName);
-      write(releasesFile, { ...all, [name]: { ...entry, tag: release.tag_name, sha256 } });
+      // Every system moves together; one missing download keeps the old version.
+      const systems = await Promise.all(
+        Object.entries(entry.systems).map(async ([system, { target }]) => {
+          const assetName = entry.asset.replace("{version}", version).replace("{target}", target);
+          const digest = release.assets.find((asset) => asset.name === assetName)?.digest;
+          if (!digest?.startsWith("sha256:")) throw new Error(`${entry.repo} ${release.tag_name} has no SHA-256 for ${assetName}`);
+          const sha256 = digest.slice("sha256:".length);
+          if (entry.checksums) {
+            const sums = `https://github.com/${entry.repo}/releases/download/${release.tag_name}/${entry.checksums.replace("{asset}", assetName)}`;
+            const lines = (await deps.fetchText(sums)).split("\n").map((line) => line.trim().split(/\s+\*?/));
+            if (!lines.some(([sum, file]) => sum === sha256 && file === assetName)) {
+              throw new Error(`${sums} does not confirm the SHA-256 of ${assetName}`);
+            }
+          }
+          if (entry.attested) checkAttestation(deps, { repo: entry.repo, tag: release.tag_name, sha256, attested: entry.attested }, assetName);
+          return [system, { target, sha256 }] as const;
+        }),
+      );
+      write(releasesFile, { ...all, [name]: { ...entry, tag: release.tag_name, systems: Object.fromEntries(systems) } });
     },
   };
 
@@ -263,6 +298,11 @@ function createSources(deps: Deps): Source[] {
   // HashiCorp publishes neither on GitHub nor with a digest in its API.
   const terraformFile = file("terraform.json");
   const HASHICORP = "https://api.releases.hashicorp.com/v1/releases/terraform";
+  const TERRAFORM_SYSTEMS = {
+    "aarch64-darwin": ["darwin", "arm64"],
+    "aarch64-linux": ["linux", "arm64"],
+    "x86_64-linux": ["linux", "amd64"],
+  } as const;
   type HashicorpRelease = {
     version: string;
     timestamp_created: string;
@@ -278,11 +318,16 @@ function createSources(deps: Deps): Source[] {
         .map((release) => ({ version: release.version, publishedAt: release.timestamp_created })),
     async lock(_, { version }) {
       const release = await json<HashicorpRelease>(`${HASHICORP}/${version}`);
-      const url = release.builds.find((build) => build.os === "darwin" && build.arch === "arm64")?.url;
-      const sums = await deps.fetchText(release.url_shasums);
-      const sha256 = sums.split("\n").map((line) => line.split(/\s+/)).find(([, name]) => name && url?.endsWith(`/${name}`))?.[0];
-      if (!url || !/^[0-9a-f]{64}$/.test(sha256 ?? "")) throw new Error(`terraform ${version} has no SHA-256 for this Mac`);
-      write(terraformFile, { version, url, sha256 });
+      const sums = (await deps.fetchText(release.url_shasums)).split("\n").map((line) => line.split(/\s+/));
+      const systems = Object.fromEntries(
+        Object.entries(TERRAFORM_SYSTEMS).map(([system, [os, arch]]) => {
+          const url = release.builds.find((build) => build.os === os && build.arch === arch)?.url;
+          const sha256 = sums.find(([, name]) => name && url?.endsWith(`/${name}`))?.[0];
+          if (!url || !/^[0-9a-f]{64}$/.test(sha256 ?? "")) throw new Error(`terraform ${version} has no SHA-256 for ${system}`);
+          return [system, { url, sha256 }];
+        }),
+      );
+      write(terraformFile, { version, systems });
     },
   };
 
@@ -304,7 +349,50 @@ function createSources(deps: Deps): Source[] {
     },
   };
 
-  return [npm, releases, git, terraform, apps];
+  // The names start with `seed/`, because an app can be in apps.json as well.
+  const seedsFile = file("seeds.json");
+  const seedName = (name: string) => name.slice("seed/".length);
+  const seeds: Source = {
+    minAgeDays: APP_MIN_AGE_DAYS,
+    current: () =>
+      Object.fromEntries(
+        Object.entries(read<Record<string, Seed>>(seedsFile))
+          // Those move with `just update nixpkgs`.
+          .filter(([, { from }]) => from !== "nixpkgs")
+          .map(([name, { version }]) => [`seed/${name}`, version]),
+      ),
+    published(name) {
+      const { from } = read<Record<string, Seed>>(seedsFile)[seedName(name)]!;
+      return typeof from === "object" ? releaseVersions(from.repo) : apps.published(seedName(name), { now: false });
+    },
+    async lock(prefixed, { version }) {
+      const name = seedName(prefixed);
+      const all = read<Record<string, Seed>>(seedsFile);
+      const before = all[name]!;
+      const { from } = before;
+      if (typeof from === "object") {
+        const release = await releaseOf(from.repo, version);
+        const digest = release.assets.find((asset) => asset.name === from.asset)?.digest;
+        if (!digest?.startsWith("sha256:")) throw new Error(`${from.repo} ${release.tag_name} has no SHA-256 for ${from.asset}`);
+        const url = `https://github.com/${from.repo}/releases/download/${release.tag_name}/${from.asset}`;
+        write(seedsFile, { ...all, [name]: { ...before, version, url, sha256: digest.slice("sha256:".length) } });
+        return;
+      }
+      const found = await cask(name);
+      if (found.version !== version) throw new Error(`${name} changed to ${found.version} while it was read; run this again`);
+      const next = lockCask(name, found);
+      if (next.app !== before.app) {
+        throw new Error(
+          `${name} now installs ${next.app}, not ${before.app}. Verify it is the same app, set app to ${next.app}, and add ${before.app} to formerly in seeds.json before retrying`,
+        );
+      }
+      const updated = { ...before, ...next };
+      if (!("bins" in next)) delete updated.bins;
+      write(seedsFile, { ...all, [name]: updated });
+    },
+  };
+
+  return [npm, releases, git, terraform, apps, seeds];
 }
 
 /** What apps.nix needs from a cask, or an error when Nix cannot pin it. */
@@ -331,6 +419,8 @@ export function lockCask(
       if (!Array.isArray(artifact.binary)) return [];
       const [path, options] = artifact.binary as [unknown, { target?: string }?];
       if (typeof path !== "string" || !path.startsWith(inApp)) return [];
+      // Docker Desktop makes its links in /usr/local/bin itself.
+      if (options?.target?.startsWith("/")) return [];
       const bin = options?.target ?? path.split("/").at(-1)!;
       if (!/^[\w.-]+$/.test(bin) || !/^[\w ./+-]+$/.test(path.slice(inApp.length))) {
         throw new Error(`${name} has an unexpected command: ${bin.slice(0, 40)}`);
@@ -457,6 +547,18 @@ async function main(args: string[]) {
   }
   if (name === "apps") {
     for (const app of bumper.apps()) console.log(app);
+    return;
+  }
+  if (name === "seeds") {
+    for (const [seed, before] of Object.entries(bumper.current()).filter(([entry]) => entry.startsWith("seed/"))) {
+      try {
+        const after = await bumper.bump(seed, { now: false });
+        console.log(before === after ? `${seed} stays at ${before}` : `${seed} ${before} -> ${after}`);
+      } catch (error) {
+        console.error(`[fail] ${seed}: ${error instanceof Error ? error.message : String(error)}`);
+        process.exitCode = 1;
+      }
+    }
     return;
   }
   if (name === "outdated") {
