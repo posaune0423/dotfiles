@@ -347,7 +347,9 @@ function createSources(deps: Deps): Source[] {
       const next = lockCask(name, found);
       // Another app name can mean another app: a person has to look, and add the old name to `formerly`.
       if (next.app !== before.app) throw new Error(`${name} now installs ${next.app}, not ${before.app}`);
-      write(seedsFile, { ...all, [name]: { ...before, ...next } });
+      const updated = { ...before, ...next };
+      if (!("bins" in next)) delete updated.bins;
+      write(seedsFile, { ...all, [name]: updated });
     },
   };
 

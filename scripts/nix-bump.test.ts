@@ -141,7 +141,7 @@ describe("bumping", () => {
     });
     const seed = { version: "1.0.0", url: "https://example.com/1.dmg", sha256: "0", app: "App.app", team: "ABCDE12345", ids: ["app"] };
     put("seeds.json", {
-      app: { ...seed, cask: "app-in-brewfile" },
+      app: { ...seed, cask: "app-in-brewfile", bins: { old: "Contents/MacOS/old" } },
       hub: { ...seed, from: { repo: "acme/tool", asset: "tool_1.2.0.zip" } },
       browser: { app: "Browser.app", team: "ABCDE12345", ids: ["browser"], from: "nixpkgs" },
     });

@@ -15,6 +15,10 @@ let
       ) seeds
     )
   );
+  rename = pkgs.runCommandCC "seed-rename" { } ''
+    mkdir -p "$out/bin"
+    "$CC" -Wall -Wextra -Werror ${../../scripts/seed-rename.c} -o "$out/bin/seed-rename"
+  '';
   recipes = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
@@ -33,6 +37,7 @@ writeShellApplication {
     export SEED_LIST="''${SEED_LIST:-${list}}"
     export SEED_RECIPE="''${SEED_RECIPE:-${recipes}/seed.nix}"
     export SEED_NIXPKGS=${nixpkgs}
+    export SEED_RENAME=${rename}/bin/seed-rename
     export PATH="/nix/var/nix/profiles/default/bin:/run/current-system/sw/bin:/usr/bin:/bin:/usr/sbin:/sbin"
     exec ${lib.getExe pkgs.bash} ${../../scripts/seed-apps.sh} "$@"
   '';

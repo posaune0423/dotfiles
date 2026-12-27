@@ -14,13 +14,8 @@ let
     lib.mapAttrs (
       name: path:
       pkgs.writeShellScriptBin name ''
-        for app in ${lib.escapeShellArgs ([ seed.app ] ++ seed.formerly or [ ])}; do
-          if [ -x "/Applications/$app/"${lib.escapeShellArg path} ]; then
-            exec "/Applications/$app/"${lib.escapeShellArg path} "$@"
-          fi
-        done
-        echo "${name}: ${seed.app} is not in /Applications" >&2
-        exit 127
+        exec ${lib.getExe pkgs.bash} ${../../../../scripts/seed-apps.sh} run \
+          ${lib.escapeShellArgs ([ seed.app (lib.concatStringsSep "," seed.ids) path ] ++ seed.formerly or [ ])} -- "$@"
       ''
     ) (seed.bins or { })
   ) seeds;

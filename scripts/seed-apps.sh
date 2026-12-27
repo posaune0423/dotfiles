@@ -9,16 +9,7 @@
 # that fails is reported and left out, and the others go on.
 set -uo pipefail
 
-: "${SEED_LIST:?}" "${SEED_RECIPE:?}" "${SEED_NIXPKGS:?}"
 DIR="${SEED_DIR:-/Applications}"
-WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-seed.XXXXXX")" || exit 1
-STAGING=""
-cleanup() {
-  [ -z "$STAGING" ] || rm -rf "$STAGING"
-  rm -rf "$WORK_DIR"
-}
-trap cleanup EXIT
-trap 'exit 130' HUP INT TERM
 
 bundle_id() { /usr/bin/plutil -extract CFBundleIdentifier raw -o - "$1/Contents/Info.plist" 2> /dev/null; }
 
@@ -30,18 +21,68 @@ list_installed() {
   done
 }
 
-# Prints where the app is, or fails when it is missing.
+# Print the first usable bundle, preferring the given names before bundle IDs.
+# Placement passes an empty executable so even a broken link reserves its name.
 find_installed() {
-  local app="$1" ids="$2" id
-  if [ -e "$DIR/$app" ] || [ -L "$DIR/$app" ]; then
-    echo "$DIR/$app"
+  local ids="$1" executable="$2" name path installed id found_id
+  shift 2
+  for name in "$@"; do
+    path="$DIR/$name"
+    if [ -n "$executable" ]; then
+      [ -x "$path/$executable" ] || continue
+    elif [ ! -e "$path" ] && [ ! -L "$path" ]; then
+      continue
+    fi
+    printf '%s\n' "$path"
     return
-  fi
+  done
+
+  installed="$(/bin/cat)"
   for id in ${ids//,/ }; do
-    awk -F '\t' -v id="$id" '$1 == id { print $2; found = 1; exit } END { exit !found }' "$WORK_DIR/installed" && return
+    while IFS=$'\t' read -r found_id path; do
+      [ "$found_id" = "$id" ] || continue
+      [ -z "$executable" ] || [ -x "$path/$executable" ] || continue
+      printf '%s\n' "$path"
+      return
+    done <<< "$installed"
   done
   return 1
 }
+
+run_app() {
+  [ "$#" -ge 4 ] || return 2
+  local app="$1" ids="$2" executable="$3" path
+  local -a names=("$app")
+  shift 3
+  while [ "$#" -gt 0 ] && [ "$1" != -- ]; do
+    names+=("$1")
+    shift
+  done
+  [ "$#" -gt 0 ] || return 2
+  shift
+
+  if path="$(find_installed "$ids" "$executable" "${names[@]}" < <(list_installed))"; then
+    exec "$path/$executable" "$@"
+  fi
+  echo "$app: could not find $executable" >&2
+  return 127
+}
+
+if [ "${1:-}" = run ]; then
+  shift
+  run_app "$@"
+  exit $?
+fi
+
+: "${SEED_LIST:?}" "${SEED_RECIPE:?}" "${SEED_NIXPKGS:?}"
+WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-seed.XXXXXX")" || exit 1
+STAGING=""
+cleanup() {
+  [ -z "$STAGING" ] || rm -rf "$STAGING"
+  rm -rf "$WORK_DIR"
+}
+trap cleanup EXIT
+trap 'exit 130' HUP INT TERM
 
 # The team's Developer ID signature and Apple's notarization. Downloads by Nix carry no
 # quarantine mark, so macOS would not check the notarization at the first start.
@@ -90,8 +131,8 @@ place() {
   # upgrade and can refuse to open it (nix-darwin issue 1842).
   /usr/bin/find "$STAGING/$app" -exec /usr/bin/touch -h {} + || return 1
   verify "$STAGING/$app" "$team" || return 1
-  # rename(2) fails when an app has appeared there meanwhile. `mv` would move into it.
-  /usr/bin/perl -e 'rename($ARGV[0], $ARGV[1]) or die "$ARGV[1]: $!\n"' "$STAGING/$app" "$DIR/$app" || return 1
+  # A concurrent installer may have reserved even an empty destination.
+  "${SEED_RENAME:?}" "$STAGING/$app" "$DIR/$app" || return 1
 }
 
 command="${1:-}"
@@ -115,7 +156,7 @@ while IFS=$'\t' read -r name app team ids <&3; do
       echo "[fail] $name" >&2
       FAILED="$FAILED $name"
     fi
-  elif present="$(find_installed "$app" "$ids")"; then
+  elif present="$(find_installed "$ids" "" "$app" < "$WORK_DIR/installed")"; then
     [ "$command" = place ] || echo "[keep] $name: $present"
   elif [ "$command" = plan ]; then
     echo "[place] $name: $DIR/$app"

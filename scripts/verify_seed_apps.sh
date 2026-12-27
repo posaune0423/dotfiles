@@ -4,6 +4,11 @@
 #   sh scripts/verify_seed_apps.sh [<dotfiles-seed binary>]
 set -eu
 cd "$(dirname "$0")/.."
+
+if [ "$(uname -s 2> /dev/null || echo unknown)" != Darwin ]; then
+  echo "[skip] seed app placement is macOS-only"
+  exit 0
+fi
 WORK_DIR="$(cd "$(mktemp -d "${TMPDIR:-/tmp}/seed-apps.XXXXXX")" && pwd -P)"
 trap 'rm -rf "$WORK_DIR"' EXIT HUP INT TERM
 BIN="${1:-$(nix build --no-link --print-out-paths '.#dotfiles-seed')/bin/dotfiles-seed}"
@@ -96,6 +101,34 @@ said "unknown bundle ID"
 [ -z "$(ls -A "$APPS")" ] || fail "placed an app with another ID"
 echo "[ok] refuses another team and another bundle ID"
 
+# The launcher must find bundles that placement keeps, including renamed ones.
+launcher="Contents/Resources/bin/discord"
+make_launcher() {
+  existing "$1" "$ID"
+  mkdir -p "$(dirname "$1/$launcher")"
+  # shellcheck disable=SC2016 # The launcher stub expands its own argument.
+  printf '%s\n' '#!/bin/sh' 'printf "ran: %s\n" "$1"' > "$1/$launcher"
+  chmod +x "$1/$launcher"
+}
+
+reset
+row discord Discord.app "$TEAM" "$ID" > "$LIST"
+for app in "$WORK_DIR/home/Applications/Discord.app" "$APPS/Group/Renamed.app"; do
+  make_launcher "$app"
+  run 0 "$BIN" plan
+  said "[keep] discord: $app"
+  existing "$APPS/Discord.app" other.id
+  run 0 "$BIN" run Discord.app "$ID" "$launcher" -- "argument with spaces"
+  said "ran: argument with spaces"
+  rm -rf "$app" "$APPS/Discord.app"
+done
+make_launcher "$APPS/Former.app"
+run 0 "$BIN" run Discord.app other.id "$launcher" Former.app -- "former name"
+said "ran: former name"
+rm -rf "$APPS/Former.app"
+run 127 "$BIN" run Discord.app "$ID" "$launcher" --
+echo "[ok] launches in the home folder, under renamed or former names, and reports a missing executable"
+
 # The user installs the app by hand while its seed is being built.
 reset
 row discord Discord.app "$TEAM" "$ID" > "$LIST"
@@ -103,10 +136,18 @@ mkdir "$WORK_DIR/race"
 {
   echo '#!/bin/sh'
   echo "$(command -v nix) \"\$@\" || exit 1"
-  echo "mkdir -p '$APPS/Discord.app' && echo mine > '$APPS/Discord.app/file'"
+  echo "mkdir -p '$APPS/Discord.app' || exit 1"
+  echo "if [ -e '$WORK_DIR/race/with-file' ]; then echo mine > '$APPS/Discord.app/file'; fi"
 } > "$WORK_DIR/race/nix"
 chmod +x "$WORK_DIR/race/nix"
 sed "s|^export PATH=\"|&$WORK_DIR/race:|" "$BIN" > "$WORK_DIR/race/dotfiles-seed"
+run 1 sh "$WORK_DIR/race/dotfiles-seed" place
+[ -d "$APPS/Discord.app" ] && [ -z "$(ls -A "$APPS/Discord.app")" ] ||
+  fail "replaced an empty directory that appeared meanwhile"
+echo "[ok] does not replace an empty directory that appears meanwhile"
+
+reset
+touch "$WORK_DIR/race/with-file"
 run 1 sh "$WORK_DIR/race/dotfiles-seed" place
 [ "$(ls -A "$APPS/Discord.app")" = file ] || fail "changed an app that appeared meanwhile"
 echo "[ok] does not replace an app that appears meanwhile"
