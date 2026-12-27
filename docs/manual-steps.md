@@ -18,10 +18,15 @@
 
 ### Superwhisper
 
-Superwhisperを一度開いてから、cloneで次を実行します。アプリが動いていれば、各スクリプトが処理中に終了し、処理後に開き直します。
+初回は、Superwhisperを開く前にcloneで設定を生成します。Home Managerのリンク先に設定ファイルができます。
 
 ```sh
 sh scripts/superwhisper-settings.sh build
+```
+
+Superwhisperを開いてから、モードを同期します。アプリが動いていれば、各スクリプトが処理中に終了し、処理後に開き直します。
+
+```sh
 sh scripts/superwhisper-modes.sh push --check
 sh scripts/superwhisper-modes.sh push
 ```

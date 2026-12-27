@@ -5,7 +5,7 @@
 #   .config/superwhisper/settings.json        tracked, public entries
 #   .config/superwhisper/settings.local.json  untracked, private entries
 #
-# into .config/superwhisper/settings/settings.json (untracked). The installer
+# into .config/superwhisper/settings/settings.json (untracked). Home Manager
 # links the app's settings folder to that directory, so the app reads the
 # merged result and writes its own edits back into it.
 #
