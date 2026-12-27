@@ -34,7 +34,7 @@ Windows 11(管理者ではないPowerShell):
 $dotfilesRevision = Read-Host 'WindowsとWSLのSystemが成功したコミット(40桁)'
 if ($dotfilesRevision -cmatch '\A[0-9a-f]{40}\z') {
     curl.exe -fsSL --proto '=https' --proto-redir '=https' https://raw.githubusercontent.com/posaune0423/dotfiles/main/start/windows.ps1 -o "$HOME\dotfiles-start.ps1"
-    if ($LASTEXITCODE -eq 0 -and (Get-FileHash -LiteralPath "$HOME\dotfiles-start.ps1").Hash -eq '6a5acaa16469721057eef27078867b5b9ad5281f4031fdcd63214515efb62a60') {
+    if ($LASTEXITCODE -eq 0 -and (Get-FileHash -LiteralPath "$HOME\dotfiles-start.ps1").Hash -eq 'd4ac2d3136d3e4caa9eacf72950f494109a947bea2d6f1914be879c6568a4c85') {
         powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$HOME\dotfiles-start.ps1" -Revision $dotfilesRevision
     } else { 'ダウンロードまたはハッシュの確認に失敗しました' }
 } else { '40桁のコミットを入力してください' }

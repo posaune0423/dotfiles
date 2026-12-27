@@ -67,7 +67,7 @@ NixOSの最初のパスワードは、[インストールの途中](new-linux.md
 3. TailscaleとNordVPNを開き、サインインして、ドライバーやVPNの追加を許可します。
 4. Logi Options+を公式サイトから入れ、マウスとキーボードの割り当てを決めます。配布元のURLに版がなく、wingetのハッシュとすぐに合わなくなるので、自動では入れません。
 5. wingetにないものを、必要なら公式サイトから入れます。Raycast、Superwhisper、Dia、LINEが当たります。
-6. `wsl -d dotfiles`で開いたLinuxの中で、[Linux](#linux)のうち、ログインシェル、サインイン、`~/.gitconfig.local`、Rustを行います。
+6. `wsl -d dotfiles`で開いたLinuxの中で、[Linux](#linux)の手順に沿って、使う場合はClaude CodeとCodexをWSL内の`~/.local/bin`に公式のLinux用インストーラーで入れます。`claude --version`と`codex --version`で起動を確認してからサインインします。必要に応じてログインシェル、`~/.gitconfig.local`、Rustも設定します。[Claude CodeのWSL手順](https://code.claude.com/docs/en/setup#install-in-wsl)・[Codexの導入手順](https://learn.chatgpt.com/docs/codex/cli#install-codex)
 
 ### 設定の画面で行うこと
 

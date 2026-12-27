@@ -14,7 +14,9 @@ param(
     # Where the disk of the Linux distribution goes, when the system drive is small.
     [string]$LinuxFolder = '',
     # Pass the same commit to start/unix.sh, including after a restart.
-    [string]$Revision = ''
+    [string]$Revision = '',
+    # Used by the saved RunOnce command.
+    [switch]$Resume
 )
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
@@ -25,13 +27,16 @@ $Source = 'https://raw.githubusercontent.com/posaune0423/dotfiles/main'
 # What the restart needs stays here, so the second half runs what you agreed to.
 $State = Join-Path $env:LOCALAPPDATA 'dotfiles-start'
 $Pending = Join-Path $State 'restart-pending'
+$ResumeOptions = Join-Path $State 'resume.json'
+$SavedScript = Join-Path $State 'windows.ps1'
+$ResumeCommand = 'powershell.exe -NoProfile -NoExit -ExecutionPolicy Bypass -File "{0}" -Resume' -f $SavedScript
 $Configured = Join-Path $State 'configured'
 $Distribution = 'dotfiles'
 $Arm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64'
 
 $Files = @(
     @{ Path = 'start/unix.sh'; Sha256 = 'd6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624' }
-    @{ Path = 'start/windows.winget'; Sha256 = 'f2c0d73c9627af4f2c2c32c2795bb14ef793168a0c0fa091835a6b2be65dd676' }
+    @{ Path = 'start/windows.winget'; Sha256 = 'c3e82ffbed8f51c56340bf04248867b3f652c641a06fd23757534f702624bb39' }
 )
 $WingetVersion = [version]'1.30.320'
 $WingetUrl = 'https://github.com/microsoft/winget-cli/releases/download/v1.30.320'
@@ -163,13 +168,12 @@ exit 0
 }
 
 function Request-Restart {
+    @{ Part = $Part; Revision = $Revision; LinuxFolder = $LinuxFolder } |
+        ConvertTo-Json -Compress | Set-Content -LiteralPath $ResumeOptions -Encoding UTF8
     Set-Content -Path $Pending -Value (Get-BootTime)
-    $again = "powershell.exe -NoExit -ExecutionPolicy Bypass -File `"$(Join-Path $State 'windows.ps1')`" -Yes -Part $Part"
-    if ($Revision) { $again += " -Revision $Revision" }
-    if ($LinuxFolder) { $again += " -LinuxFolder `"$LinuxFolder`"" }
     $runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
     if (-not (Test-Path $runOnce)) { New-Item $runOnce | Out-Null }
-    Set-ItemProperty $runOnce dotfiles-start $again
+    Set-ItemProperty $runOnce dotfiles-start $ResumeCommand
     Write-Host 'Windows has to restart for WSL. The rest runs by itself after you sign in.'
     # Never without asking, because it can close files that are not saved.
     if (-not $Yes -and (Read-Host 'Save your work. Restart now? [y/N]') -match '^(y|yes)$') { Restart-Computer -Force }
@@ -187,11 +191,24 @@ function Install-Distribution {
     Remove-Item $image
 }
 
-# Run again when a run was cut off here. `wsl -u root` needs no password from
-# Windows or from inside, so a password for sudo would protect nothing.
-function Add-LinuxUser {
+function Get-LinuxUser {
     $name = $env:USERNAME.ToLowerInvariant() -replace '[^a-z0-9_-]', ''
-    if ($name -notmatch '^[a-z_][a-z0-9_-]{0,31}$' -or $name -eq 'root') { $name = 'me' }
+    if ($name -notmatch '^[a-z_][a-z0-9_-]{0,31}$' -or $name -eq 'root') { return 'me' }
+    $name
+}
+
+function Test-LinuxClone([string]$Name) {
+    try {
+        wsl.exe --distribution $Distribution --user $Name --cd '~' --exec git --no-optional-locks --git-dir ghq/github.com/posaune0423/dotfiles/.git rev-parse --verify 'HEAD^{commit}' 2>$null | Out-Null
+        $LASTEXITCODE -eq 0
+    } catch {
+        $false
+    }
+}
+
+# Run again when a run was cut off here.
+function Add-LinuxUser([string]$Name) {
+    # wsl -u root already needs no password, so a password for sudo would protect nothing.
     wsl.exe --distribution $Distribution --user root -- sh -c "{ id -u $name > /dev/null 2>&1 || useradd --create-home --shell /bin/bash --groups sudo $name; } && echo '$name ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/dotfiles-start && chmod 440 /etc/sudoers.d/dotfiles-start"
     if ($LASTEXITCODE -ne 0) { Stop-Setup "the Linux user $name was not made" }
     wsl.exe --manage $Distribution --set-default-user $name
@@ -218,7 +235,32 @@ function Install-LinuxTools {
 }
 
 if ([Environment]::OSVersion.Version.Build -lt 22000) { Stop-Setup 'this needs Windows 11' }
-if ($PSBoundParameters.ContainsKey('Revision') -and $Revision -cnotmatch '\A[0-9a-f]{40}\z') { Stop-Setup '-Revision takes a commit of 40 digits' }
+if ($Resume) {
+    if (-not (Test-Path $Pending) -or -not (Test-Path $ResumeOptions -PathType Leaf)) {
+        Stop-Setup 'no saved restart options; rerun setup with the original options'
+    }
+    try { $saved = Get-Content -Raw -LiteralPath $ResumeOptions | ConvertFrom-Json } catch {
+        Stop-Setup 'cannot read the saved restart options; rerun setup with the original options'
+    }
+    if ($saved.Part -notin 'all', 'linux' -or $saved.Revision -isnot [string] -or $saved.LinuxFolder -isnot [string]) {
+        Stop-Setup 'invalid saved restart options; rerun setup with the original options'
+    }
+    $Yes = $true
+    $Part = $saved.Part
+    $Revision = $saved.Revision
+    $LinuxFolder = $saved.LinuxFolder
+}
+if (($PSBoundParameters.ContainsKey('Revision') -or $Revision) -and $Revision -cnotmatch '\A[0-9a-f]{40}\z') {
+    Stop-Setup '-Revision takes a commit of 40 digits'
+}
+$windows = $Part -ne 'linux'
+$linux = $Part -ne 'windows'
+$hasPending = $linux -and (Test-Path $Pending)
+$restartPending = $hasPending -and (Get-Content $Pending) -eq (Get-BootTime)
+$needsWsl = $linux -and ((Get-WslVersion) -lt $WslVersion -or -not (Test-WslFeature))
+if (($needsWsl -or $restartPending) -and $ResumeCommand.Length -gt 260) {
+    Stop-Setup 'the saved script path is too long for Windows RunOnce; use a shorter LOCALAPPDATA path before setting up WSL'
+}
 New-Item -ItemType Directory -Force $State | Out-Null
 foreach ($file in $Files) {
     $target = Join-Path $State (Split-Path -Leaf $file.Path)
@@ -227,28 +269,28 @@ foreach ($file in $Files) {
     if ($beside -ne $target -and (Test-Path $beside) -and (Get-FileHash $beside).Hash -eq $file.Sha256) { Copy-Item -Force $beside $target }
     Get-Checked "$Source/$($file.Path)" $file.Sha256 $target
 }
-if ($PSCommandPath -ne (Join-Path $State 'windows.ps1')) { Copy-Item -Force $PSCommandPath (Join-Path $State 'windows.ps1') }
+if ($PSCommandPath -ne $SavedScript) { Copy-Item -Force $PSCommandPath $SavedScript }
 
-if (Test-Path $Pending) {
-    if ((Get-Content $Pending) -eq (Get-BootTime)) { Request-Restart }
-    Remove-Item $Pending
-}
-
-$windows = $Part -ne 'linux'
-$linux = $Part -ne 'windows'
-$needsWinget = $windows -and (Get-WingetVersion) -lt $WingetVersion
-$needsDsc = $windows -and (Get-DscVersion) -lt $DscVersion
-$needsDistribution = $linux -and -not (Test-Distribution)
-if ($needsDistribution) {
-    if (-not $Revision -and -not (Select-String -Quiet -CaseSensitive -Path (Join-Path $State 'unix.sh') -Pattern '^REVISION="[0-9a-f]{40}"$')) {
+$needsDistribution = $false
+if ($linux) {
+    $linuxUser = Get-LinuxUser
+    $hasRevision = $Revision -or (Select-String -Quiet -CaseSensitive -Path (Join-Path $State 'unix.sh') -Pattern '^REVISION="[0-9a-f]{40}"$')
+    # A known revision can be saved without starting WSL before the restart.
+    if (-not $restartPending) { $needsDistribution = -not (Test-Distribution) }
+    if (-not $hasRevision -and ($needsDistribution -or -not (Test-LinuxClone $linuxUser))) {
         Stop-Setup 'no commit to install in Linux; nothing was changed. Name one with -Revision <40 digits>, or leave Linux out with -Part windows.'
     }
+}
+if ($restartPending) { Request-Restart }
+
+$needsWinget = $windows -and (Get-WingetVersion) -lt $WingetVersion
+$needsDsc = $windows -and (Get-DscVersion) -lt $DscVersion
+if ($needsDistribution) {
     # The first setup took 28 GB on a test machine.
     $drive = if ($LinuxFolder) { Split-Path -Qualifier $LinuxFolder } else { $env:SystemDrive }
     $free = (Get-PSDrive $drive.TrimEnd(':')).Free / 1GB
     if ($free -lt 35) { Stop-Setup ('the Linux tools need 35 GB on {0}, which has {1:n0} GB left; nothing was changed. -LinuxFolder takes another drive, and -Part windows leaves them out.' -f $drive, $free) }
 }
-$needsWsl = $linux -and ((Get-WslVersion) -lt $WslVersion -or -not (Test-WslFeature))
 Write-Host 'This sets up this PC. It will:'
 if ($needsWinget) { Write-Host "  - update winget to $WingetVersion" }
 if ($needsDsc) { Write-Host "  - install DSC $DscVersion, which winget needs for settings" }
@@ -279,11 +321,15 @@ if ($windows) {
 }
 if ($linux) {
     if (-not (Test-Distribution)) { Invoke-Step 'Ubuntu' { Install-Distribution } }
-    Invoke-Step 'Linux user' { Add-LinuxUser }
+    Invoke-Step 'Linux user' { Add-LinuxUser $linuxUser }
     Invoke-Step 'tools in WSL' { Install-LinuxTools }
 }
 
 if ($ConfigurationFailed) { Stop-Setup 'winget could not set up everything; see "apps and settings" above. Run this again to try only those.' }
+if ($hasPending) {
+    Remove-Item -LiteralPath $Pending
+    if (Test-Path $ResumeOptions) { Remove-Item -LiteralPath $ResumeOptions }
+}
 Write-Host '[ok] done.'
 if ($windows) { Write-Host 'Sign out and in once for the keyboard.' }
 if ($linux) { Write-Host "`"wsl -d $Distribution`" opens Linux." }

@@ -18,7 +18,7 @@ Windows 11で使えます。NixはWindowsでは直接動かないので、2つ�
 
 `-Part windows`か`-Part linux`を付けると、アプリと設定だけ、WSLの中だけを行います。Cドライブが小さいPCでは、`-LinuxFolder D:\wsl`のように、Linuxを置くフォルダーを変えられます。
 
-最初にWSLの構成を入れるときは、WindowsとWSLのSystem検査が通った`main`の40桁のコミットを`-Revision`に指定します。再起動後は同じ引数で再開します。既存のWSL cloneをそのまま使うときと`-Part windows`だけを実行するときは、`-Revision`を省略できます。既存のcloneにコミットを指定した場合は、現在のHEADと一致するときだけWSLのビルドへ進みます。
+最初にWSLの構成を入れるときは、WindowsとWSLのSystem検査が通った`main`の40桁のコミットを`-Revision`に指定します。再起動後は同じ引数で再開します。WSLディストリビューションがすでにあっても、clone前に中断した場合は同じコミットを指定します。既存のWSL cloneをそのまま使うときと`-Part windows`だけを実行するときは、`-Revision`を省略できます。既存のcloneにコミットを指定した場合は、現在のHEADと一致するときだけWSLのビルドへ進みます。
 
 ## Windowsの設定
 
@@ -51,7 +51,7 @@ winget、WSL、Ubuntu、Nixは、版とハッシュを`start/`のファイルに
 
 ## この構成に含まないもの
 
-- `just check-drift`にあたる、Windowsの設定との差の一覧。違いは`winget configure test --file start\windows.winget`で見られます。
+- `just check-drift`にあたる、Windowsの設定との差の一覧。初回セットアップ後、Windows側のPowerShellで `winget configure test --file "$env:LOCALAPPDATA\dotfiles-start\windows.winget"` を実行すると差分を確認できます。
 - `just rollback`にあたる、Windowsのアプリと設定を戻す機能。戻せるのはWSLの中だけです。
 - `start/windows.winget`から消したアプリや設定の後始末。消しても、PCには残ります。
 - Mac専用のアプリと、wingetにないアプリ、発行元を確かめられなかったアプリ。
