@@ -52,8 +52,5 @@
 [credential "https://gist.github.com"]
 	helper = 
 	helper = !gh auth git-credential
-# The switch for 1Password, off while the file is missing (docs/secrets.md).
-[include]
-	path = ~/.config/dotfiles-private/1password.gitconfig
 [include]
 	path = ~/.gitconfig.local

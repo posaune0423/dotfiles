@@ -42,9 +42,6 @@ in
     polkitPolicyOwners = [ cfg.username ];
   };
   programs._1password.enable = lib.mkDefault config.programs._1password-gui.enable;
-  # Changes nothing until the switch for 1Password is on (docs/secrets.md).
-  # ~/.ssh/config is read first and still wins.
-  programs.ssh.extraConfig = builtins.readFile ../../../.config/git/1password/ssh-linux.conf;
 
   # Programs that mise and npm download expect the usual C library.
   programs.nix-ld.enable = true;

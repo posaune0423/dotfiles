@@ -87,7 +87,7 @@ NixOSの最初のパスワードは、[インストールの途中](new-linux.md
 
 ## 1Passwordの鍵に切り替える
 
-[決めたこと](secrets.md#決めたこと)に沿って、SSHの鍵とコミットの署名を1Passwordに移します。上から順に行います。古い鍵は最後まで残すので、途中でやめても、今までどおりに使えます。先に`just apply`を済ませておきます。
+[決めたこと](secrets.md#決めたこと)に沿って、SSHの鍵とコミットの署名を1Passwordに移します。上から順に行います。古い鍵は消さないので、途中でやめても、今までどおりに使えます。1Passwordを使うときは、本人がfishかzshで対象のコマンドに`use-1password`を付けます。ボットのための準備は要りません([しくみ](secrets.md#sshとgitのスイッチ))。先に`just apply`を済ませておきます。
 
 > [!IMPORTANT]
 > AIエージェントが動くターミナルでは、`op`の許可を求められても許可しません。`op`は、エージェントを動かしていない別のターミナルで使います。
@@ -106,12 +106,12 @@ NixOSの最初のパスワードは、[インストールの途中](new-linux.md
 | 場所 | 値 |
 |---|---|
 | General | 「Keep 1Password in the menu bar」と「Start at login」をオン |
-| Developer > Use the SSH Agent | オン。`~/.ssh/config`を書き換える提案は断る |
+| Developer > Use the SSH Agent | オン。`~/.ssh/config`を書き換える提案は断る。`SSH_AUTH_SOCK`も変えない。どちらも、ボットまで1Passwordを待つようになるため |
 | Developer > 許可の範囲 | 「Once for each app and terminal session」 |
 | Developer > Integrate with 1Password CLI | オン |
 
 - **Linux(NixOS以外)**: アプリは[公式の手順](https://support.1password.com/install-linux/)で入れます。デスクトップのあるNixOSには、もう入っています。
-- **Windows**: サービスの「OpenSSH Authentication Agent」が動いていたら、今の「スタートアップの種類」と、動いていたことを控えてから、止めて無効にします。1Passwordと同じ接続先を使うためです。
+- **Windows**: サービスの「OpenSSH Authentication Agent」が動いていたら、今の「スタートアップの種類」と、動いていたことを控えてから、止めて無効にします。1Passwordと同じ接続先を使うためです。Windowsの中で直接動くボットが`ssh.exe`を使うなら、「Use the SSH Agent」はオンにしません。`ssh.exe`は誰が使っても1Passwordにつながるので、そのボットが止まることがあります。WSLの中のボットには影響しません。
 
 **戻し方**: 同じ画面でオフに戻します。Windowsでは、控えておいた「スタートアップの種類」に戻し、動いていたと控えたなら、サービスを開始します。
 
@@ -142,13 +142,11 @@ vault = "<開発用の保管庫の名前>"
 4. 次の内容で`~/.config/dotfiles-private/1password.gitconfig.off`を作ります。最後が`.off`の間は、まだ使われません。
 
 ```gitconfig
-[include]
-	path = ~/.config/git/1password/config
 [user]
 	signingKey = key::<署名用の公開鍵。ssh-ed25519から始まる1行>
 ```
 
-WSLの中では、`path`の最後を`config-wsl`にします。
+署名をせず、接続だけに使うなら、中身を空にします。
 
 **戻し方**: 足した公開鍵をGitHubなどから外し、`.off`のファイルを消します。
 
@@ -162,28 +160,27 @@ env SSH_AUTH_SOCK="$(~/.config/git/1password/agent-ready.sh socket)" ssh -F /dev
 
 WSLの中では、代わりに`ssh.exe -T git@github.com`を実行します。
 
-次に、使い捨てのリポジトリで署名を試します。最後のコマンドの出力に`BEGIN SSH SIGNATURE`があれば成功です。
+署名は、次の手順でスイッチを入れてから試します。
 
-```bash
-git init /tmp/sign-test
-git -C /tmp/sign-test -c include.path="$HOME/.config/dotfiles-private/1password.gitconfig.off" commit --allow-empty -m test
-git -C /tmp/sign-test cat-file commit HEAD
-```
-
-**戻し方**: 何も切り替えていないので、`/tmp/sign-test`を消すだけです。
+**戻し方**: 何も切り替えていないので、要りません。
 
 ### 6. スイッチを入れる
-
-先に[バックグラウンドのGit](#バックグラウンドのgitとgh)を読み、ボットの環境に設定を足してから、名前を変えます。
 
 ```bash
 mv ~/.config/dotfiles-private/1password.gitconfig.off ~/.config/dotfiles-private/1password.gitconfig
 ```
 
-- **NixOS以外のLinux(WSLを除く)**: `~/.config/git/1password/ssh-linux.conf`の中身を、`~/.ssh/config`の最後に書き足します。Mac、NixOS、WSLでは要りません。
-- **`~/.ssh/config`に鍵を指定している接続先**: その指定が優先されます。新しい鍵を使うには、認証用の公開鍵をファイルに保存し、`IdentityFile`でそのファイルを指定します。
+fishかzshを開き、使い捨てのリポジトリで署名を試します。最後のコマンドの出力に`BEGIN SSH SIGNATURE`があれば成功です。
 
-いつものリポジトリで`git fetch`とコミットを1回ずつ行い、pushしたコミットに、GitHubで「Verified」と出ることを確かめます。
+```bash
+git init /tmp/sign-test
+use-1password git -C /tmp/sign-test commit --allow-empty -m test
+git -C /tmp/sign-test cat-file commit HEAD
+```
+
+- **`~/.ssh/config`に`IdentityFile`や`IdentityAgent`を書いた接続先**: その指定が優先されます。認証用の公開鍵をファイルに保存して選ぶには、`use-1password ssh -i <そのファイル> <接続先>`を使います。`~/.ssh/config`は変えません。ボットも読むためです。
+
+いつものリポジトリで`use-1password git fetch`と`use-1password git commit`を試します。`use-1password git push`でpushしたコミットに、GitHubで「Verified」と出ることを確かめます。そのあと1Passwordをロックし、ボットのコミットとpushが今までどおりに動くことを見ます。
 
 **戻し方**: 名前を`.off`に戻します。次のコマンドから、今までの動きに戻ります。
 
@@ -191,39 +188,16 @@ mv ~/.config/dotfiles-private/1password.gitconfig.off ~/.config/dotfiles-private
 mv ~/.config/dotfiles-private/1password.gitconfig ~/.config/dotfiles-private/1password.gitconfig.off
 ```
 
-### 7. 古い鍵をやめる
+### 7. 古い鍵を片付ける
 
-スイッチを入れて1週間ほど使い、すべてのPCとボットが動いていることを見てから行います。
+`~/.ssh`の古い鍵と`gh`のログインは、ボットなどのバックグラウンドの作業が使うので、残します。消すと、ボットのfetchとpushが止まります。残る危険と、範囲の狭い鍵に替える方法は[秘密情報の扱い](secrets.md#バックグラウンド用に残す鍵)にあります。
 
-1. 古い鍵を使っているものが残っていないかを調べます。GitHubの鍵の画面には、鍵ごとに最後に使った日が出ます。`~/.ssh/config`の`IdentityFile`と、サーバーの`~/.ssh/authorized_keys`も見ます。
-2. 古い秘密鍵のファイルを、別のフォルダーに移します。数日使い、止まるものがないことを確かめます。
-3. GitHubと、ほかのサービスやサーバーから、古い公開鍵を外します。
-4. 古い秘密鍵のファイルを消します。バックアップに残っていても、3のあとなら使えません。
+外せるのは、どのPCのどの作業も使っていない鍵だけです。GitHubの鍵の画面に出る、最後に使った日を見ます。先に秘密鍵のファイルを別のフォルダーに移して数日使い、止まるものがないことを確かめてから、登録を外します。
 
-**戻し方**: 2までは、ファイルを元の場所に戻します。3のあとは、同じ公開鍵を登録し直します。4のあとは戻せません。
+**戻し方**: ファイルを元の場所に戻し、同じ公開鍵を登録し直します。
 
-### バックグラウンドのGitとgh
+### ボットと1Password
 
-ボットやワーカーは、画面の前に人がいないときにも、GitとghをMacで使います。スイッチを入れたあとに1Passwordがロックされていると、次のようになります。
-
-| すること | ロック中 |
-|---|---|
-| `gh`、HTTPSのfetchとpush | 動く。`gh`のトークンを使うため |
-| `git@github.com:`のfetchとpush | 古い鍵がある間は動くことがある。古い鍵をやめたあとは止まる |
-| `git commit`、`git rebase`など、コミットを作るもの | 止まる。署名できないため |
-
-ロックされていなくても、新しいターミナルやアプリからの初めての利用では、許可の画面が出ます。人が押すまで待つことがあり、待つ長さは確かめていません。
-
-避けるには、ボットを起動する環境に次の変数を入れます。そのボットだけが、署名をせず、GitHubにHTTPSでつなぐようになります。
-
-```bash
-GIT_CONFIG_COUNT=2
-GIT_CONFIG_KEY_0=commit.gpgSign
-GIT_CONFIG_VALUE_0=false
-GIT_CONFIG_KEY_1=url.https://github.com/.insteadOf
-GIT_CONFIG_VALUE_1=git@github.com:
-```
-
-- 署名を必須にしたブランチには、ボットのコミットを入れられなくなります。
-- 自分で1回だけ署名を省くときは、`git -c commit.gpgSign=false commit`を使います。
+- ボットは既存の署名設定で動きます。その設定で署名しないボットのコミットは、署名必須のブランチには入れられません。
+- 自分で1回だけ署名を省くときは、`git commit --no-gpg-sign`を使います。
 - ボットに1Passwordの値が要るときは、`op`を許可せず、[専用のサービスアカウント](secrets.md#決めたこと)を使います。

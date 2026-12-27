@@ -79,8 +79,11 @@ jobs:
       - name: Verify tracked Git config privacy
         run: sh scripts/verify_gitconfig_privacy.sh
 
-      - name: Verify the switch for 1Password
-        run: sh scripts/verify_1password_switch.sh
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Verify opt-in and unattended Git with 1Password
+        run: bun test scripts/1password.test.ts
 
       - name: Verify Fish tool routing
         run: fish scripts/verify_fish_tool_routing.fish

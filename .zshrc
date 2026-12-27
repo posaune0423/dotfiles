@@ -18,6 +18,7 @@ typeset -a _zsh_configs=(
   aliases   # Aliases
   functions # Custom functions
   tools     # Dev tools
+  1password # git and ssh with 1Password, by hand only
 
   # --- UI ---
   prompt # Starship prompt (Must be initialized last)

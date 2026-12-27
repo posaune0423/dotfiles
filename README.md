@@ -130,8 +130,9 @@ sh ./install.sh --no-update
 ### Machine-private Git settings
 
 Tracked `.gitconfig` loads optional machine-private settings from `~/.gitconfig.local`. Git safely
-ignores this file when it does not exist. The switch for SSH keys and commit signing in 1Password is
-a second untracked file. See [the switch](docs/secrets.md#sshとgitのスイッチ).
+ignores this file when it does not exist. For SSH keys and commit signing in 1Password, enable the
+separate untracked switch and prefix each interactive command with `use-1password`. See
+[the switch](docs/secrets.md#sshとgitのスイッチ).
 
 > [!IMPORTANT]
 > Keep repository-specific paths, conditional identities, and other private Git settings in
