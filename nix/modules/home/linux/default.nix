@@ -15,7 +15,7 @@
       ignoreCollisions = true;
     })
     # Programs from Nix cannot read the locales of the distribution. The shells
-    # set LOCALE_ARCHIVE to this one (.config/zsh, .config/fish).
+    # set LOCALE_ARCHIVE to this one (Bash, Zsh, and Fish).
     pkgs.glibcLocales
   ];
 }

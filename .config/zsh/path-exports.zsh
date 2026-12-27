@@ -13,14 +13,6 @@ path_prepend "$HOME/bin"
 # --- User-local CLI installs (pip/pipx --user, etc.) ---
 path_prepend "$HOME/.local/bin"
 
-# macOS and NixOS have a system profile. Any other Linux has the tools in the
-# profile of the user, and Nix itself in the default one.
-if [[ -z "${DOTFILES_NIX_BIN:-}" && ! -d /run/current-system/sw/bin && -d "$HOME/.nix-profile/bin" ]]; then
-  path_append "/nix/var/nix/profiles/default/bin"
-  path_prepend "$HOME/.nix-profile/bin"
-  export LOCALE_ARCHIVE="$HOME/.nix-profile/lib/locale/locale-archive"
-fi
-
 # --- Nix tools and mise project versions ---
 [[ -r "$HOME/.config/mise/path.sh" ]] && source "$HOME/.config/mise/path.sh"
 
