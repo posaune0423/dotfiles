@@ -7,7 +7,19 @@ import pins from "./start-pins.json";
 
 const read = (path: string) => readFileSync(join(import.meta.dir, "..", path), "utf8");
 const hash = "a".repeat(64);
-const readmeUnix = [...read("README.md").matchAll(/^```sh\n([\s\S]*?)^```/mg)].map((match) => match[1]);
+const readme = read("README.md");
+const readmeUnix = [...readme.matchAll(/^```sh\n([\s\S]*?)^```/mg)].map((match) => match[1]);
+
+test("each README setup section tells users how to resume with their existing clone", () => {
+  for (const summary of ["Mac(Apple Silicon)", "Linux(x86_64・aarch64)", "Windows 11"]) {
+    const section = readme.split(`<summary>${summary}</summary>`)[1]?.split("</details>")[0];
+    expect(section).toContain("clone内で`--revision`を付けずに`sh start/unix.sh`を実行");
+    if (summary === "Windows 11") {
+      expect(section).toContain("WSLの`dotfiles`ディストリビューション");
+      expect(section).toContain("WSL側のセットアップを再開");
+    }
+  }
+});
 
 test("the Windows script checks the working-tree dependencies", () => {
   const windows = read("start/windows.ps1");

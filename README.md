@@ -15,6 +15,8 @@ OSを選び、表示されたコマンドを1回コピーして実行します�
 
 App Storeにサインインして一度開き、ソフトウェアアップデートを済ませます。[Macの詳細](docs/new-mac.md)
 
+以前のセットアップで作ったcloneがある場合は、そのclone内で`--revision`を付けずに`sh start/unix.sh`を実行して再開できます。
+
 ```sh
 sh -c '
   set -eu
@@ -22,7 +24,7 @@ sh -c '
   cleanup() { rm -rf -- "$work"; }
   trap cleanup 0
   trap "exit 1" HUP INT TERM
-  revision=97358338471071e8c251562f726fc3494e8639a0
+  revision=3514590a95d7b37b6005c05effb0753c6762884d
   curl -q -fsSL --proto "=https" --proto-redir "=https" \
     "https://raw.githubusercontent.com/posaune0423/dotfiles/$revision/start/unix.sh" -o "$work/unix.sh"
   printf "%s  %s\n" "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624" "$work/unix.sh" | shasum -a 256 -c -
@@ -37,6 +39,8 @@ sh -c '
 
 `curl`と`sha256sum`を用意します。パッケージやNixの導入にsudoを使います。[Linux・NixOSの詳細](docs/new-linux.md)
 
+以前のセットアップで作ったcloneがある場合は、そのclone内で`--revision`を付けずに`sh start/unix.sh`を実行して再開できます。
+
 ```sh
 sh -c '
   set -eu
@@ -44,7 +48,7 @@ sh -c '
   cleanup() { rm -rf -- "$work"; }
   trap cleanup 0
   trap "exit 1" HUP INT TERM
-  revision=97358338471071e8c251562f726fc3494e8639a0
+  revision=3514590a95d7b37b6005c05effb0753c6762884d
   curl -q -fsSL --proto "=https" --proto-redir "=https" \
     "https://raw.githubusercontent.com/posaune0423/dotfiles/$revision/start/unix.sh" -o "$work/unix.sh"
   printf "%s  %s\n" "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624" "$work/unix.sh" | sha256sum -c -
@@ -59,9 +63,11 @@ sh -c '
 
 Windows Updateを済ませ、Microsoft Storeを一度開き、空き容量を35GB以上にします。管理者ではないPowerShellで実行します。[Windows・WSLの詳細](docs/new-windows.md)
 
+WSL側に以前のcloneがある場合は、WSLの`dotfiles`ディストリビューションを開き、そのclone内で`--revision`を付けずに`sh start/unix.sh`を実行すると、WSL側のセットアップを再開できます。
+
 ```powershell
 & {
-    $revision = '97358338471071e8c251562f726fc3494e8639a0'
+    $revision = '3514590a95d7b37b6005c05effb0753c6762884d'
     $files = @{
         'windows.ps1' = 'd4ac2d3136d3e4caa9eacf72950f494109a947bea2d6f1914be879c6568a4c85'
         'unix.sh' = 'd6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624'
@@ -87,7 +93,7 @@ Windows Updateを済ませ、Microsoft Storeを一度開き、空き容量を35G
 
 </details>
 
-検証済みのSystem実行 · [Mac / Linux / Windows・WSL](https://github.com/posaune0423/dotfiles/actions/runs/52133044942)
+検証済みのSystem実行 · [Mac / Linux / Windows・WSL](https://github.com/posaune0423/dotfiles/actions/runs/52279732895)
 
 <!-- END GENERATED SETUP -->
 
