@@ -10,7 +10,7 @@ fail() {
 colima_home="$HOME/.colima"
 if [ -n "${COLIMA_HOME:-}" ] && [ -d "$COLIMA_HOME" ]; then
   colima_home="$COLIMA_HOME"
-elif [ -n "${XDG_CONFIG_HOME:-}" ] && [ ! -e "$colima_home" ] && [ ! -L "$colima_home" ]; then
+elif [ -n "${XDG_CONFIG_HOME:-}" ] && [ ! -e "$colima_home" ]; then
   colima_home="$XDG_CONFIG_HOME/colima"
 fi
 profile="$colima_home/default"

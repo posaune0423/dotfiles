@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 
 type Job = { needs?: string | string[]; if?: string; outputs?: Record<string, string>; steps: { run?: string }[] };
 
@@ -56,4 +57,50 @@ test("ci-changed.sh answers for every job that can be skipped, on main as well",
   expect(run.exitCode).toBe(0);
   const answers = Object.fromEntries(run.stdout.toString().trim().split("\n").map((line) => line.split("=")));
   for (const id of Object.keys(jobs).filter((id) => jobs[id]!.if && id !== "mac")) expect(answers[id]).toMatch(/^(true|false)$/);
+});
+
+test("Colima-only changes need the Colima check even when no package changed", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "dotfiles-ci-change-"));
+  try {
+    const bin = join(cwd, "bin");
+    mkdirSync(bin);
+    writeFileSync(join(bin, "nix"), "#!/bin/sh\necho '[]'\n", { mode: 0o700 });
+    mkdirSync(join(cwd, "scripts"));
+    copyFileSync(join(import.meta.dir, "ci-changed.sh"), join(cwd, "scripts/ci-changed.sh"));
+    const env = {
+      PATH: `${bin}:${process.env.PATH}`,
+      HOME: cwd,
+      XDG_CONFIG_HOME: cwd,
+      GIT_CONFIG_NOSYSTEM: "1",
+      GIT_AUTHOR_NAME: "Test",
+      GIT_AUTHOR_EMAIL: "test@example.invalid",
+      GIT_COMMITTER_NAME: "Test",
+      GIT_COMMITTER_EMAIL: "test@example.invalid",
+    };
+    function run(...cmd: string[]) {
+      const result = Bun.spawnSync(cmd, { cwd, env });
+      expect(result.stderr.toString()).toBe("");
+      expect(result.exitCode).toBe(0);
+      return result.stdout.toString().trim().split("\n");
+    }
+    run("git", "init", "-q", "--template=");
+    run("git", "commit", "-q", "--allow-empty", "-m", "base");
+    for (const [path, needed] of [
+      ["nix/flake/checks.nix", true],
+      ["nix/modules/home/darwin/colima.nix", true],
+      ["scripts/colima-plugin-links.sh", true],
+      ["README.md", false],
+    ] as const) {
+      const file = join(cwd, path);
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, "changed\n");
+      run("git", "add", "--", path);
+      run("git", "commit", "-q", "-m", path);
+      const output = run("sh", "scripts/ci-changed.sh", "HEAD^");
+      expect(output).toContain(`colima=${needed}`);
+      expect(output).toContain("packages=false");
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });

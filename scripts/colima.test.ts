@@ -160,6 +160,21 @@ test("initializes a new XDG profile with sshfs and leaves context changes in a t
   expect(run("colima-local", "socket").stdout.toString().trim()).toBe(`${colimaHome}/default/docker.sock`);
 });
 
+test("uses the XDG profile when the legacy Colima symlink is broken", () => {
+  stubColima();
+  env.HOME = join(home, "new-home");
+  delete env.COLIMA_HOME;
+  const legacy = join(env.HOME, ".colima");
+  const missing = join(home, "missing");
+  link("new-home/.colima", missing);
+  const colimaHome = join(env.XDG_CONFIG_HOME!, "colima");
+  expect(run("colima-local", "socket").stdout.toString().trim()).toBe(`${colimaHome}/default/docker.sock`);
+  expect(run("colima-local", "init").exitCode).toBe(0);
+  expect(readFileSync(join(env.HOME, "colima-invocation"), "utf8").split("\n")[0]).toBe(colimaHome);
+  expect(readlinkSync(legacy)).toBe(missing);
+  expect(existsSync(missing)).toBe(false);
+});
+
 test("init refuses existing profile files and Lima instances before invoking Colima", () => {
   stubColima();
   expect(run("colima-local", "init").exitCode).toBe(1);
