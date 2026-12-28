@@ -58,6 +58,26 @@ const run = (...args: string[]) => Bun.spawnSync([
 ], { cwd: fixture });
 const fixtureReadme = () => readFileSync(join(fixture, "README.md"), "utf8");
 
+test("a Mac-only tool needs a nonblank purpose before README generation", () => {
+  const path = "nix/linux-tools.nix";
+  const source = read(path);
+  write(path, source.replace(/mas = "[^"]+";/, 'mas = " ";'));
+  try {
+    const regenerate = run("--write");
+    const check = run();
+    for (const result of [regenerate, check]) {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain("missing a tool purpose for mas");
+    }
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, source);
+    write("README.md", read("README.md"));
+  }
+  expect(run("--write").exitCode).toBe(0);
+  expect(fixtureReadme()).toContain("| `mas` (Mac) | Installs from the Mac App Store |");
+});
+
 test("Brewfile literal options and comments may contain if and unless", () => {
   const path = ".config/homebrew/Brewfile";
   const source = read(path);

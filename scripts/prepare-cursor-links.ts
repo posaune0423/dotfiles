@@ -1,5 +1,5 @@
 // Older Home Manager generations refer to these paths inside the checkout.
-import { lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync } from "node:fs";
+import { accessSync, constants, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, symlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const names = ["settings.json", "keybindings.json"];
@@ -18,17 +18,7 @@ function legacyCheckout(files: string, destination: string, source: string): str
   }
 }
 
-function checkPreviousGeneration(profile: string, checkout: string): boolean {
-  const generations = Bun.spawnSync(["nix-env", "-p", profile, "--list-generations"]);
-  if (generations.exitCode !== 0) throw new Error(generations.stderr.toString().trim());
-  const rows = generations.stdout.toString().trim().split("\n");
-  const current = rows.find((row) => row.trimEnd().endsWith("(current)"));
-  const number = (row: string) => Number(row.trim().split(/\s+/, 1)[0]);
-  if (!current) return false;
-  const previous = Math.max(0, ...rows.map(number).filter((gen) => gen < number(current)));
-  if (!previous) return false;
-
-  const target = realpathSync(`${profile}-${previous}-link`);
+function checkLegacyLinks(target: string, checkout: string): boolean {
   const closure = Bun.spawnSync(["nix-store", "--query", "--requisites", target]);
   if (closure.exitCode !== 0) throw new Error(closure.stderr.toString().trim());
   const paths = closure.stdout.toString().split("\n");
@@ -45,10 +35,72 @@ function checkPreviousGeneration(profile: string, checkout: string): boolean {
       for (const expected of checkouts) {
         if (expected !== checkout) throw new Error(`Run just rollback from the checkout at ${expected}. This checkout is ${checkout}.`);
       }
+      const home = process.env.HOME;
+      if (!home) throw new Error("HOME is required to check the old generation's Cursor links.");
+      const path = join(home, destination);
+      const file = lstatSync(path, { throwIfNoEntry: false });
+      if (file) {
+        const link = file.isSymbolicLink() ? readlinkSync(path) : "";
+        const managed = /^\/nix\/store\/[^/]+-home-manager-files\/(.*)$/.exec(link);
+        if (link === join(checkout, ".config", "cursor", source.slice(".vscode/".length))) {
+          throw new Error(`${path} is a direct recovery link. Run just build and just apply to restore its Home Manager link, then retry just rollback.`);
+        }
+        if (link !== join(checkout, source) && managed?.[1] !== destination) {
+          throw new Error(`${path} conflicts with the old generation. Kept it unchanged.`);
+        }
+      }
       needsLegacySources = true;
     }
   }
   return needsLegacySources;
+}
+
+function currentLink(profile: string) {
+  return resolve(dirname(profile), readlinkSync(profile));
+}
+
+function checkProfile(profile: string, link: string, target: string) {
+  if (currentLink(profile) !== link || realpathSync(link) !== target) {
+    throw new Error(`The rollback profile changed at ${profile}. Retry just rollback.`);
+  }
+}
+
+function run(command: string[]) {
+  const result = Bun.spawnSync(command, { stdin: "inherit", stdout: "inherit", stderr: "inherit" });
+  if (result.exitCode !== 0) throw new Error(`${command[0]} failed (${result.exitCode ?? result.signalCode}).`);
+}
+
+function rollback(profilePath: string, mode: string, checkout: string) {
+  const profile = resolve(profilePath);
+  const current = currentLink(profile);
+  const currentTarget = realpathSync(current);
+  const generations = Bun.spawnSync(["nix-env", "-p", profile, "--list-generations"]);
+  if (generations.exitCode !== 0) throw new Error(generations.stderr.toString().trim());
+  const rows = generations.stdout.toString().trim().split("\n");
+  const number = (row: string) => Number(row.trim().split(/\s+/, 1)[0]);
+  const active = rows.find((row) => row.trimEnd().endsWith("(current)"));
+  if (!active || current !== `${profile}-${number(active)}-link`) {
+    throw new Error(`The rollback profile changed at ${profile}. Retry just rollback.`);
+  }
+  const previous = Math.max(0, ...rows.map(number).filter((gen) => gen < number(active)));
+  if (!previous) throw new Error(`No previous generation at ${profile}.`);
+
+  const previousLink = `${profile}-${previous}-link`;
+  const target = realpathSync(previousLink);
+  const activate = join(target, mode === "nixos" ? "bin/switch-to-configuration" : "activate");
+  accessSync(activate, constants.X_OK);
+  const needsLegacySources = checkLegacyLinks(target, checkout);
+  checkProfile(profile, current, currentTarget);
+  if (needsLegacySources) prepare(checkout, false);
+  checkProfile(profile, current, currentTarget);
+  if (realpathSync(previousLink) !== target) throw new Error(`Generation ${previous} changed before rollback.`);
+
+  const privilege = mode === "home" ? [] : ["sudo"];
+  run([...privilege, "nix-env", "-p", profile, "--switch-generation", String(previous)]);
+  checkProfile(profile, previousLink, target);
+  // Driver 1 activates the selected Home Manager generation without adding one.
+  const args = mode === "nixos" ? ["switch"] : mode === "home" ? ["--driver-version", "1"] : [];
+  run([...privilege, activate, ...args]);
 }
 
 function prepare(checkout: string, dryRun: boolean) {
@@ -79,12 +131,12 @@ function prepare(checkout: string, dryRun: boolean) {
 try {
   const args = process.argv.slice(2);
   const checkout = realpathSync(process.cwd());
-  if (args.length === 2 && args[0] === "--profile") {
-    if (checkPreviousGeneration(args[1], checkout)) prepare(checkout, false);
+  if (args.length === 3 && args[0] === "--rollback" && ["darwin", "nixos", "home"].includes(args[2])) {
+    rollback(args[1], args[2], checkout);
   } else if (args.length === 0 || (args.length === 1 && args[0] === "--dry-run")) {
     prepare(checkout, args.length === 1);
   } else {
-    throw new Error("Usage: bun scripts/prepare-cursor-links.ts [--dry-run | --profile PROFILE]");
+    throw new Error("Usage: bun scripts/prepare-cursor-links.ts [--dry-run | --rollback PROFILE darwin|nixos|home]");
   }
 } catch (error) {
   console.error(`Cursor link migration stopped: ${error instanceof Error ? error.message : String(error)}`);

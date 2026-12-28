@@ -109,10 +109,36 @@ echo "[ok] migrating the checkout restores both legacy Cursor sources; rerun lea
 rm "$CHECKOUT/.vscode/settings.json" "$CHECKOUT/.vscode/keybindings.json"
 rmdir "$CHECKOUT/.vscode"
 PROFILE="$WORK/home-manager"
+export PROFILE
+mkdir "$WORK/new" "$WORK/newest"
 ln -s "$WORK/result" "$PROFILE-1-link"
+ln -s "$WORK/new" "$PROFILE-2-link"
+ln -s "$WORK/newest" "$PROFILE-3-link"
+ln -s "${PROFILE##*/}-2-link" "$PROFILE"
 cat > "$WORK/bin/nix-env" << 'EOF'
 #!/bin/sh
-printf '   1   2026-01-01 01:00:00\n   2   2026-01-02 01:00:00   (current)\n'
+set -eu
+test "$1" = -p && test "$2" = "$PROFILE"
+current="$(readlink "$PROFILE")"
+case "$3" in
+  --list-generations)
+    for number in 1 2 3; do
+      active=
+      if [ "$current" = "${PROFILE##*/}-$number-link" ]; then active='   (current)'; fi
+      printf '   %s   2026-01-0%s 01:00:00%s\n' "$number" "$number" "$active"
+    done
+    ;;
+  --rollback | --switch-generation)
+    if [ "$3" = --rollback ]; then
+      number="${current%-link}"
+      number="${number##*-}"
+      number="$((number - 1))"
+    else
+      number="$4"
+    fi
+    ln -sfn "${PROFILE##*/}-$number-link" "$PROFILE"
+    ;;
+esac
 EOF
 chmod +x "$WORK/bin/nix-env"
 TABLE="$WORK/old-dotfiles-links.tsv"
@@ -124,10 +150,37 @@ for name in settings.json keybindings.json; do
   ln -s "$CHECKOUT/.vscode/$name" "$HOME_FILES/.config/Cursor/User/$name"
 done
 
+CURSOR_DIR="$HOME/.config/Cursor/User"
+export CURSOR_DIR CHECKOUT
+mkdir -p "$CURSOR_DIR"
+cat > "$WORK/result/activate" << 'EOF'
+#!/bin/sh
+# The previous generation checks the literal home link before activation.
+set -eu
+for name in settings.json keybindings.json; do
+  link="$CURSOR_DIR/$name"
+  if [ -L "$link" ] && [ "$(readlink "$link")" != "$CHECKOUT/.vscode/$name" ]; then
+    exit 65
+  fi
+  if [ -f "$CHECKOUT/.vscode/$name" ]; then
+    test "$(cat "$CHECKOUT/.vscode/$name")" = "$name"
+  fi
+done
+printf '%s\n' legacy > "$PROFILE.activated"
+EOF
+printf '#!/bin/sh\nprintf "%%s\\n" new > "$PROFILE.activated"\n' > "$WORK/new/activate"
+chmod +x "$WORK/result/activate" "$WORK/new/activate"
+rollback() {
+  bridge --rollback "$PROFILE" home
+}
+select_generation() {
+  ln -sfn "${PROFILE##*/}-$1-link" "$PROFILE"
+}
+
 OTHER_CHECKOUT="$WORK/other worktree"
 mkdir -p "$OTHER_CHECKOUT/.config"
 cp -R "$CHECKOUT/.config/cursor" "$OTHER_CHECKOUT/.config/"
-if (cd "$OTHER_CHECKOUT" && bun --no-env-file --no-install "$BRIDGE" --profile "$PROFILE") > "$WORK/out" 2>&1; then
+if (cd "$OTHER_CHECKOUT" && bun --no-env-file --no-install "$BRIDGE" --rollback "$PROFILE" home) > "$WORK/out" 2>&1; then
   echo "[fail] rollback accepted a worktree other than the one in the previous generation"
   exit 1
 fi
@@ -135,15 +188,43 @@ grep -Fq "Run just rollback from the checkout at $CHECKOUT" "$WORK/out"
 [ ! -e "$OTHER_CHECKOUT/.vscode" ]
 [ ! -e "$CHECKOUT/.vscode" ]
 
-bridge --profile "$PROFILE"
+ln -s "$CHECKOUT/.config/cursor/settings.json" "$CURSOR_DIR/settings.json"
+if rollback > "$WORK/out" 2>&1; then
+  echo "[fail] rollback accepted a direct link the old activation would reject"
+  exit 1
+fi
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-2-link" ] || {
+  echo "[fail] profile moved before the old activation refused the recovered Cursor link"
+  exit 1
+}
+grep -Fq "Run just build and just apply" "$WORK/out"
+[ ! -e "$CHECKOUT/.vscode" ]
+[ ! -e "$PROFILE.activated" ]
+[ "$(readlink "$CURSOR_DIR/settings.json")" = "$CHECKOUT/.config/cursor/settings.json" ]
+rm "$CURSOR_DIR/settings.json"
+echo "[ok] rollback refuses a recovered direct Cursor link before changing the profile"
+
+ln -s "$WORK/unrelated" "$CURSOR_DIR/settings.json"
+if rollback > "$WORK/out" 2>&1; then
+  echo "[fail] rollback accepted a foreign home link"
+  exit 1
+fi
+[ "$(readlink "$CURSOR_DIR/settings.json")" = "$WORK/unrelated" ]
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-2-link" ]
+rm "$CURSOR_DIR/settings.json"
+
+rollback
+[ "$(cat "$PROFILE.activated")" = legacy ]
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-1-link" ]
 for name in settings.json keybindings.json; do
   [ "$(cat "$WORK/result/$name")" = "$name" ]
 done
 
 # If any legacy path conflicts, neither path may be changed.
+select_generation 2
 rm "$CHECKOUT/.vscode/settings.json" "$CHECKOUT/.vscode/keybindings.json"
 printf 'keep me\n' > "$CHECKOUT/.vscode/keybindings.json"
-if bridge --profile "$PROFILE" > "$WORK/out" 2>&1; then
+if rollback > "$WORK/out" 2>&1; then
   echo "[fail] accepted a file at a legacy Cursor path"
   exit 1
 fi
@@ -151,13 +232,36 @@ fi
 [ ! -L "$CHECKOUT/.vscode/settings.json" ]
 rm "$CHECKOUT/.vscode/keybindings.json"
 ln -s "$WORK/unrelated" "$CHECKOUT/.vscode/keybindings.json"
-if bridge --profile "$PROFILE" > "$WORK/out" 2>&1; then
+if rollback > "$WORK/out" 2>&1; then
   echo "[fail] accepted an unrelated symlink at a legacy Cursor path"
   exit 1
 fi
 [ "$(readlink "$CHECKOUT/.vscode/keybindings.json")" = "$WORK/unrelated" ]
 [ ! -L "$CHECKOUT/.vscode/settings.json" ]
-printf '.config/Cursor/User/settings.json\t.config/cursor/settings.json\n' > "$TABLE"
-bridge --profile "$PROFILE"
-[ ! -L "$CHECKOUT/.vscode/settings.json" ]
-echo "[ok] rollback prepares legacy sources before activation and preserves conflicts and new generations"
+rm "$CHECKOUT/.vscode/keybindings.json"
+rmdir "$CHECKOUT/.vscode"
+echo "[ok] rollback prepares legacy sources before activation and preserves conflicts"
+
+# Simulate a concurrent rollback from 3 to 2 while this invocation inspects 2.
+rm "$PROFILE.activated"
+select_generation 3
+printf '#!/bin/sh\n' > "$WORK/bin/nix-store"
+rollback
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-2-link" ]
+[ "$(cat "$PROFILE.activated")" = new ]
+[ ! -e "$CHECKOUT/.vscode" ]
+rm "$PROFILE.activated"
+select_generation 3
+cat > "$WORK/bin/nix-store" << 'EOF'
+#!/bin/sh
+ln -sfn "${PROFILE##*/}-2-link" "$PROFILE"
+EOF
+if rollback > "$WORK/out" 2>&1; then
+  echo "[fail] rollback activated a different generation than the one it checked"
+  exit 1
+fi
+grep -Fq "profile changed" "$WORK/out"
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-2-link" ]
+[ ! -e "$PROFILE.activated" ]
+[ ! -e "$CHECKOUT/.vscode" ]
+echo "[ok] rollback stops when the profile changes during preparation"

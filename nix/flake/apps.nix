@@ -57,9 +57,7 @@
           exec /bin/sh scripts/apply.sh ${checkDrift} --config "darwinConfigurations.$host" "$@"
         '';
         rollback = app "Return to the previous generation (asks for the sudo password)" ''
-          ${prepareCursorLinks} --profile /nix/var/nix/profiles/system
-          sudo nix-env -p /nix/var/nix/profiles/system --rollback
-          sudo /nix/var/nix/profiles/system/activate
+          exec ${prepareCursorLinks} --rollback /nix/var/nix/profiles/system darwin
         '';
       }
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (

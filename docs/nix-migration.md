@@ -77,7 +77,7 @@ git pull --ff-only && bun --no-env-file --no-install scripts/prepare-cursor-link
 
 pull直後は旧世代のリンク先が一時的に消えます。コマンドは新しい設定を指すローカルの互換リンク2本を作り、旧世代からも同じ設定を読めるようにします。既存のファイルや別のリンクと競合した場合は、変更せずに停止します。`--dry-run`で作成先を確認できます。すでにpullした場合も同じcloneでBunコマンドを単独で実行できます。
 
-続けて`just build`と`just apply`を実行すると、新世代は`.config/cursor/`を直接参照します。`just rollback`は移行前の世代が行き先の場合に互換リンクを準備してから切り替えます。旧世代が参照するcloneと現在地が異なる場合は、表示されたcloneへ移動して再実行してください。Nixのコマンドを直接呼んで旧世代へ戻す場合は、そのcloneで先にBunコマンドを実行してください。
+続けて`just build`と`just apply`を実行すると、新世代は`.config/cursor/`を直接参照します。`just rollback`は移行前の世代が行き先の場合に互換リンクを準備してから切り替えます。旧世代が参照するcloneと現在地が異なる場合は、表示されたcloneへ移動して再実行してください。復旧によりCursorに直接リンクを作った場合は、先に`just build`と`just apply`で現在の世代のHome Managerリンクに戻してください。
 
 ### 入手元の選び方
 

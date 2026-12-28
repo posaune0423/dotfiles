@@ -51,15 +51,10 @@ in
   '';
   rollback = app "Return to the previous generation (on NixOS it asks for the sudo password)" ''
     ${pickHost}
-    ${prepareCursorLinks} --profile "$profile"
+    mode=home
     if $nixos; then
-      sudo nix-env -p "$profile" --rollback
-      sudo "$profile/bin/switch-to-configuration" switch
-    else
-      nix-env -p "$profile" --rollback
-      # The profile already points at the older generation; this keeps
-      # the activation from recording it as a new one.
-      "$profile/activate" --driver-version 1
+      mode=nixos
     fi
+    exec ${prepareCursorLinks} --rollback "$profile" "$mode"
   '';
 }
