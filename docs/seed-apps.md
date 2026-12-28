@@ -62,7 +62,9 @@ caskの中身が別の名前のアプリに変わったときは、`nix-bump`が
 | Signal | 8.32.0 | 8.39.3 |
 | Docker Desktop(起動中) | 4.97.0 | 4.103.0 |
 
-今は`just update-homebrew`の`brew upgrade --greedy`が、こうしたアプリも上げます。Homebrewの記録を外すと、この手段がなくなります。このため、**今のMacでは記録を残したまま`stages.seedApps`を有効にし、記録はHomebrewをやめると決めたときに外す**ことを勧めます。
+Docker Desktopは現在の初回配置とBrewfileの対象から外れています。引き続き使う場合の接続先と認証の扱いは[Colimaの手順](colima.md)を参照してください。
+
+Homebrew側にインストール記録が残っているアプリは、`just update-homebrew`の`brew upgrade --greedy`でも更新されます。この更新を続ける間は、記録を残したまま`stages.seedApps`を有効にします。
 
 ## 対象と、外したもの
 

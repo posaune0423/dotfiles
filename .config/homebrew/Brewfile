@@ -41,7 +41,6 @@ cask "stablyai/orca/orca", trusted: true
 # [Casks - drivers, input methods, and helpers installed outside the app]
 cask "azookey"
 cask "blackhole-2ch"  # virtual audio driver for routing app audio
-cask "docker-desktop"
 cask "karabiner-elements"
 cask "logi-options+"
 
