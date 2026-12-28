@@ -22,7 +22,7 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   `bun scripts/readme-inventory.ts --write` and review the regenerated inventory.
   If a new app or tool needs a display name or purpose, add it to `scripts/readme-catalog.ts`.
   The inventory check reads the declarations directly with Bun. `just check` and CI
-  also compare the Chrome extension rows with `nix-instantiate --parse`.
+  also compare the Chrome extension rows with `nix-instantiate --eval`.
 - Follow the submodule's own instructions for edits in `dotagents/`. Initialize missing content with
   `git submodule update --init --recursive`. Commit and review changes in the submodule first.
   Before an intentional pointer bump, run `git -C dotagents status --short --branch`,

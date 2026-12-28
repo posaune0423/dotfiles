@@ -13,7 +13,7 @@ PATH="$WORK/bin:$PATH"
 export HOME TABLE PATH
 mkdir -p "$CHECKOUT/scripts" "$CHECKOUT/.config/cursor" "$WORK/result" "$WORK/bin" "$HOME/Editor/User"
 cp "$REPO_ROOT/scripts/restore-dotfile-links.sh" "$CHECKOUT/scripts/"
-printf '#!/bin/sh\nprintf "%%s\\n" "$TABLE"\n' > "$WORK/bin/nix-store"
+printf '#!/bin/sh\nprintf "%%s\\n" "$TABLE" "${HOME_FILES:-}"\n' > "$WORK/bin/nix-store"
 chmod +x "$WORK/bin/nix-store"
 printf '.zshrc\t.zshrc\nEditor/User/settings.json\t.config/cursor/settings.json\nmissing\tmissing-source\nkeep\t.zshrc\n' > "$TABLE"
 touch "$CHECKOUT/.zshrc" "$CHECKOUT/.config/cursor/settings.json"
@@ -117,6 +117,24 @@ EOF
 chmod +x "$WORK/bin/nix-env"
 TABLE="$WORK/old-dotfiles-links.tsv"
 printf '.config/Cursor/User/%s\t.vscode/%s\n' settings.json settings.json keybindings.json keybindings.json > "$TABLE"
+HOME_FILES="$WORK/old-home-manager-files"
+export HOME_FILES
+mkdir -p "$HOME_FILES/.config/Cursor/User"
+for name in settings.json keybindings.json; do
+  ln -s "$CHECKOUT/.vscode/$name" "$HOME_FILES/.config/Cursor/User/$name"
+done
+
+OTHER_CHECKOUT="$WORK/other worktree"
+mkdir -p "$OTHER_CHECKOUT/.config"
+cp -R "$CHECKOUT/.config/cursor" "$OTHER_CHECKOUT/.config/"
+if (cd "$OTHER_CHECKOUT" && bun --no-env-file --no-install "$BRIDGE" --profile "$PROFILE") > "$WORK/out" 2>&1; then
+  echo "[fail] rollback accepted a worktree other than the one in the previous generation"
+  exit 1
+fi
+grep -Fq "Run just rollback from the checkout at $CHECKOUT" "$WORK/out"
+[ ! -e "$OTHER_CHECKOUT/.vscode" ]
+[ ! -e "$CHECKOUT/.vscode" ]
+
 bridge --profile "$PROFILE"
 for name in settings.json keybindings.json; do
   [ "$(cat "$WORK/result/$name")" = "$name" ]
