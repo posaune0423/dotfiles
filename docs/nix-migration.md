@@ -294,7 +294,7 @@ done
 - miseのグローバルツールと、どのプロジェクトも指定していないランタイム: `~/.local/share/mise/installs`(全体で16GB)の一部。プロジェクトが指定しているRuby、Node.js、Pythonの版と、mise自体は残します。
 - Homebrewのformula: 下の表で移行先がNix、または「不要」のもの。
 - Homebrewのtap: `antoniorodr/memo`、`microsoft/apm`、`steipete/tap`、`streamingfast/tap`。
-- Homebrewのcask: 手順5で外したもの、記録だけ残っている`arc`と`spark-app`、使わなくなった`aside`、`audacity`、`beekeeper-studio`、`raspberry-pi-imager`、`comfy`、`loom`、`visual-studio-code`、`termius`、`android-commandlinetools`。
+- Homebrewのcask: 手順5で外したもの、記録だけ残っている`arc`と`spark-app`、使わなくなった`aside`、`audacity`、`beekeeper-studio`、`raspberry-pi-imager`、`comfy`、`loom`、`termius`、`android-commandlinetools`。
 - `nix profile`に入れた`comma`。`nix/tools.nix`に移りました。
 - PostgreSQLのデータフォルダは消しません。
 

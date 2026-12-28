@@ -70,7 +70,7 @@ export function pinnedFile(revision: string, file: string): Buffer {
 
 function setupSection(pins: Pins): string {
   const source = "https://raw.githubusercontent.com/" + repository;
-  const unixResume = "以前のセットアップで作ったcloneがある場合は、そのclone内で`--revision`を付けずに`sh start/unix.sh`を実行して再開できます。";
+  const unixResume = "If you already have a checkout from an earlier setup, run `sh start/unix.sh` inside it without `--revision` to resume.";
   function unixCommand({ revision }: Pin, hashCommand: string) {
     return `\`\`\`sh
 sh -c '
@@ -92,7 +92,7 @@ sh -c '
   const hashFor = (file: string) => sha256(pinnedFile(revision, file));
   if (windowsWithHashes(windowsScript, hashFor) !== windowsScript) throw new Error("Windows pin has stale dependency hashes");
   const files = [windows, ...windowsDependencies].map((file) => `        '${file.split("/").at(-1)}' = '${hashFor(file)}'`).join("\n");
-  const osLabels: Record<OS, string> = { mac: "Mac", linux: "Linux", windows: "Windows・WSL" };
+  const osLabels: Record<OS, string> = { mac: "Mac", linux: "Linux", windows: "Windows and WSL" };
   const systemRuns = new Map<number, string[]>();
   for (const os of Object.keys(osLabels) as OS[]) {
     const { run } = pins[os];
@@ -101,9 +101,9 @@ sh -c '
   const verificationLinks = [...systemRuns].map(([run, labels]) =>
     `[${labels.join(" / ")}](https://github.com/${repository}/actions/runs/${run})`).join(" · ");
   return `<details>
-<summary>Mac(Apple Silicon)</summary>
+<summary>Mac (Apple silicon)</summary>
 
-App Storeにサインインして一度開き、ソフトウェアアップデートを済ませます。[Macの詳細](docs/new-mac.md)
+Open the App Store, sign in, and install macOS updates. [Mac setup](docs/new-mac.md)
 
 ${unixResume}
 
@@ -112,9 +112,9 @@ ${unixCommand(pins.mac, "shasum -a 256")}
 </details>
 
 <details>
-<summary>Linux(x86_64・aarch64)</summary>
+<summary>Linux (x86_64 and aarch64)</summary>
 
-\`curl\`と\`sha256sum\`を用意します。パッケージやNixの導入にsudoを使います。[Linux・NixOSの詳細](docs/new-linux.md)
+Requires \`curl\` and \`sha256sum\`. Installing packages and Nix uses sudo. [Linux and NixOS setup](docs/new-linux.md)
 
 ${unixResume}
 
@@ -125,9 +125,9 @@ ${unixCommand(pins.linux, "sha256sum")}
 <details>
 <summary>Windows 11</summary>
 
-Windows Updateを済ませ、Microsoft Storeを一度開き、空き容量を35GB以上にします。管理者ではないPowerShellで実行します。[Windows・WSLの詳細](docs/new-windows.md)
+Run Windows Update, open the Microsoft Store once, and make sure you have at least 35 GB free. Run this in PowerShell as a regular user. [Windows and WSL setup](docs/new-windows.md)
 
-WSL側に以前のcloneがある場合は、WSLの\`dotfiles\`ディストリビューションを開き、そのclone内で\`--revision\`を付けずに\`sh start/unix.sh\`を実行すると、WSL側のセットアップを再開できます。
+If you already have a checkout in WSL, open the WSL \`dotfiles\` distribution and run \`sh start/unix.sh\` inside that checkout without \`--revision\` to resume WSL setup.
 
 \`\`\`powershell
 & {
@@ -155,7 +155,7 @@ ${files}
 
 </details>
 
-検証済みのSystem実行 · ${verificationLinks}`;
+Verified System runs: ${verificationLinks}`;
 }
 
 function readmeWithPins(readme: string, pins: Pins): string {

@@ -1,21 +1,34 @@
 // Regenerate the public inventory without evaluating host-specific modules or reading HOME.
 import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { appDetails, toolPurpose } from "./readme-catalog";
 import { nixSettings } from "./readme-nix-settings";
 import { windowsSettings } from "./readme-windows-settings";
 import { generatedSection } from "./start-files";
 
 const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
+function nixParse(path: string): string {
+  const result = Bun.spawnSync(["nix-instantiate", "--parse", fileURLToPath(new URL(path, root))]);
+  if (result.exitCode !== 0) throw new Error(`Nix could not parse ${path}: ${result.stderr.toString().trim()}`);
+  return result.stdout.toString();
+}
 const quoted = (line: string) => `\`${line}\``;
-const list = (items: string[]) => items.length ? items.map(quoted).join("、") : "空";
-const examples = (items: string[], selected: string[]) => list(items.filter((item) => selected.includes(item)));
+const list = (items: string[]) => items.length ? items.map(quoted).join(", ") : "None";
+
+function table(headers: string[], rows: readonly (readonly string[])[]) {
+  const line = (cells: readonly string[]) =>
+    "| " + cells.map((cell) => cell.replaceAll("|", "\\|")).join(" | ") + " |";
+  return [line(headers), line(headers.map(() => "---")), ...rows.map(line)].join("\n");
+}
+
 const captures = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map((match) => match[1]);
 const required = (text: string, pattern: RegExp) => {
   const value = pattern.exec(text)?.[1];
   if (value === undefined) throw new Error(`README inventory source no longer matches ${pattern}`);
   return value;
 };
-const onOff = (value: boolean) => value ? "オン" : "オフ";
+const onOff = (value: boolean) => value ? "On" : "Off";
 const nixString = String.raw`"(?:[^"\\]|\\[\s\S])*"`;
 const nixBlockComment = String.raw`\/\*[\s\S]*?\*\/`;
 const nixComment = String.raw`#[^\n]*|${nixBlockComment}`;
@@ -62,36 +75,23 @@ const nixList = (text: string, field: string) =>
     .split("\n").map((line) => line.split("#")[0].trim().replace(/^"|"$/g, "")).filter(Boolean);
 const vendor: Record<string, { app: string }> = JSON.parse(read("nix/packages/apps.json"));
 const brew = read(".config/homebrew/Brewfile");
-// Keep one Brewfile declaration per line, including when it has options or a comment.
-const brewDeclaration = /^\s*(?:#|$)|^(?:(?:tap|brew|cask) "[^"]+"(?:,[^;#]+)?|mas "[^"]+", id: \d+)[ \t]*(?:#.*)?$/;
-const unsupportedBrew = brew.split("\n").filter((line) => !brewDeclaration.test(line));
+// A deliberate subset of the Brewfile DSL. A whole line must be a literal
+// declaration, and a comment may appear after the final value.
+const doubleQuoted = String.raw`"([^"\\#]|\\.|#(?!\{))*"`;
+const singleQuoted = String.raw`'([^'\\]|\\.)*'`;
+const rubyLiteral = `(?:${doubleQuoted}|${singleQuoted}|true|false|nil|[0-9]+|:[a-zA-Z_][a-zA-Z0-9_]*)`;
+const optionValue = `(?:${rubyLiteral}|\\[\\s*(?:${rubyLiteral}(?:\\s*,\\s*${rubyLiteral})*)?\\s*\\])`;
+const option = `,[ \\t]*[a-zA-Z_][a-zA-Z0-9_]*:[ \\t]*${optionValue}`;
+const trailing = "[ \\t]*(?:#.*)?$";
+const brewDeclaration = new RegExp(
+  `^(?:(?:tap|brew|cask) "[\\w.+@/-]+"(?:${option})*|mas ${doubleQuoted},[ \\t]*id:[ \\t]*[0-9]+)${trailing}`,
+);
+const unsupportedBrew = brew.split("\n").filter((line) => !/^\s*(?:#|$)/.test(line) && !brewDeclaration.test(line));
 if (unsupportedBrew.length) throw new Error(`README inventory cannot read Brewfile declarations: ${unsupportedBrew.join(", ")}`);
-const nixApps = nixList(appNix, "nixpkgs");
-const nixGuiNames: Record<string, string> = { appcleaner: "AppCleaner", "ghostty-bin": "Ghostty" };
-const vendorGui = nixList(appNix, "vendor").map((id) => vendor[id].app.replace(/\.app$/, ""));
-const brewNames: Record<string, string> = {
-  "1password": "1Password",
-  azookey: "azooKey",
-  "blackhole-2ch": "BlackHole 2ch",
-  chatgpt: "ChatGPT",
-  claude: "Claude",
-  "docker-desktop": "Docker Desktop",
-  firefox: "Firefox",
-  "google-chrome": "Google Chrome",
-  "grok-build-app": "Cursor",
-  "karabiner-elements": "Karabiner-Elements",
-  "logi-options+": "Logi Options+",
-  nordvpn: "NordVPN",
-  obs: "OBS Studio",
-  raycast: "Raycast",
-  "readdle-spark": "Spark Desktop",
-  "stablyai/orca/orca": "Orca",
-  "thebrowsercompany-dia": "Dia",
-};
-const brewApps = captures(brew, /^cask "([^"]+)"/gm).map((id) => brewNames[id] ?? id);
+const brewApps = captures(brew, /^cask "([^"]+)"/gm);
+const brewTools = captures(brew, /^brew "([^"]+)"/gm);
 const storeApps = captures(brew, /^mas "([^"]+)",/gm);
-const seeds = Object.keys(JSON.parse(read("nix/packages/seeds.json")))
-  .map((id) => brewNames[id === "orca" ? "stablyai/orca/orca" : id] ?? id);
+const seeds = Object.keys(JSON.parse(read("nix/packages/seeds.json")));
 const loginSource = withoutNixComments(read("nix/login-apps.nix"));
 const loginList = required(loginSource.trim(), /^\[([\s\S]*)\]$/);
 const loginEntry = /"([^"\\$\n]+)"/g;
@@ -110,22 +110,6 @@ const [, tools, appleSilicon] = toolDeclarations;
 const toolGroup = /^  # (.+)\n([\s\S]*?)(?=^  # |(?![\s\S]))/gm;
 const ungroupedTools = declarationLines(tools.replace(toolGroup, ""));
 if (ungroupedTools.length) throw new Error(`README inventory found CLI tools outside a group: ${ungroupedTools.join(", ")}`);
-const toolLabels: Record<string, string> = {
-  Files: "ファイル",
-  "Text and data": "テキスト・データ",
-  Git: "Git",
-  System: "システム",
-  "Search and history": "検索・履歴",
-  "Shell and editor": "シェル・編集",
-  Development: "開発",
-  Agents: "エージェント",
-  "Cloud and infrastructure": "クラウド・インフラ",
-  Databases: "データベース",
-  Chains: "ブロックチェーン",
-  "Media and documents": "メディア・文書",
-  Network: "ネットワーク",
-  "Apple apps": "Appleのアプリ連携",
-};
 const packagePath = String.raw`[a-zA-Z_][\w'-]*(?:\.[a-zA-Z_][\w'-]*)*`;
 const shellApplication = String.raw`\(\s*writeShellApplication\s*\{\s*name\s*=\s*"(?<application>[\w-]+)"\s*;`
   + String.raw`\s*runtimeInputs\s*=\s*\[\s*(?:${packagePath}(?:\s+${packagePath})*)?\s*\]\s*;`
@@ -151,12 +135,10 @@ function toolNames(entries: string): string[] {
   return names;
 }
 const toolGroups = [...tools.matchAll(toolGroup)].map(([, group, entries]) => ({ group, names: toolNames(entries) }));
-const groups = toolGroups.filter(({ group }) => group !== "Languages")
-  .map(({ group, names }) => `- ${toolLabels[group] ?? group} · ${list(names)}`);
-const runtimes = toolGroups.find(({ group }) => group === "Languages")?.names ?? [];
 const appleSiliconTools = toolNames(appleSilicon);
 const linux = read("nix/linux-tools.nix");
-const macOnly = captures(linux, /^    (\w+) = "/gm);
+const macOnly = new Map([...linux.matchAll(/^    ([\w-]+) = "([^"]+)";$/gm)]
+  .map(([, name, purpose]) => [name, purpose[0].toUpperCase() + purpose.slice(1)]));
 const linuxExtra = captures(linux, /^      pkgs\.([\w-]+)$/gm);
 const mise = Bun.TOML.parse(read(".config/mise/config.toml")) as {
   settings: { auto_install: boolean; disable_backends: string[]; idiomatic_version_file_enable_tools: string[] };
@@ -271,12 +253,12 @@ const nixosShell = nixos(`${nixosUser}.shell`, /^pkgs\.([\w-]+)$/);
 const nixosSsh = nixToggle(nixos, "services.openssh.enable", true);
 const stages = captures(read("nix/modules/darwin/default.nix"), /^      (\w+) = stage /gm);
 const networkProfile = required(read(".config/macos/network/active-profile"), /^([\w-]+)$/m);
-const editors = captures(required(read("nix/modules/home/programs/vscode.nix"), /app = \[([\s\S]*?)\];/), /"([^"]+)"/g);
-const vscode = Bun.JSONC.parse(read(".vscode/settings.json")) as Record<string, unknown>;
-const vsSetting = (name: string) => {
-  const value = vscode[name];
+const cursorSource = required(read("nix/modules/home/programs/cursor.nix"), /^  dotfiles\.links = links "([^"]+)";$/m);
+const cursor = Bun.JSONC.parse(read(cursorSource + "/settings.json")) as Record<string, unknown>;
+const cursorSetting = (name: string) => {
+  const value = cursor[name];
   if (typeof value !== "string" && typeof value !== "number") {
-    throw new Error(`README inventory expected a VS Code value for ${name}`);
+    throw new Error("README inventory expected a Cursor value for " + name);
   }
   return String(value);
 };
@@ -284,10 +266,24 @@ const nvim = read(".config/nvim/lua/config/options.lua");
 const nvimValue = (name: string) => required(nvim, new RegExp(`^vim\\.opt\\.${name} = ([0-9]+)$`, "m"));
 const wezterm = required(read("nix/modules/home/programs/wezterm.nix"),
   /^[ \t]*dotfiles\.links\."\.config\/wezterm" = ("[^"\\$\n]*"|[0-9]+(?:\.[0-9]+)?);[ \t]*$/m).replace(/^"|"$/g, "");
-const chrome = required(read("nix/modules/home/darwin/chrome.nix"), /extensions = \[([\s\S]*?)\];/).replace(/#[^\n]*/g, "");
-const chromeEntry = /"([a-p]{32})"|\{\s*id\s*=\s*"([a-p]{32})"\s*;\s*\}/g;
-const extensionIds = [...chrome.matchAll(chromeEntry)].map(([, id, attributeId]) => id ?? attributeId);
-if (chrome.replace(chromeEntry, "").trim()) throw new Error("README inventory has an unsupported Chrome extension declaration");
+const chromePath = "nix/modules/home/darwin/chrome.nix";
+function chromeExtensions(source: string, printedByNix = false) {
+  const chrome = required(withoutNixComments(source), /\bextensions\s*=\s*\[([^\]]*)\]\s*;/);
+  const literal = String.raw`"([a-p]{32})"|\{\s*id\s*=\s*"([a-p]{32})"\s*;\s*\}`;
+  // nix-instantiate prints each list entry in parentheses.
+  const entry = new RegExp(printedByNix ? String.raw`\((?:${literal})\)` : literal, "g");
+  const ids = [...chrome.matchAll(entry)].map(([, id, attributeId]) => id ?? attributeId);
+  if (chrome.replace(entry, "").trim()) throw new Error("README inventory has an unsupported Chrome extension declaration");
+  return ids;
+}
+const sourceExtensionIds = chromeExtensions(read(chromePath));
+// Nix prints a comment-free expression. CI compares it with the no-Nix reader
+// used by Windows and local hooks, which still reads the live declarations.
+const extensionIds = process.argv.includes("--verify-nix")
+  ? chromeExtensions(nixParse(chromePath), true) : sourceExtensionIds;
+if (extensionIds.join(",") !== sourceExtensionIds.join(",")) {
+  throw new Error("README inventory disagrees with Nix for Chrome extensions");
+}
 const shortcut = Bun.TOML.parse(read(".config/macos/app-shortcuts.toml")) as {
   apps: { name: string; key: string }[];
 };
@@ -321,7 +317,6 @@ const otherSimpleKeys = simpleKeys.filter(({ from }) => keyCode(from) !== "caps_
   .map(({ from, to }) => `${quoted(keyCode(from))} → ${list(to.map(keyCode))}`);
 const ghostty = read(".config/ghostty/config");
 const ghosttyFonts = captures(ghostty, /^font-family = (\S.*)$/gm);
-const agentGroup = groups.find((line) => line.startsWith("- エージェント ·"));
 const launcherList = required(read("nix/modules/agent-launchers.nix"), /^  \[\n([\s\S]*?)^  \]$/m);
 const launcherNames = new Map([["claude", "Claude Code"], ["codex", "Codex"]]);
 const agentLaunchers = launcherList.split("\n").filter((line) => line.trim()).map((line) => {
@@ -331,76 +326,173 @@ const agentLaunchers = launcherList.split("\n").filter((line) => line.trim()).ma
   return name;
 });
 const shortcutModifiers = required(read("scripts/macos-app-shortcut-workflow.ts"), /^export const modifiers = "([^"]+)";$/m);
-const macApps = [...nixApps.filter((id) => id in nixGuiNames).map((id) => nixGuiNames[id]), ...vendorGui];
-const cli = toolGroups.flatMap(({ names }) => names);
 const appearance = assignment(macDefault, "NSGlobalDomain.AppleInterfaceStyle");
 const keyRepeatInterval = Number(keyRepeat("KeyRepeat")) * 15;
 const raycastShortcut = raycastKey === "Control-49" ? "Control+Space" : quoted(raycastKey);
 const macFonts = nixList(appNix, "fonts");
-const windowsAppNames: Record<string, string> = { "Google.Chrome": "Chrome", "Microsoft.WindowsTerminal": "Windows Terminal" };
-const windowsExamples = [...windowsPackages.values()].flat()
-  .filter((id) => id in windowsAppNames).map((id) => windowsAppNames[id]);
-const runtimeExamples = runtimes.filter((name) => name.startsWith("nodejs_") || name === "python3 + pip");
 
-const inventory = `| 項目 | 既定の構成・同梱設定 |
-| --- | --- |
-| アプリ | Macは${examples([...macApps, ...brewApps], ["Ghostty", "Obsidian", "Raycast"])}、Windowsは${list(windowsExamples)} |
-| CLI・言語 | Mac・Linux・WSLに${examples(cli, ["ripgrep", "git", "mise"])}、${list(runtimeExamples)} |
-| エディタ・シェル | ${examples(cli, ["fish", "neovim"])}、${list(editors)}の共通設定 |
-| OS設定 | Macは${quoted(appearance)}とキーリピート${keyRepeatInterval}ms、Windowsでは${windows.explorer} |
-| キー | MacのRaycastは${raycastShortcut}、Caps Lockは${list(capsLock)} |
-| フォント | Macに${list(macFonts)} |
-| Chrome拡張 | 共有一覧は${extensionIds.length === 0 ? "空(0件)" : `${extensionIds.length}件`} |
-| AI連携 | ${[...agentLaunchers, examples(cli, ["apm", "playwright-cli"])].join("、")} |
+const appRows = (ids: string[]) => ids.map((id) => {
+  const { name, purpose } = appDetails(id);
+  return [name, purpose];
+});
+const toolRows = (names: string[]) => names.map((name) => [
+  quoted(name) + (macOnly.has(name) ? " (Mac)" : ""),
+  macOnly.get(name) ?? toolPurpose(name),
+]);
+const macNixApps = new Set(["appcleaner", "ghostty-bin"]);
+const userApps = nixList(appNix, "user").map((id) => appDetails(vendor[id].app.replace(/\.app$/, "")).name);
+const appOptions = new Map<string, string[]>();
+for (const [action, names] of [
+  ["Seed on first install", seeds.map((id) => appDetails(id).name)],
+  ["Update with Nix", userApps],
+  ["Start at login", loginApps],
+] as const) {
+  for (const name of names) appOptions.set(name, [...(appOptions.get(name) ?? []), action]);
+}
+const macSettings = [
+  ["Appearance", quoted(appearance)],
+  ["Icon style", quoted(assignment(macDefault, "NSGlobalDomain.AppleIconAppearanceTheme"))],
+  ["Key repeat delay", (Number(keyRepeat("InitialKeyRepeat")) * 15) + " ms"],
+  ["Key repeat interval", keyRepeatInterval + " ms"],
+  ["Dock position", quoted(assignment(macDefault, "dock.orientation"))],
+  ["Dock auto-hide", nixToggle(macDefault, "dock.autohide")],
+  ["Firewall", nixToggle(macSystem, "networking.applicationFirewall.enable")],
+  ["Touch ID for sudo", nixToggle(macSystem, "security.pam.services.sudo_local.touchIdAuth")],
+  ["Display sleep", display + " min"],
+  ["Screen saver", saver + " min"],
+  ["Finder hidden files", nixToggle(finder, "AppleShowAllFiles")],
+  ["Finder path bar", nixToggle(finder, "ShowPathbar")],
+  ["Finder status bar", nixToggle(finder, "ShowStatusBar")],
+  ["Finder new window", quoted(assignment(finder, "NewWindowTarget"))],
+  ["Screenshot format", quoted(assignment(macDefault, "screencapture.type"))],
+  ["Trackpad speed", quoted(assignment(macDefault, 'NSGlobalDomain."com.apple.trackpad.scaling"'))],
+  ["Mouse speed", quoted(assignment(macDefault, '".GlobalPreferences"."com.apple.mouse.scaling"'))],
+  ["Nix store cleanup", nixToggle(gc, "automatic")],
+  ["Nix cleanup schedule", [
+    ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][Number(assignment(gc, "interval.Weekday"))],
+    assignment(gc, "interval.Hour") + ":" + assignment(gc, "interval.Minute").padStart(2, "0"),
+  ].join(" ")],
+  ["Nix cleanup options", quoted(assignment(gc, "options"))],
+  ...stages.map((stage) => [quoted(stage), "Opt-in"]),
+  ["Network profile", quoted(networkProfile)],
+];
 
-${details("アプリの一覧と任意の配置・起動", [
-  `- Nix · ${list(macApps)}`,
-  `- Homebrew · ${list(brewApps)}`,
-  `- App Store · ${list(storeApps)}`,
-  `- その他のMac向けパッケージ · ${list(nixApps.filter((id) => !(id in nixGuiNames)))}、${list(captures(brew, /^brew "([^"]+)"/gm))}`,
-  ...[...windowsPackages].map(([source, packages]) => `- WindowsパッケージID(配布元${quoted(source)}) · ${list(packages)}`),
-  `- [任意のNix初回配置](docs/seed-apps.md) · ${list(seeds)}`,
-  `- [任意のユーザー領域へのNix配布・自動更新](docs/app-updates.md) · ${list(nixList(appNix, "user"))}`,
-  `- [任意のログイン時起動](docs/login-apps.md) · ${list(loginApps)}`,
-])}
-
-${details("CLI・言語・miseの一覧", [
-  `- Mac専用 · ${list(macOnly)}。Linux・WSLには${list(linuxExtra)}も入ります。WSL ${wslVersion}はUbuntu ${ubuntuVersion}を使います。`,
-  `- Apple Silicon専用 · ${list(appleSiliconTools)}`,
-  `- Nixの既定ランタイム · ${list(runtimes)}`,
-  `- miseのプロジェクト別の版指定 · ${list(mise.settings.idiomatic_version_file_enable_tools)}。自動導入は${onOff(mise.settings.auto_install)}。無効なバックエンドは${list(mise.settings.disable_backends)}。`,
-  "- [JavaScriptとPythonの版管理](docs/js-python-toolchain.md)",
-  ...groups,
-])}
-
-${details("エディタ・シェル・ターミナルの設定", [
-  `- Neovimのインデントは${nvimValue("shiftwidth")}、タブ幅は${nvimValue("tabstop")}。`,
-  `- ${list(editors)}は共通設定。エディタ文字サイズは${vsSetting("editor.fontSize")}、内蔵ターミナルは${vsSetting("terminal.integrated.fontSize")}。Macでの既定ターミナルプロファイルは${quoted(vsSetting("terminal.integrated.defaultProfile.osx"))}。`,
-  `- Ghosttyのテーマは${quoted(required(ghostty, /^theme = (.+)$/m))}、文字サイズは${required(ghostty, /^font-size = (\d+)$/m)}。WezTermのリンク元は${quoted(wezterm)}。`,
-  `- NixOSのログインシェルは${quoted(nixosShell)}。`,
-])}
-
-${details("OS設定の詳細", [
-  `- Mac · 外観は${quoted(appearance)}、アイコンは${quoted(assignment(macDefault, "NSGlobalDomain.AppleIconAppearanceTheme"))}。キーリピートの開始まで${Number(keyRepeat("InitialKeyRepeat")) * 15}ms。Dockは${quoted(assignment(macDefault, "dock.orientation"))}、自動非表示は${nixToggle(macDefault, "dock.autohide")}。ファイアウォールは${nixToggle(macSystem, "networking.applicationFirewall.enable")}、sudoのTouch IDは${nixToggle(macSystem, "security.pam.services.sudo_local.touchIdAuth")}。画面オフ${display}分、スクリーンセーバー${saver}分。`,
-  ...windows.lines,
-  `- Linux · NixOSのロケールは${quoted(assignment(nixos, "i18n.defaultLocale"))}、ファイアウォールは${nixToggle(nixos, "networking.firewall.enable")}、SSH受け付けの既定値は${nixosSsh}。`,
-  `- Mac · Finderの隠しファイル表示は${nixToggle(finder, "AppleShowAllFiles")}、パスバーは${nixToggle(finder, "ShowPathbar")}、ステータスバーは${nixToggle(finder, "ShowStatusBar")}。新規ウィンドウは${quoted(assignment(finder, "NewWindowTarget"))}。スクリーンショットは${quoted(assignment(macDefault, "screencapture.type"))}。トラックパッドの速度は${quoted(assignment(macDefault, 'NSGlobalDomain."com.apple.trackpad.scaling"'))}、マウスの速度は${quoted(assignment(macDefault, '".GlobalPreferences"."com.apple.mouse.scaling"'))}。`,
-  `- MacのNixストアの自動整理 · ${nixToggle(gc, "automatic")}。${["日", "月", "火", "水", "木", "金", "土"][Number(assignment(gc, "interval.Weekday"))]}曜${assignment(gc, "interval.Hour")}:${assignment(gc, "interval.Minute").padStart(2, "0")}、対象は${quoted(assignment(gc, "options"))}。`,
-  `- Macの任意機能 · ${list(stages)}。ネットワークの宣言済みプロファイルは${quoted(networkProfile)}。`,
-])}
-
-${details("ショートカット・フォント・Chrome拡張の設定", [
-  `- Karabiner · ${list(karabinerRules)}`,
-  ...otherSimpleKeys.map((mapping) => `- Karabiner · ${mapping}`),
-  `- [任意のMacアプリ切り替え](docs/orca-shortcuts.md) · ${shortcutModifiers}+割り当てキー(${shortcut.apps.map(({ name, key }) => `${quoted(key)} ${name}`).join(" · ")})`,
-  `- Ghosttyのフォント指定 · ${list(ghosttyFonts)}`,
-  `- [Chrome拡張の設定](docs/chrome-extensions.md) · ${list(extensionIds)}`,
-])}
-
-${details("AIツールと任意の連携", [
-  agentGroup,
-  "- 任意 · [Blender MCP](docs/blender-mcp.md)、[1PasswordのSSH・Git連携](docs/secrets.md#sshとgitのスイッチ)",
-].filter((line) => line !== undefined))}`;
+const inventory = [
+  details("Apps and optional startup", [
+    "**Mac via Nix**",
+    "",
+    table(["Name", "Purpose"], [
+      ...nixList(appNix, "nixpkgs").map((id) => macNixApps.has(id)
+        ? appRows([id])[0] : [quoted(id), toolPurpose(id)]),
+      ...nixList(appNix, "vendor").map((id) => {
+        const name = vendor[id].app.replace(/\.app$/, "");
+        return [name, appDetails(name).purpose];
+      }),
+    ]),
+    "",
+    "**Mac via Homebrew**",
+    "",
+    table(["Name", "Purpose"], appRows([...brewApps, ...brewTools])),
+    "",
+    "**Mac App Store**",
+    "",
+    table(["Name", "Purpose"], appRows(storeApps)),
+    "",
+    ...[...windowsPackages].flatMap(([source, packages]) => [
+      "**Windows via " + quoted(source) + "**",
+      "",
+      table(["Name and package ID", "Purpose"], packages.map((id) => {
+        const { name, purpose } = appDetails(id);
+        return [name + "<br><sub>" + quoted(id) + "</sub>", purpose];
+      })),
+      "",
+    ]),
+    "**Mac opt-ins**",
+    "",
+    table(["App", "Action"], [...appOptions].map(([name, actions]) => [name, actions.join(", ")])),
+    "",
+    "See [first-time app placement](docs/seed-apps.md), [automatic app updates](docs/app-updates.md), and [login apps](docs/login-apps.md).",
+    ...(userApps.length ? [] : ["", "No apps use automatic Nix updates."]),
+  ]),
+  details("CLI tools, languages, and mise", [
+    "Nix installs these tools on Mac, Linux, and WSL. Platform exceptions are marked.",
+    "",
+    table(["Tool", "Purpose"], [
+      ...[
+        ...toolGroups.map(({ group, names }) => [group, names] as const),
+        ["Apple silicon only", appleSiliconTools] as const,
+        ["Linux and WSL only", linuxExtra] as const,
+      ].flatMap(([category, names]) => [
+        ["**" + category + "**", ""],
+        ...toolRows(names),
+      ]),
+    ]),
+    "",
+    table(["Setting", "Value"], [
+      ["WSL", wslVersion + " with Ubuntu " + ubuntuVersion],
+      ["mise project version files", list(mise.settings.idiomatic_version_file_enable_tools)],
+      ["mise automatic install", onOff(mise.settings.auto_install)],
+      ["mise disabled backends", list(mise.settings.disable_backends)],
+    ]),
+    "",
+    "[JavaScript and Python version policy](docs/js-python-toolchain.md)",
+  ]),
+  details("Editors, shells, and terminals", [
+    table(["Setting", "Value"], [
+      ["Neovim indent", nvimValue("shiftwidth")],
+      ["Neovim tab width", nvimValue("tabstop")],
+      ["Cursor editor font size", cursorSetting("editor.fontSize")],
+      ["Cursor terminal font size", cursorSetting("terminal.integrated.fontSize")],
+      ["Cursor terminal profile (Mac)", quoted(cursorSetting("terminal.integrated.defaultProfile.osx"))],
+      ["Ghostty theme", quoted(required(ghostty, /^theme = (.+)$/m))],
+      ["Ghostty font size", required(ghostty, /^font-size = (\d+)$/m)],
+      ["WezTerm config link source", quoted(wezterm)],
+      ["NixOS login shell", quoted(nixosShell)],
+    ]),
+  ]),
+  details("OS settings", [
+    "**Mac**",
+    "",
+    table(["Setting", "Value"], macSettings),
+    "",
+    "**Windows**",
+    "",
+    table(["Setting", "Value"], windows),
+    "",
+    "**NixOS**",
+    "",
+    table(["Setting", "Value"], [
+      ["Locale", quoted(assignment(nixos, "i18n.defaultLocale"))],
+      ["Firewall", nixToggle(nixos, "networking.firewall.enable")],
+      ["SSH server", nixosSsh],
+    ]),
+  ]),
+  details("Shortcuts, fonts, and Chrome extensions", [
+    table(["Mac setting", "Value"], [
+      ["Raycast shortcut", raycastShortcut],
+      ["Caps Lock", list(capsLock)],
+      ...karabinerRules.map((rule) => ["Karabiner", rule]),
+      ...otherSimpleKeys.map((mapping) => ["Karabiner key", mapping]),
+      ...macFonts.map((name) => ["Nix font", quoted(name)]),
+      ...ghosttyFonts.map((name) => ["Ghostty font", name]),
+      ...(extensionIds.length ? extensionIds.map((id) => ["Chrome extension", quoted(id)]) : [["Chrome extensions", "None"]]),
+    ]),
+    "",
+    "[Optional app shortcuts](docs/orca-shortcuts.md) use " + shortcutModifiers + " plus the listed key.",
+    "",
+    table(["App", "Key"], shortcut.apps.map(({ name, key }) => [name, quoted(key)])),
+    "",
+    "[Chrome extension settings](docs/chrome-extensions.md)",
+  ]),
+  details("AI tools and optional integrations", [
+    table(["Tool", "Purpose"], [
+      ...agentLaunchers.map((name) => [name, "AI coding agent"]),
+      ...(toolGroups.find(({ group }) => group === "Agents")?.names ?? []).map((name) => [quoted(name), toolPurpose(name)]),
+      ["[Blender MCP](docs/blender-mcp.md)", "Control Blender from an agent (optional)"],
+      ["[1Password SSH and Git](docs/secrets.md#sshとgitのスイッチ)", "Sign in with 1Password (optional)"],
+    ]),
+  ]),
+].join("\n\n");
 
 const readme = read("README.md");
 const expected = generatedSection(readme, "INVENTORY", inventory);

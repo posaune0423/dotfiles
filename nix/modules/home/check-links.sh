@@ -2,17 +2,26 @@
 # Refuse to link over anything but our own links. $2 lists `target<TAB>source`:
 # a path below $HOME and the path below the dotfiles clone ($1) it links to.
 # Allowed: nothing there yet, a direct checkout link, or a Home Manager link.
+# $3 may list previous checkout sources for links that moved.
 set -eu
 
 CHECKOUT="$1"
 TABLE="$2"
+PREVIOUS="${3:-}"
 FAIL=0
 
-while IFS="$(printf '\t')" read -r target source; do
+TAB="$(printf '\t')"
+while IFS="$TAB" read -r target source; do
   path="$HOME/$target"
   if [ -L "$path" ]; then
-    case "$(readlink "$path")" in
+    link="$(readlink "$path")"
+    case "$link" in
       "$CHECKOUT/$source" | /nix/store/*-home-manager-files/*) continue ;;
+      "$CHECKOUT/"*)
+        if [ -n "$PREVIOUS" ] && grep -Fqx "$target$TAB${link#"$CHECKOUT/"}" "$PREVIOUS"; then
+          continue
+        fi
+        ;;
     esac
   elif [ ! -e "$path" ]; then
     continue

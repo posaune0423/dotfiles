@@ -170,6 +170,11 @@ jobs:
       - name: Install Nix
         uses: ./.github/actions/install-nix
 
+      - name: Compare the README Chrome inventory with Nix
+        run: |
+          /usr/bin/time -p bun scripts/readme-inventory.ts --verify-nix
+          bun test scripts/readme-inventory.test.ts -t "Chrome list"
+
       # The checks of the flake are assertions, so evaluating them runs them.
       - name: Evaluate every configuration and check
         run: |

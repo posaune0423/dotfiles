@@ -38,7 +38,7 @@ vim.opt.termguicolors = true
 vim.opt.winblend = 0 -- ウィンドウの不透明度
 vim.opt.pumblend = 0 -- ポップアップメニューの不透明度
 
--- Show whitespace characters like VSCode
+-- Show whitespace characters
 vim.opt.list = true
 vim.opt.listchars = {
   tab = "» ", -- Tab characters

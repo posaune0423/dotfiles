@@ -11,12 +11,12 @@ HOME="$WORK/home"
 TABLE="$WORK/build-dotfiles-links.tsv"
 PATH="$WORK/bin:$PATH"
 export HOME TABLE PATH
-mkdir -p "$CHECKOUT/scripts" "$CHECKOUT/.vscode" "$WORK/result" "$WORK/bin" "$HOME/Editor/User"
+mkdir -p "$CHECKOUT/scripts" "$CHECKOUT/.config/cursor" "$WORK/result" "$WORK/bin" "$HOME/Editor/User"
 cp "$REPO_ROOT/scripts/restore-dotfile-links.sh" "$CHECKOUT/scripts/"
 printf '#!/bin/sh\nprintf "%%s\\n" "$TABLE"\n' > "$WORK/bin/nix-store"
 chmod +x "$WORK/bin/nix-store"
-printf '.zshrc\t.zshrc\nEditor/User/settings.json\t.vscode/settings.json\nmissing\tmissing-source\nkeep\t.zshrc\n' > "$TABLE"
-touch "$CHECKOUT/.zshrc" "$CHECKOUT/.vscode/settings.json"
+printf '.zshrc\t.zshrc\nEditor/User/settings.json\t.config/cursor/settings.json\nmissing\tmissing-source\nkeep\t.zshrc\n' > "$TABLE"
+touch "$CHECKOUT/.zshrc" "$CHECKOUT/.config/cursor/settings.json"
 old=/nix/store/00000000000000000000000000000000-home-manager-files
 for name in .zshrc Editor/User/settings.json missing; do ln -s "$old/$name" "$HOME/$name"; done
 printf 'keep me\n' > "$HOME/keep"
@@ -42,7 +42,7 @@ if restore --repair-broken; then
 fi
 grep -Fq "[warn] missing: kept" "$WORK/out"
 [ "$(readlink "$HOME/.zshrc")" = "$CHECKOUT/.zshrc" ]
-[ "$(readlink "$HOME/Editor/User/settings.json")" = "$CHECKOUT/.vscode/settings.json" ]
+[ "$(readlink "$HOME/Editor/User/settings.json")" = "$CHECKOUT/.config/cursor/settings.json" ]
 [ "$(readlink "$HOME"/.dotfiles-backup/links.*/.zshrc)" = "$old/.zshrc" ]
 [ "$(readlink "$HOME"/.dotfiles-backup/links.*/Editor/User/settings.json)" = "$old/Editor/User/settings.json" ]
 [ "$(readlink "$HOME/missing")" = "$old/missing" ]
@@ -58,3 +58,17 @@ set -- "$HOME"/.dotfiles-backup/links.*
 [ "$#" -eq 2 ]
 [ "$(readlink "$HOME/missing")" = "$CHECKOUT/missing-source" ]
 echo "[ok] recovery previews, backs up, and restores only declared Home Manager links"
+
+CHECK_LINKS="$REPO_ROOT/nix/modules/home/check-links.sh"
+CURSOR_SETTINGS=Editor/User/settings.json
+printf '%s\t%s\n' "$CURSOR_SETTINGS" ".config/cursor/settings.json" > "$WORK/current"
+printf '%s\t%s\n' "$CURSOR_SETTINGS" ".vscode/settings.json" > "$WORK/previous"
+ln -sfn "$CHECKOUT/.vscode/settings.json" "$HOME/$CURSOR_SETTINGS"
+sh "$CHECK_LINKS" "$CHECKOUT" "$WORK/current" "$WORK/previous"
+[ "$(readlink "$HOME/$CURSOR_SETTINGS")" = "$CHECKOUT/.vscode/settings.json" ]
+ln -sfn "$CHECKOUT/.vscode/keybindings.json" "$HOME/$CURSOR_SETTINGS"
+if sh "$CHECK_LINKS" "$CHECKOUT" "$WORK/current" "$WORK/previous" > "$WORK/out" 2>&1; then
+  echo "[fail] accepted an undeclared previous target"; exit 1
+fi
+[ "$(readlink "$HOME/$CURSOR_SETTINGS")" = "$CHECKOUT/.vscode/keybindings.json" ]
+echo "[ok] link preflight accepts only the declared previous source"
