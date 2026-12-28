@@ -11,7 +11,7 @@ type Job = {
 };
 type Result = {
   kind: "success" | "failure" | "cancelled" | "shortage";
-  failures: Job[];
+  failures: Pick<Job, "name" | "conclusion">[];
 };
 type Evidence = {
   annotations(id: number): Promise<unknown>;
@@ -86,7 +86,8 @@ export async function assessJobs(workflow: Workflow, response: unknown, evidence
     throw new Error("Malformed or empty workflow jobs response");
   }
 
-  const unsuccessful = jobs.filter((job) => job.conclusion !== "success" && !(workflow === "ci" && job.conclusion === "skipped"));
+  const unsuccessful = jobs.filter((job) => job.conclusion !== "success" &&
+    !(job.conclusion === "skipped" && (workflow === "ci" || job.name === reportJob)));
   const isGateFailure = (job: Job) => workflow === "ci" && job.name === macGate && job.conclusion === "failure";
   const failures = unsuccessful.filter((job) => job.conclusion !== "cancelled" && !isGateFailure(job));
   if (failures.length > 0) return { kind: "failure", failures };
@@ -152,6 +153,33 @@ async function readPages(endpoint: string): Promise<unknown[][]> {
   return pages;
 }
 
+async function isCurrentTip(repo: string, branch: unknown, sha: unknown): Promise<boolean> {
+  if (typeof branch !== "string" || branch.length === 0 || typeof sha !== "string" || !/^[0-9a-f]{40}$/.test(sha)) {
+    return false;
+  }
+  try {
+    const tip: unknown = JSON.parse(await api(`${repo}/git/ref/heads/${encodeURIComponent(branch)}`));
+    return isRecord(tip) && tip.ref === `refs/heads/${branch}` &&
+      isRecord(tip.object) && tip.object.type === "commit" && tip.object.sha === sha;
+  } catch {
+    console.warn("Unable to verify the current branch tip.");
+    return false;
+  }
+}
+
+async function rerunIsAtTip(repo: string, run: Record<string, unknown>): Promise<boolean> {
+  // workflow_run sets GITHUB_REF_NAME to the default branch.
+  const defaultBranch = process.env.GITHUB_REF_NAME;
+  if (run.path === ".github/workflows/system.yml" || run.event === "push") {
+    return isCurrentTip(repo, defaultBranch, run.head_sha);
+  }
+  if (run.event === "workflow_dispatch") return isCurrentTip(repo, run.head_branch, run.head_sha);
+  if (run.event !== "pull_request" || !isRecord(run.head_repository)) return false;
+  const headRepo = run.head_repository.full_name;
+  if (typeof headRepo !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(headRepo)) return false;
+  return isCurrentTip(`repos/${headRepo}`, run.head_branch, run.head_sha);
+}
+
 async function main(): Promise<void> {
   const repo = `repos/${process.env.GITHUB_REPOSITORY}`;
   const evidence: Evidence = {
@@ -177,22 +205,32 @@ async function main(): Promise<void> {
     if (result.kind !== "shortage") return;
     // The workflow serializes handlers for this run id. A queued duplicate will
     // see the newer attempt (or that the rerun is already queued) in this read.
-    const latest = JSON.parse(await api(runPath));
-    if (shouldRerun(latest, runId, result)) await api(`${runPath}/rerun`, "--method", "POST");
+    const latest: unknown = JSON.parse(await api(runPath));
+    if (!isRecord(latest) || !shouldRerun(latest, runId, result)) return;
+    if (await rerunIsAtTip(repo, latest)) await api(`${runPath}/rerun`, "--method", "POST");
+    else console.log("Skipping rerun because the source commit is not the verified branch tip.");
     return;
   }
 
   if (process.argv[2] !== "report") throw new Error("Expected report or rerun");
   const runPath = `${repo}/actions/runs/${process.env.GITHUB_RUN_ID}`;
-  const result = await assessJobs("system", JSON.parse(await api(`${runPath}/jobs?filter=latest&per_page=100`)), evidence, true);
+  const needs: unknown = JSON.parse(process.env.SYSTEM_NEEDS ?? "{}");
+  const dependencies = isRecord(needs) ? Object.entries(needs) : [];
+  let result: Result;
+  try {
+    result = await assessJobs("system", JSON.parse(await api(`${runPath}/jobs?filter=latest&per_page=100`)), evidence, true);
+  } catch (error) {
+    const failures = dependencies.flatMap(([name, job]) =>
+      isRecord(job) && job.result === "failure" ? [{ name, conclusion: "failure" }] : []);
+    if (failures.length === 0) throw error;
+    console.warn("Unable to assess System jobs; reporting failures confirmed by workflow dependencies.");
+    result = { kind: "failure", failures };
+  }
   console.log(`System result: ${result.kind}`);
   if (result.kind !== "success" && result.kind !== "failure") return;
-  if (result.kind === "success") {
-    const needs = JSON.parse(process.env.SYSTEM_NEEDS ?? "{}");
-    if (!isRecord(needs) || Object.keys(needs).length === 0 ||
-        !Object.values(needs).every((job) => isRecord(job) && job.result === "success")) {
-      throw new Error("System job dependencies did not all succeed");
-    }
+  if (result.kind === "success" &&
+      (dependencies.length === 0 || !dependencies.every(([, job]) => isRecord(job) && job.result === "success"))) {
+    throw new Error("System job dependencies did not all succeed");
   }
   const plan = issuePlan(result.kind, await readPages(`${repo}/issues?state=open&per_page=100`));
   if (!plan) return;
@@ -202,6 +240,9 @@ async function main(): Promise<void> {
     const body = `\`just apply\`の前に直してください。\n\n${jobs}\n\n${process.env.GITHUB_SHA}\n${runUrl}`;
     if (plan.update === null) await api(`${repo}/issues`, "--method", "POST", "-f", `title=${issueTitle}`, "-f", `body=${body}`);
     else await api(`${repo}/issues/${plan.update}`, "--method", "PATCH", "-f", `body=${body}`);
+  } else if (plan.close.length > 0 && !await isCurrentTip(repo, process.env.GITHUB_REF_NAME, process.env.GITHUB_SHA)) {
+    console.log("Leaving failure issues open because the source commit is not the verified default branch tip.");
+    return;
   }
   for (const issue of plan.close) {
     await api(`${repo}/issues/${issue}`, "--method", "PATCH", "-f", "state=closed",

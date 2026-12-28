@@ -197,3 +197,190 @@ test("incomplete or malformed API data fails closed", async () => {
     expect(() => issuePlan("success", response)).toThrow();
   }
 });
+
+test("System only ignores a skipped report when classifying a runner shortage", async () => {
+  const response = structuredClone(systemJobs);
+  const report = response.jobs.find((job) => job.name === "Report the result")!;
+  report.conclusion = "skipped";
+  const result = await assessJobs("system", response, sources);
+  expect(result.kind).toBe("shortage");
+  expect(shouldRerun({ ...recordedRun, path: ".github/workflows/system.yml" }, recordedRun.id, result)).toBe(true);
+  response.jobs[1]!.conclusion = "skipped";
+  expect((await assessJobs("system", response, sources)).kind).toBe("failure");
+  response.jobs[1]!.conclusion = "success";
+  report.conclusion = "failure";
+  expect((await assessJobs("system", response, sources)).kind).toBe("failure");
+});
+
+test("the newest bot issue remains open when API pages arrive oldest first", () => {
+  expect(issuePlan("failure", [[openIssues[2]], [openIssues[1], openIssues[0], openIssues[3]]]))
+    .toEqual({ update: 95, close: [94, 93] });
+});
+
+const repository = "example/dotfiles";
+const commit = "a".repeat(40);
+const newerCommit = "b".repeat(40);
+const runEndpoint = `repos/${repository}/actions/runs/${recordedRun.id}`;
+const mainTip = `GET repos/${repository}/git/ref/heads/main`;
+const systemJobsRequest = `GET ${runEndpoint}/jobs?filter=latest&per_page=100`;
+const rerunRequest = `POST ${runEndpoint}/rerun`;
+const issueWrites = [95, 94, 93].map((number) => `PATCH repos/${repository}/issues/${number}`);
+const successfulNeeds = { build: { result: "success" } };
+const failedNeeds = { build: { result: "success" }, nixos: { result: "failure" } };
+
+function gitRef(branch: string, sha: string) {
+  return { ref: `refs/heads/${branch}`, object: { type: "commit", sha } };
+}
+
+function runReporter(
+  mode: "rerun" | "report",
+  responses: Record<string, unknown>,
+  needs = successfulNeeds,
+  run = { ...recordedRun, event: "push", head_branch: "main", head_sha: commit, head_repository: { full_name: repository } },
+) {
+  const cwd = mkdtempSync(join(tmpdir(), "dotfiles-workflow-result-"));
+  try {
+    writeFileSync(join(cwd, "gh"), `#!/usr/bin/env bun
+import { appendFileSync } from "node:fs";
+const [command, endpoint, ...args] = process.argv.slice(2);
+const method = args.includes("--method") ? args[args.indexOf("--method") + 1] : "GET";
+const key = \`\${method} \${endpoint}\`;
+appendFileSync("requests", JSON.stringify({ key, args }) + "\\n");
+if (command !== "api") process.exit(2);
+if (args.includes("--method")) process.exit(0);
+const responses = await Bun.file("responses.json").json();
+if (!(key in responses)) process.exit(1);
+console.log(typeof responses[key] === "string" ? responses[key] : JSON.stringify(responses[key]));
+`, { mode: 0o700 });
+    writeFileSync(join(cwd, "responses.json"), JSON.stringify({
+      [`GET ${runEndpoint}/attempts/1/jobs?per_page=100`]: run.event === "pull_request" ? ciShortage : systemJobs,
+      [`GET ${runEndpoint}`]: run,
+      [`GET repos/${repository}/check-runs/${systemJobs.jobs[0]!.id}/annotations?per_page=100`]: [shortageAnnotations],
+      [`GET repos/${repository}/check-runs/161638963745/annotations?per_page=100`]: [shortageAnnotations],
+      [`GET repos/${repository}/actions/jobs/161646971843/steps/3/logs`]: macCheckLog,
+      [`GET repos/${repository}/issues?state=open&per_page=100`]: [openIssues],
+      ...responses,
+    }));
+    writeFileSync(join(cwd, "event.json"), JSON.stringify({ workflow_run: run }));
+    const processResult = Bun.spawnSync([process.execPath, "--no-env-file", "--no-install", join(import.meta.dir, "workflow-result.ts"), mode], {
+      cwd,
+      env: {
+        PATH: `${cwd}:${dirname(process.execPath)}:${process.env.PATH}`,
+        GITHUB_REPOSITORY: repository,
+        GITHUB_REF_NAME: "main",
+        GITHUB_EVENT_PATH: join(cwd, "event.json"),
+        GITHUB_RUN_ID: String(run.id),
+        GITHUB_SHA: commit,
+        GITHUB_SERVER_URL: "https://example.invalid",
+        SYSTEM_NEEDS: JSON.stringify(needs),
+      },
+    });
+    const requests = readFileSync(join(cwd, "requests"), "utf8").trim().split("\n")
+      .map((line) => JSON.parse(line) as { key: string; args: string[] });
+    return {
+      exitCode: processResult.exitCode,
+      stderr: processResult.stderr.toString(),
+      requests: requests.map(({ key }) => key),
+      writes: requests.filter(({ key }) => !key.startsWith("GET ")),
+    };
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
+}
+
+function writeEndpoints(result: ReturnType<typeof runReporter>): string[] {
+  return result.writes.map(({ key }) => key);
+}
+
+const systemRun = {
+  ...recordedRun, path: ".github/workflows/system.yml", event: "push", head_branch: "main", head_sha: commit,
+  head_repository: { full_name: repository },
+};
+
+test("rerun rechecks the default branch tip immediately before posting", () => {
+  const result = runReporter("rerun", { [mainTip]: gitRef("main", commit) }, successfulNeeds, systemRun);
+  expect(result.exitCode).toBe(0);
+  expect(result.requests.slice(-3)).toEqual([`GET ${runEndpoint}`, mainTip, rerunRequest]);
+  expect(writeEndpoints(result)).toEqual([rerunRequest]);
+});
+
+test.each([
+  ["stale", { [mainTip]: gitRef("main", newerCommit) }],
+  ["unverifiable", {}],
+])("rerun leaves a %s default branch run alone", (_condition, responses) => {
+  const result = runReporter("rerun", responses, successfulNeeds, systemRun);
+  expect(result.exitCode).toBe(0);
+  expect(result.writes).toEqual([]);
+  expect(result.requests.at(-1)).toBe(mainTip);
+});
+
+const prRun = { ...systemRun, path: ".github/workflows/ci.yml", event: "pull_request", head_branch: "feature/topic" };
+const prTip = `GET repos/${repository}/git/ref/heads/feature%2Ftopic`;
+const currentPr = { [prTip]: gitRef("feature/topic", commit), [mainTip]: gitRef("main", newerCommit) };
+
+test("PR CI verifies its own head repository and branch tip before rerunning", () => {
+  const current = runReporter("rerun", currentPr, successfulNeeds, prRun);
+  expect(current.requests.slice(-2)).toEqual([prTip, rerunRequest]);
+  expect(writeEndpoints(current)).toEqual([rerunRequest]);
+});
+
+test("PR CI leaves a stale head run alone", () => {
+  const result = runReporter("rerun", { ...currentPr, [prTip]: gitRef("feature/topic", newerCommit) }, successfulNeeds, prRun);
+  expect(result.writes).toEqual([]);
+  expect(result.requests.at(-1)).toBe(prTip);
+});
+
+test("fork PR CI leaves an unverifiable head run alone even if the base has the same branch name", () => {
+  const fork = runReporter("rerun", currentPr, successfulNeeds, {
+    ...prRun, head_repository: { full_name: "someone/dotfiles" },
+  });
+  expect(fork.writes).toEqual([]);
+  expect(fork.requests.at(-1)).toBe("GET repos/someone/dotfiles/git/ref/heads/feature%2Ftopic");
+});
+
+const greenSystemJobs = structuredClone(systemJobs);
+greenSystemJobs.jobs[0]!.conclusion = "success";
+
+test("successful System closes bot issues when its commit is the verified default branch tip", () => {
+  const current = runReporter("report", { [systemJobsRequest]: greenSystemJobs, [mainTip]: gitRef("main", commit) });
+  expect(current.exitCode).toBe(0);
+  expect(writeEndpoints(current)).toEqual(issueWrites);
+  expect(current.requests.slice(-4)).toEqual([mainTip, ...issueWrites]);
+});
+
+test.each([
+  ["stale", { [mainTip]: gitRef("main", newerCommit) }],
+  ["unverifiable", {}],
+])("successful System leaves bot issues open when its commit is %s", (_condition, responses) => {
+  const result = runReporter("report", { [systemJobsRequest]: greenSystemJobs, ...responses });
+  expect(result.exitCode).toBe(0);
+  expect(result.writes).toEqual([]);
+  expect(result.requests.at(-1)).toBe(mainTip);
+});
+
+test("a failing System run still sends its report after the default branch advances", () => {
+  const response = structuredClone(systemJobs);
+  response.jobs[1]!.conclusion = "failure";
+  const result = runReporter("report", { [systemJobsRequest]: response, [mainTip]: gitRef("main", newerCommit) }, failedNeeds);
+  expect(result.exitCode).toBe(0);
+  expect(writeEndpoints(result)).toEqual(issueWrites);
+  expect(result.writes[0]!.args.join(" ")).toContain(`${response.jobs[1]!.name} (failure)`);
+});
+
+test("System reports a known dependency failure when Jobs API fails or is malformed", () => {
+  for (const responses of [{}, { [systemJobsRequest]: { total_count: 1, jobs: [{}] } }]) {
+    const result = runReporter("report", responses, failedNeeds);
+    expect(result.exitCode).toBe(0);
+    expect(writeEndpoints(result)).toEqual(issueWrites);
+    expect(result.writes[0]!.args.join(" ")).toContain("nixos (failure)");
+  }
+});
+
+test("System stops without writing if Jobs API fails and needs shows no failure", () => {
+  for (const responses of [{}, { [systemJobsRequest]: { total_count: 0, jobs: [] } }]) {
+    const result = runReporter("report", responses);
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr).toMatch(/GitHub API request failed|Malformed or empty workflow jobs response/);
+    expect(result.writes).toEqual([]);
+  }
+});
