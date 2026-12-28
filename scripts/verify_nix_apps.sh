@@ -120,8 +120,9 @@ check_probe
 
 BLOCKED="$CHECK_APPS/B.app/Contents/Info.plist"
 if [ "$(id -u)" -eq 0 ]; then
-  # Root can bypass a Unix mode restriction, so use a missing file instead.
+  # Root can bypass a Unix mode restriction, so try a dangling symlink.
   mv "$BLOCKED" "$PROBE/blocked"
+  ln -s missing.plist "$BLOCKED"
 else
   chmod a-w "$BLOCKED"
 fi
@@ -135,12 +136,22 @@ if grep -qF "$CHECK_APPS" "$PROBE/error"; then
 fi
 check_probe
 if [ "$(id -u)" -eq 0 ]; then
+  unlink "$BLOCKED"
   mv "$PROBE/blocked" "$BLOCKED"
 else
   chmod u+w "$BLOCKED"
 fi
 probe_snapshot > "$PROBE/before"
 "$APP_CHECK" "$CHECK_APPS"
+check_probe
+
+mkdir "$CHECK_APPS/C.app"
+ln -s missing-directory "$CHECK_APPS/C.app/Contents"
+probe_snapshot > "$PROBE/before"
+if "$APP_CHECK" "$CHECK_APPS" > "$PROBE/error" 2>&1; then
+  fail "the permission check treated a dangling Contents symlink as missing"
+fi
+grep -q 'C.app, aborting activation' "$PROBE/error" || fail "no diagnostic for malformed Contents"
 check_probe
 
 # Three small signed apps of the system. Each has nested bundles.
@@ -153,7 +164,13 @@ copy --dry-run "$SOURCE" "$TARGET" > "$TEST_ROOT/out"
 [ ! -e "$TARGET" ] || fail "a dry run created the folder"
 grep -q 'Ghostty.app/Contents/MacOS/ghostty' "$TEST_ROOT/out" || fail "a dry run does not list new files"
 
+# A failed sync may leave either part missing, or a bundle no longer in the source.
+mkdir -p "$TARGET/AppCleaner.app" "$TARGET/Ghostty.app/Contents" "$TARGET/Obsolete.app"
+snapshot > "$TEST_ROOT/before"
+"$APP_CHECK" "$TARGET"
+unchanged "checking incomplete apps changed the target before synchronization"
 copy "$SOURCE" "$TARGET"
+[ ! -e "$TARGET/Obsolete.app" ] || fail "synchronization left an obsolete incomplete app"
 [ -z "$(old_files "$TARGET")" ] || fail "a new copy has old timestamps"
 for app in AppCleaner Ghostty MonitorControl; do
   content "$SOURCE/$app.app" > "$TEST_ROOT/before"

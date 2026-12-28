@@ -1,3 +1,4 @@
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <sys/stat.h>
@@ -15,12 +16,18 @@ int main(int argc, char *argv[]) {
 
     int contents = openat(bundle, "Contents", O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
     if (contents == -1) {
+        // An interrupted copy can leave no probe file. Let synchronization
+        // repair or remove the incomplete bundle under the normal OS checks.
+        if (errno == ENOENT)
+            return 0;
         perror("open Contents");
         return 1;
     }
 
     struct stat info;
     if (fstatat(contents, "Info.plist", &info, AT_SYMLINK_NOFOLLOW) == -1) {
+        if (errno == ENOENT)
+            return 0;
         perror("stat Contents/Info.plist");
         return 1;
     }
