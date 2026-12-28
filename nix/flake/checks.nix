@@ -110,6 +110,19 @@
           pkgs.emptyFile;
 
         colima = lib.mkIf (pkgs.stdenv.hostPlatform.system == "aarch64-darwin") (
+          let
+            checkActivation = pkgs.writeShellScript "check-colima-activation" ''
+              set -eu
+              ${exampleHome.home.activation.checkColimaPlugins.data}
+            '';
+            readlinkWithoutOptions = pkgs.writeShellScriptBin "readlink" ''
+              if [ "$#" != 1 ]; then
+                echo "readlink in PATH does not support options" >&2
+                exit 1
+              fi
+              exec ${pkgs.coreutils}/bin/readlink "$1"
+            '';
+          in
           pkgs.runCommand "colima-cli" { nativeBuildInputs = [ pkgs.file pkgs.darwin.DarwinTools ]; } ''
             export HOME="$(mktemp -d)"
             export XDG_CONFIG_HOME="$HOME/config" XDG_CACHE_HOME="$HOME/cache"
@@ -118,10 +131,30 @@
             export DOCKER_CONFIG="$HOME/.docker" DOCKER_HOST="unix://$HOME/no-daemon.sock"
             unset DOCKER_CONTEXT
             mkdir -p "$DOCKER_CONFIG/cli-plugins" "$COLIMA_HOME"
+
+            newGenPath="$PWD/new-generation"
+            oldGenPath="$PWD/old-generation"
+            oldFiles="$(pwd -P)/old-files"
+            mkdir -p "$newGenPath" "$oldGenPath" "$oldFiles/.docker/cli-plugins"
+            ln -s "${exampleHome.home-files}" "$newGenPath/home-files"
+            ln -s "$oldFiles" "$oldGenPath/home-files"
+            check_plugins() {
+              PATH="${readlinkWithoutOptions}/bin:$PATH" oldGenPath="$1" newGenPath="$2" ${checkActivation}
+            }
+            check_plugins "" "$newGenPath"
             for plugin in docker-compose docker-buildx; do
-              ln -s "${exampleHome.home-files}/.docker/cli-plugins/$plugin" "$DOCKER_CONFIG/cli-plugins/$plugin"
+              ln -s "${exampleHome.home-files}/.docker/cli-plugins/$plugin" "$oldFiles/.docker/cli-plugins/$plugin"
+              ln -s "$oldFiles/.docker/cli-plugins/$plugin" "$DOCKER_CONFIG/cli-plugins/$plugin"
             done
-            ${pkgs.runtimeShell} ${../../scripts/colima-plugin-links.sh} check "${exampleHome.home-files}"
+            check_plugins "$oldGenPath" "$newGenPath"
+            if check_plugins "$oldGenPath" "$PWD/missing-generation"; then
+              echo "Accepted a missing new Home Manager generation" >&2
+              exit 1
+            fi
+            for plugin in docker-compose docker-buildx; do
+              ln -sf "${exampleHome.home-files}/.docker/cli-plugins/$plugin" "$DOCKER_CONFIG/cli-plugins/$plugin"
+            done
+            check_plugins "$PWD/missing-generation" "$newGenPath"
 
             ${pkgs.colima}/bin/colima version
             grep -Fq '${pkgs.krunkit}/bin' ${pkgs.colima}/bin/colima
