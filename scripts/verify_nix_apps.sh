@@ -130,6 +130,9 @@ if "$APP_CHECK" "$CHECK_APPS" > "$PROBE/error" 2>&1; then
   fail "the permission check continued after the second app was refused"
 fi
 grep -q 'B.app, aborting activation' "$PROBE/error" || fail "no actionable app permission error"
+if grep -qF "$CHECK_APPS" "$PROBE/error"; then
+  fail "the permission error exposed the full app path"
+fi
 check_probe
 if [ "$(id -u)" -eq 0 ]; then
   mv "$PROBE/blocked" "$BLOCKED"

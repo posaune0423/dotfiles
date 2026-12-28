@@ -9,7 +9,7 @@ int main(int argc, char *argv[]) {
 
     int bundle = open(argv[1], O_RDONLY | O_DIRECTORY | O_NOFOLLOW);
     if (bundle == -1) {
-        perror(argv[1]);
+        perror("open bundle");
         return 1;
     }
 

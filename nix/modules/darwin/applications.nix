@@ -19,14 +19,14 @@ let
   '';
   check = pkgs.writeShellScript "check-app-management" ''
     if [[ -L "$1" || ( -e "$1" && ( ! -d "$1" || ! -r "$1" || ! -x "$1" ) ) ]]; then
-      printf >&2 '[fail] cannot inspect app directory, aborting activation: %s\n' "$1"
+      printf >&2 '[fail] cannot inspect app directory, aborting activation: %s\n' "''${1##*/}"
       exit 1
     fi
 
     for bundle in "$1"/*.app; do
       [[ -d "$bundle" && ! -L "$bundle" ]] || continue
       if ! ${openForWrite}/bin/check-app-write-access "$bundle"; then
-        printf >&2 '[fail] could not check write access for %s, aborting activation\n' "$bundle"
+        printf >&2 '[fail] could not check write access for %s, aborting activation\n' "''${bundle##*/}"
         printf >&2 'If access was denied, check System Settings > Privacy & Security > App Management and retry.\n'
         exit 1
       fi
