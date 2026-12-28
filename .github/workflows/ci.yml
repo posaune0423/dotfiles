@@ -177,6 +177,13 @@ jobs:
           nix eval --impure --raw '.#darwinConfigurations.default.system.drvPath'
           nix eval --impure --raw '.#homeConfigurations.default.activationPackage.drvPath'
 
+      - name: Verify generated Darwin user checks with dummy commands
+        run: |
+          activate=$(mktemp)
+          trap 'rm "$activate"' EXIT
+          nix eval --raw '.#darwinConfigurations.ci.config.system.activationScripts.script.text' > "$activate"
+          sh scripts/verify_nix_users.sh "$activate"
+
       # Building the commands of `nix run` also lints their scripts.
       - name: Lint the commands
         run: nix build --no-link --print-build-logs '.#checks.x86_64-linux.commands'

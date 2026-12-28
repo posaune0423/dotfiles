@@ -29,8 +29,8 @@ fi
 if grep -q 'rsyncFlags' "$SYSTEM/activate"; then
   fail "nix-darwin's own copy step still runs"
 fi
-if grep -Eq 'SystemPolicyAppBundles|\.DS_Store' "$SYSTEM/activate"; then
-  fail "the app permission check still resets TCC or writes .DS_Store"
+if grep -Eq 'SystemPolicyAppBundles|SystemPolicySysAdminFiles|\.DS_Store' "$SYSTEM/activate"; then
+  fail "activate still contains an old TCC reset or an app metadata write"
 fi
 APP_CHECK="$(sed -n "s|^\(/nix/store/[^ ]*-check-app-management\) '/Applications/Nix Apps'\$|\1|p" "$SYSTEM/activate")"
 if [ ! -x "$APP_CHECK" ]; then
