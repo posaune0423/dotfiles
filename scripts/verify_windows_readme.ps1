@@ -64,7 +64,9 @@ await Bun.write(portFile, String(server.port));
         }
         $body
     }
-    Set-Alias -Name irm -Value Invoke-FixtureResponse -Scope Script -Force
+    # Windows PowerShell inherits irm with AllScope, which Set-Alias must preserve.
+    $irmOptions = (Get-Alias -Name irm -Scope Script).Options
+    Set-Alias -Name irm -Value Invoke-FixtureResponse -Option $irmOptions -Scope Script -Force
 
     function curl.exe {
         $uri = $args[-3]
