@@ -39,7 +39,7 @@ grep -qxF "$*" "$TEST_ROOT/running" && echo 'ASN:0x0-0x1-"App":'
 exit 0
 STUB
 chmod +x "$TEST_ROOT/bin/open" "$TEST_ROOT/bin/lsappinfo"
-for name in ActivityWatch superwhisper; do
+for name in ActivityWatch Obsidian; do
   make_app "$TEST_ROOT/nix apps/$name.app" "test.$name"
   make_app "$TEST_ROOT/apps/$name.app" "test.$name"
 done
@@ -62,14 +62,14 @@ expect() {
 
 : > "$TEST_ROOT/running"
 expect ActivityWatch "$TEST_ROOT/nix apps/ActivityWatch.app"
-expect superwhisper "$TEST_ROOT/nix apps/superwhisper.app"
+expect Obsidian "$TEST_ROOT/nix apps/Obsidian.app"
 expect "Two Words" "$TEST_ROOT/apps/Two Words.app"
 expect "User Only" "$TEST_ROOT/home/Applications/User Only.app"
 expect Missing ""
-printf '%s\n' 'find bundleid=test.ActivityWatch' 'find bundleid=test.superwhisper' > "$TEST_ROOT/running"
+printf '%s\n' 'find bundleid=test.ActivityWatch' 'find bundleid=test.Obsidian' > "$TEST_ROOT/running"
 expect ActivityWatch ""
-expect superwhisper ""
-echo "[ok] chooses the Nix copies of ActivityWatch and superwhisper and skips running bundles by ID"
+expect Obsidian ""
+echo "[ok] chooses the Nix copies of ActivityWatch and Obsidian and skips running bundles by ID"
 echo "[ok] tries system and user folders in order, skips missing apps, and requests background launch"
 
 : > "$TEST_ROOT/opened"

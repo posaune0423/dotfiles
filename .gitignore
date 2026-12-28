@@ -17,12 +17,10 @@ fish_variables
 # Raycast "Export" output: encrypted blob that still carries the access token.
 *.rayconfig
 
-# Superwhisper: private vocabulary and the settings folder built from it by
-# scripts/superwhisper-settings.sh. Only settings.json and modes/ are tracked.
-.config/superwhisper/settings.local.json
-.config/superwhisper/settings/
-# Last synced modes, last build, and the push/pull lock.
-.config/superwhisper/.state/
+# Local overrides, merged settings, and sync state can contain private data.
+/.config/*/settings.local.json
+/.config/*/settings/
+/.config/*/.state/
 
 # Karabiner-Elements writes a snapshot here whenever it rewrites karabiner.json.
 .config/karabiner/automatic_backups/

@@ -7,7 +7,7 @@
 1. ログアウトして入り直します。キーリピート、アイコンの見た目、言語、Spotlightのショートカットはログイン時に読み込まれます。
 2. ログインシェルをfishにするなら`chsh -s /run/current-system/sw/bin/fish`を実行します。`/nix`がマウントできないとログインシェルも動かなくなるので、心配なら標準のzshのままにします。
 3. Karabiner-Elementsを開き、ドライバー拡張と入力監視を許可します。Caps LockをControlにする設定は、許可したあとに効きます。
-4. Raycast、Superwhisper、MonitorControlなどを開き、求められた権限を許可します。SSHの鍵を1Passwordに移すなら、[この手順](#1passwordの鍵に切り替える)に進みます。
+4. RaycastやMonitorControlを開き、求められた権限を許可します。SSHの鍵を1Passwordに移すなら、[この手順](#1passwordの鍵に切り替える)に進みます。
 5. `~/.gitconfig.local`と、このMacだけのサービスを書く`~/.config/dotfiles-private/darwin.nix`を、必要なら置きます。
 6. `sudo brew services start tailscale`と`sudo tailscale up`で、リモート接続を用意します。
 7. Rustを使うなら`rustup default stable`を実行します。
@@ -15,23 +15,6 @@
 9. Dockに置くアプリを並べます。並びは設定に入れていないので、切り替えても消えません。
 10. アプリ切り替えのショートカットを使うなら、`just app-shortcuts apply`を実行します。
 11. Claude Code、Codex、HomebrewとApp Storeで入ったアプリにサインインし、必要なライセンスを有効化します。
-
-### Superwhisper
-
-初回は、Superwhisperを開く前にcloneで設定を生成します。Home Managerのリンク先に設定ファイルができます。
-
-```sh
-sh scripts/superwhisper-settings.sh build
-```
-
-Superwhisperを開いてから、モードを同期します。アプリが動いていれば、各スクリプトが処理中に終了し、処理後に開き直します。
-
-```sh
-sh scripts/superwhisper-modes.sh push --check
-sh scripts/superwhisper-modes.sh push
-```
-
-非公開の語彙は`.config/superwhisper/settings.local.json`に置きます。モードはアプリが読める実フォルダへコピーします。アプリ側でモードを編集済みなら、上書きの代わりに`sh scripts/superwhisper-modes.sh pull`で取り込めます。Home Managerが既存の設定フォルダを拒否した場合は、ローカルの語彙を取り込んでから設定フォルダを別名に退避し、もう一度有効化します。
 
 ### システム設定の画面で行うこと
 
@@ -84,7 +67,7 @@ NixOSの最初のパスワードは、[インストールの途中](new-linux.md
 2. 1Password、Chrome、Slackなど、アプリごとにサインインします。
 3. TailscaleとNordVPNを開き、サインインして、ドライバーやVPNの追加を許可します。
 4. Logi Options+を公式サイトから入れ、マウスとキーボードの割り当てを決めます。配布元のURLに版がなく、wingetのハッシュとすぐに合わなくなるので、自動では入れません。
-5. wingetにないものを、必要なら公式サイトから入れます。Raycast、Superwhisper、Dia、LINEが当たります。
+5. wingetにないものを、必要なら公式サイトから入れます。Raycast、Dia、LINEが当たります。
 6. `wsl -d dotfiles`で開いたLinuxの中で、[Linux](#linux)の手順に沿って、使う場合はClaude CodeとCodexをWSL内の`~/.local/bin`に公式のLinux用インストーラーで入れます。`claude --version`と`codex --version`で起動を確認してからサインインします。必要に応じてログインシェル、`~/.gitconfig.local`、Rustも設定します。[Claude CodeのWSL手順](https://code.claude.com/docs/en/setup#install-in-wsl)・[Codexの導入手順](https://learn.chatgpt.com/docs/codex/cli#install-codex)
 
 ### 設定の画面で行うこと

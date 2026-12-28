@@ -21,7 +21,6 @@ export type Lock = Record<string, App>;
  */
 const HOSTS: Record<string, number> = {
   "github.com": 4, // owner/repo/releases/download
-  "builds.superwhisper.com": 0,
   "cdn.zoom.us": 0,
   "desktop-release.notion-static.com": 0,
   "desktop.figma.com": 0,

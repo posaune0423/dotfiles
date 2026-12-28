@@ -27,8 +27,9 @@ in
   programs.fish.enable = true;
 
   networking.firewall.enable = true;
-  # Off unless the machine file sets services.openssh.enable. NixOS then also
-  # opens its port. Keys only, and never as root.
+  # Machine files can enable SSH. NixOS then also opens its port.
+  services.openssh.enable = lib.mkDefault false;
+  # Keys only, and never as root.
   services.openssh.settings = {
     PasswordAuthentication = false;
     KbdInteractiveAuthentication = false;

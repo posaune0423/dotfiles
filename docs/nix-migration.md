@@ -148,7 +148,7 @@ sh scripts/restore-dotfile-links.sh --repair-broken --dry-run
 sh scripts/restore-dotfile-links.sh --repair-broken
 ```
 
-復旧できるのは、一覧にあり、cloneに元ファイルが残っているHome Managerリンクです。古いリンクは`~/.dotfiles-backup/links.*/`に残します。その他のファイルやリンクは保持します。Nix storeとビルドの両方をすでに削除した場合は、[Home Managerの宣言](../nix/modules/home/)で対象と元ファイルを確認し、切れたリンクを別名に退避してから個別に張り直します。Superwhisperの設定の生成と実フォルダへのモード同期は[手動設定](manual-steps.md#superwhisper)を参照してください。
+復旧できるのは、一覧にあり、cloneに元ファイルが残っているHome Managerリンクです。古いリンクは`~/.dotfiles-backup/links.*/`に残します。その他のファイルやリンクは保持します。Nix storeとビルドの両方をすでに削除した場合は、[Home Managerの宣言](../nix/modules/home/)で対象と元ファイルを確認し、切れたリンクを別名に退避してから個別に張り直します。
 
 ### 2. 固定パスを書き換える
 

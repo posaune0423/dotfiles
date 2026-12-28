@@ -29,7 +29,6 @@ pkgs: {
     drawio # nixpkgs: rebuilt, older than the installed version
     monitorcontrol # nixpkgs: older, ad-hoc signed, needs accessibility access
     obsidian # nixpkgs: wrapping the app breaks its signature
-    superwhisper
   ];
 
   # Names in apps.json that `dotfiles-apps` puts into ~/Applications/Nix Apps and
@@ -52,6 +51,5 @@ pkgs: {
     "ngrok"
     "obsidian"
     "session-manager-plugin"
-    "superwhisper"
   ];
 }
