@@ -9,5 +9,4 @@
   "OpenDive"
   "Orca"
   "Raycast"
-  "superwhisper"
 ]

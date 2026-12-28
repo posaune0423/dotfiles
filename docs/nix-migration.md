@@ -61,7 +61,7 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、ツールも12個のアプリも(うち6個は定義だけで、入れるのはまだHomebrew)すべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.json`、システムごと)も固定します。インストールスクリプトは実行しません。
+`nix/packages`のものは、ツールも11個のアプリも(うち6個は定義だけで、入れるのはまだHomebrew)すべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.json`、システムごと)も固定します。インストールスクリプトは実行しません。
 
 Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公式インストールに切り替える)を使います。
 
@@ -148,7 +148,7 @@ sh scripts/restore-dotfile-links.sh --repair-broken --dry-run
 sh scripts/restore-dotfile-links.sh --repair-broken
 ```
 
-復旧できるのは、一覧にあり、cloneに元ファイルが残っているHome Managerリンクです。古いリンクは`~/.dotfiles-backup/links.*/`に残します。その他のファイルやリンクは保持します。Nix storeとビルドの両方をすでに削除した場合は、[Home Managerの宣言](../nix/modules/home/)で対象と元ファイルを確認し、切れたリンクを別名に退避してから個別に張り直します。Superwhisperの設定の生成と実フォルダへのモード同期は[手動設定](manual-steps.md#superwhisper)を参照してください。
+復旧できるのは、一覧にあり、cloneに元ファイルが残っているHome Managerリンクです。古いリンクは`~/.dotfiles-backup/links.*/`に残します。その他のファイルやリンクは保持します。Nix storeとビルドの両方をすでに削除した場合は、[Home Managerの宣言](../nix/modules/home/)で対象と元ファイルを確認し、切れたリンクを別名に退避してから個別に張り直します。
 
 ### 2. 固定パスを書き換える
 
@@ -318,7 +318,7 @@ done
 
 1. `just update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。更新の早いものがあるので、週1回を勧めます。
 2. Homebrewに残した6個のアプリ(Discord、Figma、Notion、Slack、Telegram、Zoom)を、いつNixに移すか。人が操作しなくても新しい版が入る仕組みと、6個の定義は用意してあります。有効にする順番は[app-updates.md](app-updates.md)にあります。
-3. Homebrewのcaskのうち、自分で更新する19個を、Nixが1回だけ置く方法に替えるか([自分で更新するアプリを、Nixで1回だけ置く](seed-apps.md))。`stages.seedApps`を`true`にすると替わります。Discord、Figma、Notion、Slack、Telegramは2の方法でも入れられますが、1つのアプリに使えるのはどちらか片方です。`nix/apps.nix`の`user`で管理するアプリは`Brewfile`から外します。同じMacで初回配置も有効にする場合は、そのアプリを`nix/packages/seeds.json`から外します。
+3. Homebrewのcaskのうち、自分で更新する18個を、Nixが1回だけ置く方法に替えるか([自分で更新するアプリを、Nixで1回だけ置く](seed-apps.md))。`stages.seedApps`を`true`にすると替わります。Discord、Figma、Notion、Slack、Telegramは2の方法でも入れられますが、1つのアプリに使えるのはどちらか片方です。`nix/apps.nix`の`user`で管理するアプリは`Brewfile`から外します。同じMacで初回配置も有効にする場合は、そのアプリを`nix/packages/seeds.json`から外します。
 
 ## プロジェクトの道具
 
@@ -329,10 +329,10 @@ done
 | 入手元 | CLIツールとフォント | Macアプリ |
 |---|---|---|
 | nixpkgs | 100 | 2 |
-| `nix/packages` | 18 | 6 |
+| `nix/packages` | 18 | 5 |
 | CLIの公式インストール | 2 | 0 |
 | llm-agents.nix | 0 | 0 |
-| Homebrew | 1(`tailscale`) | 25 |
+| Homebrew | 1(`tailscale`) | 24 |
 | App Store | 0 | 7 |
 | mise | 0 | 0 |
 
@@ -355,7 +355,7 @@ done
 | `drawio` | 32.8.0 | `apps.json` | `drawio` | 33.0.9 | nixpkgs版は作り直したもので、今より古い |
 | `monitorcontrol` | 4.4.0 | `apps.json` | `monitorcontrol` | 4.4.0 | nixpkgs版は古く、開発元の署名がないのでアクセシビリティの許可が外れる |
 | `obsidian` | 1.14.5 | `apps.json` | `obsidian` | 1.16.2 | nixpkgs版は包み直しで開発元の署名が壊れる |
-| `superwhisper` | 3.4.0 | `apps.json` | `superwhisper` | 3.9.1 | nixpkgsに無い |
+| `superwhisper` | 3.4.0 | 当時は`apps.json` | `superwhisper` | 3.9.1 | nixpkgsに無かったため定義を追加。後の版で管理対象から除外 |
 | `discord` | 0.0.427 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
 | `slack` | 4.53.304 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |
 | `figma` | 126.13.7 | Homebrew | - | - | 外部の内容を表示し、自分で更新する。定義は`apps.json`にあり、移す手順は[app-updates.md](app-updates.md) |

@@ -37,13 +37,6 @@
     },
     "team": "6JSW4SJWN9"
   },
-  "superwhisper": {
-    "version": "3.9.1",
-    "url": "https://builds.superwhisper.com/v3.9.1/superwhisper.zip",
-    "sha256": "203f3e8491146cedc85e5a6264a98d6c24d93cbd49a9a9a03d4243d0451e7559",
-    "app": "superwhisper.app",
-    "team": "XDP69BYUP9"
-  },
   "discord": {
     "version": "0.0.429",
     "url": "https://stable.dl2.discordapp.net/distro/app/stable/osx/universal/0.0.429/Discord.dmg",

@@ -90,14 +90,9 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   corresponding existing login items before enabling it (`docs/login-apps.md`).
 - For Raycast, track only defaults-domain keys and script commands. Keep the encrypted database,
   export archives, and access-token config local.
-- Keep private Superwhisper vocabulary in `.config/superwhisper/settings.local.json`. Use
-  `scripts/superwhisper-settings.sh build` to write the merged settings. A running app overwrites
-  edits from memory. Use `scripts/superwhisper-app.sh` to quit it before writing and relaunch it
-  afterward if it was running. Sync modes with `scripts/superwhisper-modes.sh push` or `pull`.
-  Keep the app's `modes/` as a real directory so the app can list it.
-- Include changes to `.config/karabiner/karabiner.json`, `.config/nvim/{lazy-lock,lazyvim}.json`,
-  and `.config/superwhisper/modes/*.json` only for intentional app changes. Review the semantic
-  diff and preserve app formatting. Replace Fish completions with output from their owning tools.
+- Include changes to `.config/karabiner/karabiner.json` and `.config/nvim/{lazy-lock,lazyvim}.json`
+  only for intentional app changes. Review the semantic diff and preserve app formatting.
+  Replace Fish completions with output from their owning tools.
 - Leave ignored local state untracked, including Fish variables and local completions,
   `.nvimlog`, `.agents/memory/`, and Karabiner backups. Treat local task notes as scratch work.
 
@@ -148,7 +143,6 @@ Run the checks that cover the change.
 | macOS defaults | `sh scripts/verify_macos_defaults.sh` |
 | macOS login apps | `sh scripts/verify_login_apps.sh` |
 | macOS app shortcuts | `bun test scripts/macos-app-shortcuts.test.ts` |
-| Superwhisper settings | `sh scripts/verify_superwhisper_settings.sh` |
 
 Check changed behavior directly. Report local checks, CI, and live login-shell or app smoke
 tests separately. State when a live check was skipped.

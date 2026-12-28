@@ -105,9 +105,6 @@ jobs:
       - name: Verify Brewfile ownership
         run: sh scripts/verify_brewfile.sh
 
-      - name: Verify Superwhisper settings merge and links
-        run: sh scripts/verify_superwhisper_settings.sh
-
       - name: Verify recovery of declared Home Manager links
         run: sh scripts/verify_link_recovery.sh
 
@@ -165,6 +162,7 @@ jobs:
         run: |
           bun scripts/start-files.ts
           bun scripts/readme-inventory.ts
+          bun test scripts/readme-inventory.test.ts
 
       - name: Verify the update check
         run: bun test scripts/app-update-check.test.ts

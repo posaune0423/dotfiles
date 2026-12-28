@@ -104,25 +104,23 @@ Windows Updateを済ませ、Microsoft Storeを一度開き、空き容量を35G
 | アプリ | Macは`Ghostty`、`Obsidian`、`Raycast`、Windowsは`Chrome`、`Windows Terminal` |
 | CLI・言語 | Mac・Linux・WSLに`ripgrep`、`git`、`mise`、`nodejs_26`、`python3 + pip` |
 | エディタ・シェル | `fish`、`neovim`、`Code`、`Cursor`の共通設定 |
-| OS設定 | Macは`Dark`とキーリピート15ms、Windowsは隠しファイルと拡張子を表示 |
+| OS設定 | Macは`Dark`とキーリピート15ms、Windowsでは隠しファイルと拡張子の表示は両方オン |
 | キー | MacのRaycastはControl+Space、Caps Lockは`left_control` |
 | フォント | Macに`nerd-fonts.symbols-only`、`udev-gothic-nf` |
 | Chrome拡張 | 共有一覧は空(0件) |
 | AI連携 | Claude Code、Codex、`apm`、`playwright-cli` |
 
-Macはnix-darwinとHome Manager、Linux・WSLはHome Manager、Windows側はwingetで構成します。任意の機能と設定値は以下で確認できます。
-
 <details>
 <summary>アプリの一覧と任意の配置・起動</summary>
 
-- Nix · `AppCleaner`、`Ghostty`、`ActivityWatch`、`Blender`、`draw.io`、`MonitorControl`、`Obsidian`、`superwhisper`。配置先は`/Applications/Nix Apps`。
+- Nix · `AppCleaner`、`Ghostty`、`ActivityWatch`、`Blender`、`draw.io`、`MonitorControl`、`Obsidian`
 - Homebrew · `1Password`、`Firefox`、`Google Chrome`、`NordVPN`、`Dia`、`discord`、`figma`、`notion`、`slack`、`telegram`、`zoom`、`ChatGPT`、`Claude`、`Cursor`、`Orca`、`azooKey`、`BlackHole 2ch`、`Karabiner-Elements`、`Logi Options+`、`granola`、`OBS Studio`、`Raycast`、`signal`、`Spark Desktop`
 - App Store · `Bitwarden`、`Keynote`、`LINE`、`Numbers`、`Numbers Creator Studio`、`Pages`、`Xcode`
 - その他のMac向けパッケージ · `android-tools`、`antigravity-cli`、`ngrok`、`ssm-session-manager-plugin`、`tailscale`
-- WindowsのwingetパッケージID · `ActivityWatch.ActivityWatch`、`AgileBits.1Password`、`AgileBits.1Password.CLI`、`Anthropic.Claude`、`Anysphere.Cursor`、`Bitwarden.Bitwarden`、`BlenderFoundation.Blender`、`Discord.Discord`、`Figma.Figma`、`Git.Git`、`Google.Chrome`、`JGraph.Draw`、`Microsoft.WindowsTerminal`、`Mozilla.Firefox`、`NordSecurity.NordVPN`、`Notion.Notion`、`Obsidian.Obsidian`、`OBSProject.OBSStudio`、`OpenAI.ChatGPT`、`OpenWhisperSystems.Signal`、`Readdle.Spark`、`SlackTechnologies.Slack`、`Tailscale.Tailscale`、`Telegram.TelegramDesktop`、`Zoom.Zoom`
+- WindowsパッケージID(配布元`winget`) · `ActivityWatch.ActivityWatch`、`AgileBits.1Password`、`AgileBits.1Password.CLI`、`Anthropic.Claude`、`Anysphere.Cursor`、`Bitwarden.Bitwarden`、`BlenderFoundation.Blender`、`Discord.Discord`、`Figma.Figma`、`Git.Git`、`Google.Chrome`、`JGraph.Draw`、`Microsoft.WindowsTerminal`、`Mozilla.Firefox`、`NordSecurity.NordVPN`、`Notion.Notion`、`Obsidian.Obsidian`、`OBSProject.OBSStudio`、`OpenAI.ChatGPT`、`OpenWhisperSystems.Signal`、`Readdle.Spark`、`SlackTechnologies.Slack`、`Tailscale.Tailscale`、`Telegram.TelegramDesktop`、`Zoom.Zoom`
 - [任意のNix初回配置](docs/seed-apps.md) · `1Password`、`ChatGPT`、`Claude`、`discord`、`figma`、`Firefox`、`Google Chrome`、`granola`、`Cursor`、`notion`、`OBS Studio`、`Orca`、`Raycast`、`Spark Desktop`、`signal`、`slack`、`telegram`、`Dia`
 - [任意のユーザー領域へのNix配布・自動更新](docs/app-updates.md) · 空
-- [任意のログイン時起動](docs/login-apps.md) · `1Password`、`ActivityWatch`、`Dia`、`Granola`、`OpenDive`、`Orca`、`Raycast`、`superwhisper`
+- [任意のログイン時起動](docs/login-apps.md) · `1Password`、`ActivityWatch`、`Dia`、`Granola`、`OpenDive`、`Orca`、`Raycast`
 
 </details>
 
@@ -130,9 +128,10 @@ Macはnix-darwinとHome Manager、Linux・WSLはHome Manager、Windows側はwing
 <summary>CLI・言語・miseの一覧</summary>
 
 - Mac専用 · `mas`、`memo`、`remindctl`、`screenresolution`。Linux・WSLには`zsh`、`less`も入ります。WSL 3.0.5はUbuntu 24.04.5を使います。
+- Apple Silicon専用 · `krunkit`、`colima-local`
 - Nixの既定ランタイム · `nodejs_26`、`pnpm_10`、`bun`、`deno`、`tsx`、`turbo`、`python3 + pip`、`python315`、`uv`、`rustup`、`ruby_4_0`、`go`、`jdk27`、`kotlin`
 - miseのプロジェクト別の版指定 · `ruby`、`node`、`python`、`pnpm`、`bun`、`yarn`。自動導入はオン。無効なバックエンドは`vfox`。
-- Rustのツールチェーン導入は任意です。Vite+を別途入れた場合は`vp env off`を使います。[JavaScriptとPythonの版管理](docs/js-python-toolchain.md)
+- [JavaScriptとPythonの版管理](docs/js-python-toolchain.md)
 - ファイル · `bat`、`eza`、`fd`、`ripgrep`、`yazi`、`zoxide`、`viu`、`tree`
 - テキスト・データ · `jq`、`sd`、`choose`、`cmark-gfm`、`duckdb`
 - Git · `git`、`gh`、`hub`、`delta`、`difftastic`、`lazygit`、`ghq`、`tig`、`git-filter-repo`、`git-lfs`、`gitleaks`
@@ -153,10 +152,10 @@ Macはnix-darwinとHome Manager、Linux・WSLはHome Manager、Windows側はwing
 <details>
 <summary>エディタ・シェル・ターミナルの設定</summary>
 
-- NeovimはLazyVimを使います。インデントは2、タブ幅は2。
+- Neovimのインデントは2、タブ幅は2。
 - `Code`、`Cursor`は共通設定。エディタ文字サイズは11、内蔵ターミナルは12。Macでの既定ターミナルプロファイルは`fish`。
-- Ghosttyのテーマは`Cursor Dark`、文字サイズは13。WezTerm設定も同梱します。
-- MacはOS同梱のzshを使います。NixOSではfishがログインシェルです。Mac、NixOS以外のLinux、WSLでは任意で切り替えます。
+- Ghosttyのテーマは`Cursor Dark`、文字サイズは13。WezTermのリンク元は`.config/wezterm`。
+- NixOSのログインシェルは`fish`。
 
 </details>
 
@@ -164,11 +163,11 @@ Macはnix-darwinとHome Manager、Linux・WSLはHome Manager、Windows側はwing
 <summary>OS設定の詳細</summary>
 
 - Mac · 外観は`Dark`、アイコンは`RegularDark`。キーリピートの開始まで150ms。Dockは`right`、自動非表示はオン。ファイアウォールはオン、sudoのTouch IDはオン。画面オフ30分、スクリーンセーバー20分。
-- Windows · 隠しファイルと拡張子を表示、ダークモード、最短・最速のキーリピート、Caps LockはControl、タスクバーは自動非表示、全ネットワークのファイアウォールを有効化。画面オフは最長30分、ロックは最長20分。
-- Linux · NixOSのロケールは`en_US.UTF-8`、ファイアウォールはオン、SSH受け付けは既定オフ。UbuntuなどのLinuxとWSLにはホームの設定を適用します。
-- Mac · Finderは隠しファイル、パスバー、ステータスバーを表示。新規ウィンドウは`Home`。スクリーンショットは`jpg`。トラックパッドの速度は`8.5`、マウスの速度は`1.5`。
+- Windows · 隠しファイルと拡張子の表示は両方オン。ダークモードはアプリとシステムの両方でオン。キーリピートは待ち時間が最短、速度は最速。全ネットワークのファイアウォールはオン。
+- Windows · Caps Lockは左Control。タスクバーの自動非表示はオン。画面オフまで最長30分、スクリーンセーバーによるロックまで最長20分。
+- Linux · NixOSのロケールは`en_US.UTF-8`、ファイアウォールはオン、SSH受け付けの既定値はオフ。
+- Mac · Finderの隠しファイル表示はオン、パスバーはオン、ステータスバーはオン。新規ウィンドウは`Home`。スクリーンショットは`jpg`。トラックパッドの速度は`8.5`、マウスの速度は`1.5`。
 - MacのNixストアの自動整理 · オン。日曜3:15、対象は`--delete-older-than 14d`。
-- WindowsのDSCリソース · Show hidden files and file extensions · Dark mode · Fastest key repeat, after the shortest wait · Caps Lock is Control · Taskbar hides itself · Display turns off after 30 minutes at most · Locks after 20 minutes at most · Firewall on for every network
 - Macの任意機能 · `appUpdates`、`loginApps`、`seedApps`、`tailscaled`、`networkProfile`。ネットワークの宣言済みプロファイルは`balanced-ethernet`。
 
 </details>
@@ -177,8 +176,8 @@ Macはnix-darwinとHome Manager、Linux・WSLはHome Manager、Windows側はwing
 <summary>ショートカット・フォント・Chrome拡張の設定</summary>
 
 - Karabiner · `Tap CMD to toggle Kana/Eisuu`、`Exchange semicolon and colon`、`Window management via Raycast (Spectacle key layout)`
-- [任意のMacアプリ切り替え](docs/orca-shortcuts.md) · Control+Option+Shift+Command+割り当てキー(`D` Dia · `G` Ghostty · `S` Spark Desktop · `C` ChatGPT · `L` Claude · `O` Orca · `A` Calendar · `T` Telegram · `K` Slack · `F` Figma · `N` Notion · `B` Obsidian · `I` Finder · `E` Google Chrome · `Y` System Settings)
-- Ghosttyのフォント指定 · `Monaco Nerd Font CodingAgent`、`PlemolJP Console NF`。必要なフォントは別途導入します。
+- [任意のMacアプリ切り替え](docs/orca-shortcuts.md) · ⌃⌥⇧⌘+割り当てキー(`D` Dia · `G` Ghostty · `S` Spark Desktop · `C` ChatGPT · `L` Claude · `O` Orca · `A` Calendar · `T` Telegram · `K` Slack · `F` Figma · `N` Notion · `B` Obsidian · `I` Finder · `E` Google Chrome · `Y` System Settings)
+- Ghosttyのフォント指定 · `Monaco Nerd Font CodingAgent`、`PlemolJP Console NF`
 - [Chrome拡張の設定](docs/chrome-extensions.md) · 空
 
 </details>
@@ -186,9 +185,8 @@ Macはnix-darwinとHome Manager、Linux・WSLはHome Manager、Windows側はwing
 <details>
 <summary>AIツールと任意の連携</summary>
 
-- MacはClaude CodeとCodexを公式版で導入。Linux・WSLはNixの起動コマンドがユーザー領域の公式版を呼びます。
 - エージェント · `aiand-cli`、`apm`、`opencli`、`playwright-cli`、`higgsfield-cli`、`ctx7`
-- 任意 · [Blender MCP](docs/blender-mcp.md)、Superwhisperのローカル語彙とモードの同期、[1PasswordのSSH・Git連携](docs/secrets.md#sshとgitのスイッチ)
+- 任意 · [Blender MCP](docs/blender-mcp.md)、[1PasswordのSSH・Git連携](docs/secrets.md#sshとgitのスイッチ)
 
 </details>
 
