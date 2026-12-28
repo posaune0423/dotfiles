@@ -62,6 +62,66 @@ test("the unmodified declarations match the checked-in README", () => {
   expect(check.exitCode).toBe(0);
 });
 
+test("the Apple Silicon CLI list includes its driver and local Colima command", () => {
+  expect(fixtureReadme()).toContain("- Apple Silicon専用 · `krunkit`、`colima-local`");
+  expect(run().exitCode).toBe(0);
+});
+
+function evaluateAppleSiliconTools(nix: string): string[] {
+  // Evaluate the real list with names in place of packages. No nixpkgs import or build is needed.
+  const source = readFileSync(join(fixture, "nix/tools.nix"), "utf8");
+  const packageNames = source.match(/[a-zA-Z_][\w-]*/g) ?? [];
+  const packages = Object.fromEntries(packageNames.map((name) => [name, name]));
+  const expression = `{ path }:
+    let packages = builtins.fromJSON ${JSON.stringify(JSON.stringify(packages))};
+    in import (builtins.toPath path) (packages // {
+      dotfiles = packages;
+      lib.optionals = condition: items: if condition then items else [];
+      lib.lowPrio = package: package;
+      stdenv.hostPlatform = { isDarwin = true; system = "aarch64-darwin"; };
+      python3.withPackages = _: "python3 + pip";
+      writeShellApplication = args: args.name;
+    })`;
+  const evaluated = Bun.spawnSync([nix, "--eval", "--strict", "--json", "--expr", expression,
+    "--argstr", "path", join(fixture, "nix/tools.nix")]);
+  expect(evaluated.stderr.toString()).toBe("");
+  expect(evaluated.exitCode).toBe(0);
+  return JSON.parse(evaluated.stdout.toString());
+}
+
+for (const { name, anchor, change, output } of [
+  { name: "after krunkit on Apple Silicon", anchor: "  krunkit\n", change: "  krunkit\n  wget\n",
+    output: "- Apple Silicon専用 · `krunkit`、`wget`、`colima-local`" },
+  { name: "on the same line as ctx7", anchor: "  ctx7\n", change: "  ctx7 wget\n",
+    output: "`ctx7`、`wget`" },
+]) {
+  test(`wget ${name} makes the inventory stale and is listed after regeneration`, () => {
+    const path = "nix/tools.nix";
+    const original = read(path);
+    const nix = Bun.which("nix-instantiate");
+    const baseline = nix ? evaluateAppleSiliconTools(nix) : [];
+    expect(original).toContain(anchor);
+    write(path, original.replace(anchor, change));
+    try {
+      if (nix) {
+        const tools = evaluateAppleSiliconTools(nix);
+        expect(tools).toHaveLength(baseline.length + 1);
+        expect(tools).toContain("wget");
+      }
+      const before = fixtureReadme();
+      const check = run();
+      const regenerate = run("--write");
+      expect({ check: check.exitCode, regenerate: regenerate.exitCode, updated: fixtureReadme() !== before })
+        .toEqual({ check: 1, regenerate: 0, updated: true });
+      expect(fixtureReadme()).toContain(output);
+      expect(run().exitCode).toBe(0);
+    } finally {
+      write(path, original);
+      write("README.md", read("README.md"));
+    }
+  });
+}
+
 test("a login app after a bracketed comment appears in the README inventory", () => {
   const path = "nix/login-apps.nix";
   const original = read(path);
@@ -102,12 +162,21 @@ for (const { name, path, anchor, extra, diagnostic, output } of [
     diagnostic: "networking.nftables.enable",
   },
   {
+    name: "an additional NixOS setting after a block comment", path: "nix/modules/nixos/default.nix",
+    anchor: "programs.fish.enable = true;", extra: " /* firewall backend */ networking.nftables.enable = true;",
+    diagnostic: "networking.nftables.enable",
+  },
+  {
     name: "an additional Homebrew cask on the same line", path: ".config/homebrew/Brewfile",
     anchor: 'cask "firefox"', extra: '; cask "rectangle"', diagnostic: "rectangle",
   },
   {
     name: "an additional CLI tool before the first group", path: "nix/tools.nix",
     anchor: "pkgs: with pkgs; [\n", extra: "  dotfiles.example-cli\n", diagnostic: "example-cli",
+  },
+  {
+    name: "an unsupported CLI expression in the Apple Silicon list", path: "nix/tools.nix",
+    anchor: "  krunkit\n", extra: "  (builtins.head [ wget ])\n", diagnostic: "nix/tools.nix",
   },
   {
     name: "an additional Windows DSC script", path: "start/windows.winget", anchor: "resources:\n",

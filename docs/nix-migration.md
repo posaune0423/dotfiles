@@ -318,7 +318,7 @@ done
 
 1. `just update`を、誰がどの頻度で実行するか。決めるまで、Nixのツールとアプリは自動では上がりません。更新の早いものがあるので、週1回を勧めます。
 2. Homebrewに残した6個のアプリ(Discord、Figma、Notion、Slack、Telegram、Zoom)を、いつNixに移すか。人が操作しなくても新しい版が入る仕組みと、6個の定義は用意してあります。有効にする順番は[app-updates.md](app-updates.md)にあります。
-3. Homebrewのcaskのうち、自分で更新する19個を、Nixが1回だけ置く方法に替えるか([自分で更新するアプリを、Nixで1回だけ置く](seed-apps.md))。`stages.seedApps`を`true`にすると替わります。Discord、Figma、Notion、Slack、Telegramは2の方法でも入れられますが、1つのアプリに使えるのはどちらか片方です。`nix/apps.nix`の`user`で管理するアプリは`Brewfile`から外します。同じMacで初回配置も有効にする場合は、そのアプリを`nix/packages/seeds.json`から外します。
+3. Homebrewのcaskのうち、自分で更新する18個を、Nixが1回だけ置く方法に替えるか([自分で更新するアプリを、Nixで1回だけ置く](seed-apps.md))。`stages.seedApps`を`true`にすると替わります。Discord、Figma、Notion、Slack、Telegramは2の方法でも入れられますが、1つのアプリに使えるのはどちらか片方です。`nix/apps.nix`の`user`で管理するアプリは`Brewfile`から外します。同じMacで初回配置も有効にする場合は、そのアプリを`nix/packages/seeds.json`から外します。
 
 ## プロジェクトの道具
 
@@ -332,7 +332,7 @@ done
 | `nix/packages` | 18 | 5 |
 | CLIの公式インストール | 2 | 0 |
 | llm-agents.nix | 0 | 0 |
-| Homebrew | 1(`tailscale`) | 25 |
+| Homebrew | 1(`tailscale`) | 24 |
 | App Store | 0 | 7 |
 | mise | 0 | 0 |
 

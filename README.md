@@ -128,6 +128,7 @@ Windows Updateを済ませ、Microsoft Storeを一度開き、空き容量を35G
 <summary>CLI・言語・miseの一覧</summary>
 
 - Mac専用 · `mas`、`memo`、`remindctl`、`screenresolution`。Linux・WSLには`zsh`、`less`も入ります。WSL 3.0.5はUbuntu 24.04.5を使います。
+- Apple Silicon専用 · `krunkit`、`colima-local`
 - Nixの既定ランタイム · `nodejs_26`、`pnpm_10`、`bun`、`deno`、`tsx`、`turbo`、`python3 + pip`、`python315`、`uv`、`rustup`、`ruby_4_0`、`go`、`jdk27`、`kotlin`
 - miseのプロジェクト別の版指定 · `ruby`、`node`、`python`、`pnpm`、`bun`、`yarn`。自動導入はオン。無効なバックエンドは`vfox`。
 - [JavaScriptとPythonの版管理](docs/js-python-toolchain.md)

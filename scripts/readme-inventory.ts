@@ -22,7 +22,10 @@ const onOff = (value: boolean) => value ? "オン" : "オフ";
 const nixToggle = (text: string, name: string, prefix?: string) =>
   onOff(nixLiteral(text, name, "true|false", prefix) === "true");
 const nixString = String.raw`"(?:[^"\\]|\\[\s\S])*"`;
-const nixComment = String.raw`#[^\n]*|\/\*[\s\S]*?\*\/`;
+const nixBlockComment = String.raw`\/\*[\s\S]*?\*\/`;
+const nixComment = String.raw`#[^\n]*|${nixBlockComment}`;
+const withoutNixComments = (text: string) => text.replace(new RegExp(`${nixString}|${nixComment}`, "g"),
+  (token) => token.startsWith('"') ? token : " ");
 const declarationLines = (text: string) => text.split("\n").map((line) => line.trim())
   .filter((line) => line && !line.startsWith("#"));
 function checkSettings(source: string, names: string[], known: string) {
@@ -33,7 +36,7 @@ function checkSettings(source: string, names: string[], known: string) {
 function readNixSettings(path: string, known: string) {
   const text = read(path);
   const attribute = String.raw`(?:[\w'-]+|${nixString}|\$\{[^}]+\})`;
-  const binding = String.raw`(?:^|[;{])[ \t]*(${attribute}(?:\.${attribute})*)[ \t]*=(?!=)`;
+  const binding = String.raw`(?:^|[;{])(?:[ \t]|${nixBlockComment})*(${attribute}(?:\.${attribute})*)[ \t]*=(?!=)`;
   const indentedString = String.raw`''(?:''(?:'|\$|\\.)|(?!'')[\s\S])*''`;
   // Scan bindings after semicolons and opening braces, skipping comments and strings.
   const tokens = new RegExp(`${binding}|${nixComment}|${nixString}|${indentedString}`, "gm");
@@ -85,16 +88,22 @@ const brewApps = captures(brew, /^cask "([^"]+)"/gm).map((id) => brewNames[id] ?
 const storeApps = captures(brew, /^mas "([^"]+)",/gm);
 const seeds = Object.keys(JSON.parse(read("nix/packages/seeds.json")))
   .map((id) => brewNames[id === "orca" ? "stablyai/orca/orca" : id] ?? id);
-const loginSource = read("nix/login-apps.nix").replace(new RegExp(`${nixString}|${nixComment}`, "g"),
-  (token) => token.startsWith('"') ? token : "");
+const loginSource = withoutNixComments(read("nix/login-apps.nix"));
 const loginList = required(loginSource.trim(), /^\[([\s\S]*)\]$/);
 const loginEntry = /"([^"\\$\n]+)"/g;
 const loginApps = captures(loginList, loginEntry);
 if (loginList.replace(loginEntry, "").trim()) throw new Error("README inventory cannot read a login app declaration");
 
-const tools = required(read("nix/tools.nix"), /^pkgs: with pkgs; \[\n([\s\S]*?)^\][ \t]*$/m);
+const toolCommentLines = String.raw`(?:[ \t]*(?:#[^\n]*)?\n)*`;
+const toolLists = new RegExp(
+  String.raw`^${toolCommentLines}pkgs: with pkgs; \[([\s\S]*?)\n\][ \t]*\n${toolCommentLines}`
+    + String.raw`\+\+ lib\.optionals \(stdenv\.hostPlatform\.system == "aarch64-darwin"\) \[([\s\S]*?)\n\]`
+    + String.raw`[ \t]*(?:\n${toolCommentLines}[ \t]*(?:#[^\n]*)?)?$`,
+);
+const toolDeclarations = toolLists.exec(read("nix/tools.nix"));
+if (!toolDeclarations) throw new Error("README inventory expected the common and Apple Silicon lists in nix/tools.nix");
+const [, tools, appleSilicon] = toolDeclarations;
 const toolGroup = /^  # (.+)\n([\s\S]*?)(?=^  # |(?![\s\S]))/gm;
-const toolGroups = [...tools.matchAll(toolGroup)];
 const ungroupedTools = declarationLines(tools.replace(toolGroup, ""));
 if (ungroupedTools.length) throw new Error(`README inventory found CLI tools outside a group: ${ungroupedTools.join(", ")}`);
 const toolLabels: Record<string, string> = {
@@ -113,14 +122,35 @@ const toolLabels: Record<string, string> = {
   Network: "ネットワーク",
   "Apple apps": "Appleのアプリ連携",
 };
-const toolNames = (group: string) => declarationLines(group).map((line) => {
-  if (line.includes("then dotfiles.mise else mise")) return "mise";
-  if (line.includes("python3.withPackages")) return "python3 + pip";
-  return line.replace(/^(?:\(lib\.lowPrio |dotfiles\.|_)/, "").split(/[\s)]/, 1)[0];
-});
-const groups = toolGroups.filter(([, group]) => group !== "Languages")
-  .map(([, group, entries]) => `- ${toolLabels[group] ?? group} · ${list(toolNames(entries))}`);
-const runtimes = toolNames(toolGroups.find(([, group]) => group === "Languages")?.[2] ?? "");
+const packagePath = String.raw`[a-zA-Z_][\w'-]*(?:\.[a-zA-Z_][\w'-]*)*`;
+const shellApplication = String.raw`\(\s*writeShellApplication\s*\{\s*name\s*=\s*"(?<application>[\w-]+)"\s*;`
+  + String.raw`\s*runtimeInputs\s*=\s*\[\s*(?:${packagePath}(?:\s+${packagePath})*)?\s*\]\s*;`
+  + String.raw`\s*text\s*=\s*builtins\.readFile\s+\.\.\/scripts\/[\w.-]+\s*;\s*\}\s*\)`;
+const toolEntry = new RegExp(`^(?:${[
+  String.raw`\(if\s+stdenv\.hostPlatform\.isDarwin\s+then\s+(?<mise>dotfiles\.mise)\s+else\s+mise\)`,
+  String.raw`\((?<python>python3\.withPackages)\s+\(ps:\s*\[\s*ps\.pip\s*\]\)\)`,
+  String.raw`\(lib\.lowPrio\s+(?<lowPriority>${packagePath})\)`,
+  shellApplication,
+  `(?<package>${packagePath})`,
+].join("|")})(?=\\s|$)`);
+function toolNames(entries: string): string[] {
+  let remaining = withoutNixComments(entries).trim();
+  const names: string[] = [];
+  while (remaining) {
+    const match = toolEntry.exec(remaining);
+    if (!match?.groups) throw new Error(`README inventory has an unsupported tool declaration in nix/tools.nix: ${remaining.split("\n", 1)[0]}`);
+    const { mise, python, lowPriority, application, package: pkg } = match.groups;
+    const name = application ?? lowPriority ?? pkg ?? mise;
+    names.push(python ? "python3 + pip" : name.replace(/^(?:dotfiles\.|_)/, ""));
+    remaining = remaining.slice(match[0].length).trimStart();
+  }
+  return names;
+}
+const toolGroups = [...tools.matchAll(toolGroup)].map(([, group, entries]) => ({ group, names: toolNames(entries) }));
+const groups = toolGroups.filter(({ group }) => group !== "Languages")
+  .map(({ group, names }) => `- ${toolLabels[group] ?? group} · ${list(names)}`);
+const runtimes = toolGroups.find(({ group }) => group === "Languages")?.names ?? [];
+const appleSiliconTools = toolNames(appleSilicon);
 const linux = read("nix/linux-tools.nix");
 const macOnly = captures(linux, /^    (\w+) = "/gm);
 const linuxExtra = captures(linux, /^      pkgs\.([\w-]+)$/gm);
@@ -276,7 +306,7 @@ const agentLaunchers = launcherList.split("\n").filter((line) => line.trim()).ma
 });
 const shortcutModifiers = required(read("scripts/macos-app-shortcut-workflow.ts"), /^export const modifiers = "([^"]+)";$/m);
 const macApps = [...nixApps.filter((id) => id in nixGuiNames).map((id) => nixGuiNames[id]), ...vendorGui];
-const cli = toolGroups.flatMap(([, , entries]) => toolNames(entries));
+const cli = toolGroups.flatMap(({ names }) => names);
 const appearance = assignment(mac, "AppleInterfaceStyle");
 const keyRepeatInterval = Number(keyRepeat("KeyRepeat")) * 15;
 const raycastShortcut = raycastKey === "Control-49" ? "Control+Space" : quoted(raycastKey);
@@ -310,6 +340,7 @@ ${details("アプリの一覧と任意の配置・起動", [
 
 ${details("CLI・言語・miseの一覧", [
   `- Mac専用 · ${list(macOnly)}。Linux・WSLには${list(linuxExtra)}も入ります。WSL ${wslVersion}はUbuntu ${ubuntuVersion}を使います。`,
+  `- Apple Silicon専用 · ${list(appleSiliconTools)}`,
   `- Nixの既定ランタイム · ${list(runtimes)}`,
   `- miseのプロジェクト別の版指定 · ${list(mise.settings.idiomatic_version_file_enable_tools)}。自動導入は${onOff(mise.settings.auto_install)}。無効なバックエンドは${list(mise.settings.disable_backends)}。`,
   "- [JavaScriptとPythonの版管理](docs/js-python-toolchain.md)",
