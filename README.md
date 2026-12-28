@@ -194,6 +194,8 @@ Macはnix-darwinとHome Manager、Linux・WSLはHome Manager、Windows側はwing
 
 <!-- END GENERATED INVENTORY -->
 
+[Macの生成物の出力先・整理とChromeメモリセーバー](docs/mac-resource-controls.md)
+
 ## よく使うコマンド
 
 | コマンド | 動作 |

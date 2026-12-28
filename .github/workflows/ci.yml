@@ -85,6 +85,11 @@ jobs:
       - name: Verify opt-in and unattended Git with 1Password
         run: bun test scripts/1password.test.ts
 
+      - name: Verify resource controls with synthetic files
+        run: |
+          umask 0002
+          bun --no-env-file --no-install test scripts/mac-resource-controls.test.ts
+
       - name: Verify Fish tool routing
         run: fish scripts/verify_fish_tool_routing.fish
 
@@ -139,6 +144,7 @@ jobs:
       linux: ${{ steps.changed.outputs.linux }}
       linux-base: ${{ steps.changed.outputs.linux-base }}
       shortcuts: ${{ steps.changed.outputs.shortcuts }}
+      resource_controls: ${{ steps.changed.outputs.resource_controls }}
       app_updates: ${{ steps.changed.outputs.app_updates }}
       seeds: ${{ steps.changed.outputs.seeds }}
       colima: ${{ steps.changed.outputs.colima }}
@@ -409,12 +415,36 @@ jobs:
       - name: Verify workflows and shortcut settings
         run: bun --no-env-file --no-install test scripts/macos-app-shortcuts.test.ts
 
+  resource_controls:
+    name: macOS resource controls
+    needs: nix
+    if: needs.nix.outputs.resource_controls == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Exercise macOS resource controls with synthetic files
+        run: bun --no-env-file --no-install test scripts/mac-resource-controls.test.ts
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Build the generated resource-control commands
+        run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.resource-controls'
+
   # The one to require for all jobs that depend on the change, also the Linux
   # ones; the name stays, because branch rules use it. GitHub counts a skipped job as passed, also
   # when it was skipped because `nix` failed.
   mac:
     name: Mac checks
-    needs: [nix, packages, linux, shortcuts, app_updates, seeds, colima]
+    needs: [nix, packages, linux, shortcuts, resource_controls, app_updates, seeds, colima]
     if: always()
     runs-on: ubuntu-latest
     steps:

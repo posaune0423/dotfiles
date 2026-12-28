@@ -4,12 +4,45 @@
   perSystem =
     { pkgs, ... }:
     let
+      ci = self.darwinConfigurations.ci.config;
+      home = ci.home-manager.users.runner;
+
+      resourceHome = self.darwinConfigurations.ci-resource-controls.config.home-manager.users.runner;
+      commandNames = [
+        "dotfiles-generated"
+        "dotfiles-chrome-memory-saver"
+      ];
+      resourcePackages = lib.filter (package: lib.elem (lib.getName package) commandNames);
+      resourceCommands = resourcePackages resourceHome.home.packages;
+      resourceJob = builtins.head resourceHome.launchd.agents.dotfiles-generated.config.ProgramArguments;
+      extension = "Library/Application Support/Google/Chrome/External Extensions/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.json";
+
       example = self.darwinConfigurations.example-mac.config;
       exampleHome = example.home-manager.users.${example.dotfiles.username};
     in
     {
       # Decided while Nix reads the configuration, so CI evaluates them on Linux.
       checks = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
+        resource-controls =
+          assert resourcePackages home.home.packages == [ ];
+          assert !(home.launchd.agents.dotfiles-generated.enable or false);
+          assert lib.sort builtins.lessThan (map lib.getName resourceCommands)
+            == lib.sort builtins.lessThan commandNames;
+          assert resourceHome.home.file.${extension}.enable;
+          pkgs.runCommand "mac-resource-controls"
+            {
+              nativeBuildInputs = resourceCommands;
+              inherit resourceJob;
+            }
+            ''
+              grep -qF 'report' "$resourceJob"
+              grep -qF '"delete":false' "$(command -v dotfiles-generated)"
+              grep -qF '/Users/runner' "$(command -v dotfiles-generated)"
+              grep -qF 'dotfiles-generated-ci' "$(command -v dotfiles-generated)"
+              grep -qF 'enabled' "$(command -v dotfiles-chrome-memory-saver)"
+              touch "$out"
+            '';
+
         # A second Mac takes one file in nix/hosts/darwin. This builds the one of
         # `example-mac`, whose home is outside /Users: any /Users path is hard-coded.
         example-mac =
