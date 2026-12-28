@@ -114,6 +114,9 @@ jobs:
       - name: Verify Homebrew version lock
         run: sh scripts/verify_brew_lock.sh
 
+      - name: Verify Colima profile and Docker plugin migration
+        run: bun test scripts/colima.test.ts
+
       - name: Verify that a failed check stops a build
         run: |
           sh scripts/verify_run_checks.sh
@@ -144,6 +147,7 @@ jobs:
       resource_controls: ${{ steps.changed.outputs.resource_controls }}
       app_updates: ${{ steps.changed.outputs.app_updates }}
       seeds: ${{ steps.changed.outputs.seeds }}
+      colima: ${{ steps.changed.outputs.colima }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -251,6 +255,24 @@ jobs:
 
       - name: Run the tools and check the app signatures
         run: sh scripts/verify_nix_build.sh --changed ./result
+
+  colima:
+    name: Colima CLI and Docker plugins
+    needs: nix
+    if: needs.nix.outputs.colima == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Install Nix
+        uses: ./.github/actions/install-nix
+
+      - name: Verify the Colima CLI and Docker plugins
+        run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.colima'
 
   # Also free for a public repository. The caches are apart from those of the Mac.
   linux:
@@ -422,7 +444,7 @@ jobs:
   # when it was skipped because `nix` failed.
   mac:
     name: Mac checks
-    needs: [nix, packages, linux, shortcuts, resource_controls, app_updates, seeds]
+    needs: [nix, packages, linux, shortcuts, resource_controls, app_updates, seeds, colima]
     if: always()
     runs-on: ubuntu-latest
     steps:

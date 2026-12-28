@@ -39,16 +39,6 @@
       "com.hnc.Discord"
     ]
   },
-  "docker-desktop": {
-    "version": "4.103.0,249122",
-    "url": "https://desktop.docker.com/mac/main/arm64/249122/Docker.dmg",
-    "sha256": "2e2c002a2d9c0a673145115f3cdbe07fc2ab2e9166be269eb414f359f9d07f7e",
-    "app": "Docker.app",
-    "team": "9BNSXJN65R",
-    "ids": [
-      "com.docker.docker"
-    ]
-  },
   "figma": {
     "version": "126.13.7",
     "url": "https://desktop.figma.com/mac-arm/Figma-126.13.7.zip",

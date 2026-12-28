@@ -143,3 +143,13 @@ pkgs: with pkgs; [
   dotfiles.memo
   dotfiles.remindctl
 ]
+# Only Apple Silicon runs this VM driver. Compose and Buildx belong in the
+# Docker CLI plugin directory (modules/home/darwin/colima.nix).
+++ lib.optionals (stdenv.hostPlatform.system == "aarch64-darwin") [
+  krunkit
+  (writeShellApplication {
+    name = "colima-local";
+    runtimeInputs = [ colima coreutils ];
+    text = builtins.readFile ../scripts/colima-local.sh;
+  })
+]

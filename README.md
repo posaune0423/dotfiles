@@ -95,6 +95,8 @@ Windows Updateを済ませ、Microsoft Storeを一度開き、空き容量を35G
 
 ## 開発環境
 
+[Apple Silicon MacでColimaとDocker CLIを使う](docs/colima.md)
+
 <!-- BEGIN GENERATED INVENTORY -->
 
 | 項目 | 既定の構成・同梱設定 |
@@ -114,11 +116,11 @@ Macはnix-darwinとHome Manager、Linux・WSLはHome Manager、Windows側はwing
 <summary>アプリの一覧と任意の配置・起動</summary>
 
 - Nix · `AppCleaner`、`Ghostty`、`ActivityWatch`、`Blender`、`draw.io`、`MonitorControl`、`Obsidian`、`superwhisper`。配置先は`/Applications/Nix Apps`。
-- Homebrew · `1Password`、`Firefox`、`Google Chrome`、`NordVPN`、`Dia`、`discord`、`figma`、`notion`、`slack`、`telegram`、`zoom`、`ChatGPT`、`Claude`、`Cursor`、`Orca`、`azooKey`、`BlackHole 2ch`、`Docker Desktop`、`Karabiner-Elements`、`Logi Options+`、`granola`、`OBS Studio`、`Raycast`、`signal`、`Spark Desktop`
+- Homebrew · `1Password`、`Firefox`、`Google Chrome`、`NordVPN`、`Dia`、`discord`、`figma`、`notion`、`slack`、`telegram`、`zoom`、`ChatGPT`、`Claude`、`Cursor`、`Orca`、`azooKey`、`BlackHole 2ch`、`Karabiner-Elements`、`Logi Options+`、`granola`、`OBS Studio`、`Raycast`、`signal`、`Spark Desktop`
 - App Store · `Bitwarden`、`Keynote`、`LINE`、`Numbers`、`Numbers Creator Studio`、`Pages`、`Xcode`
 - その他のMac向けパッケージ · `android-tools`、`antigravity-cli`、`ngrok`、`ssm-session-manager-plugin`、`tailscale`
 - WindowsのwingetパッケージID · `ActivityWatch.ActivityWatch`、`AgileBits.1Password`、`AgileBits.1Password.CLI`、`Anthropic.Claude`、`Anysphere.Cursor`、`Bitwarden.Bitwarden`、`BlenderFoundation.Blender`、`Discord.Discord`、`Figma.Figma`、`Git.Git`、`Google.Chrome`、`JGraph.Draw`、`Microsoft.WindowsTerminal`、`Mozilla.Firefox`、`NordSecurity.NordVPN`、`Notion.Notion`、`Obsidian.Obsidian`、`OBSProject.OBSStudio`、`OpenAI.ChatGPT`、`OpenWhisperSystems.Signal`、`Readdle.Spark`、`SlackTechnologies.Slack`、`Tailscale.Tailscale`、`Telegram.TelegramDesktop`、`Zoom.Zoom`
-- [任意のNix初回配置](docs/seed-apps.md) · `1Password`、`ChatGPT`、`Claude`、`discord`、`Docker Desktop`、`figma`、`Firefox`、`Google Chrome`、`granola`、`Cursor`、`notion`、`OBS Studio`、`Orca`、`Raycast`、`Spark Desktop`、`signal`、`slack`、`telegram`、`Dia`
+- [任意のNix初回配置](docs/seed-apps.md) · `1Password`、`ChatGPT`、`Claude`、`discord`、`figma`、`Firefox`、`Google Chrome`、`granola`、`Cursor`、`notion`、`OBS Studio`、`Orca`、`Raycast`、`Spark Desktop`、`signal`、`slack`、`telegram`、`Dia`
 - [任意のユーザー領域へのNix配布・自動更新](docs/app-updates.md) · 空
 - [任意のログイン時起動](docs/login-apps.md) · `1Password`、`ActivityWatch`、`Dia`、`Granola`、`OpenDive`、`Orca`、`Raycast`、`superwhisper`
 
