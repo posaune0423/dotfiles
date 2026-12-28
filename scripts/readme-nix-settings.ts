@@ -4,9 +4,13 @@ const plainToken = /\.\.?\/[\w./-]+|[a-zA-Z_][\w'-]*|\d+(?:\.\d+)?|\.\.\.|==|!=|
 
 // Read only the Nix forms these inventory modules use. Never evaluate the module.
 export function nixSettings(
-  source: string, path: string, moduleKind: "function" | "literal" | "pkgs-function" = "function",
+  source: string,
+  path: string,
+  moduleKind: "function" | "literal" | "pkgs-function" = "function",
+  bindingLines?: Map<string, number>,
 ): Map<string, string> {
   let offset = 0;
+  let tokenOffset = 0;
   const fail = (reason: string): never => {
     const line = source.slice(0, offset).split("\n").length;
     throw new Error(`README inventory has unsupported Nix syntax in ${path}:${line}: ${reason}`);
@@ -48,9 +52,14 @@ export function nixSettings(
   function scan(): string {
     trivia.lastIndex = offset;
     if (trivia.test(source)) offset = trivia.lastIndex;
+    tokenOffset = offset;
     if (offset === source.length) return "";
-    if (source[offset] === '"') return readString();
-    if (source.startsWith("${", offset)) return "${" + readInterpolation() + "}";
+    if (source[offset] === '"' || source.startsWith("${", offset)) {
+      const start = offset;
+      const token = source[start] === '"' ? readString() : "${" + readInterpolation() + "}";
+      tokenOffset = start;
+      return token;
+    }
     plainToken.lastIndex = offset;
     const token = plainToken.exec(source)?.[0];
     if (!token) return fail(`unrecognized token ${JSON.stringify(source[offset])}`);
@@ -70,9 +79,10 @@ export function nixSettings(
     take();
   };
   const settings = new Map<string, string>();
-  const record = (name: string, value: string) => {
+  const record = (name: string, value: string, start: number) => {
     if (settings.has(name)) fail(`duplicate binding ${name}`);
     settings.set(name, value);
+    bindingLines?.set(name, source.slice(0, start).split("\n").length);
   };
   const attribute = () => {
     const token = peek();
@@ -93,15 +103,19 @@ export function nixSettings(
           expression(")", scope);
           expect(")");
         }
-        do record(scope + attribute(), "inherit"); while (peek() !== ";");
+        do {
+          const start = tokenOffset;
+          record(scope + attribute(), "inherit", start);
+        } while (peek() !== ";");
       } else {
+        const start = tokenOffset;
         let name = scope + attribute();
         while (next === ".") {
           take();
           name += "." + attribute();
         }
         expect("=");
-        record(name, expression(";", name + "."));
+        record(name, expression(";", name + "."), start);
       }
       expect(";");
     }
@@ -129,9 +143,9 @@ export function nixSettings(
         token = "[ " + items.join(" ") + " ]";
       } else if (token === "[" || token === "(") {
         const close = token === "[" ? "]" : ")";
-        expression(close, scope, token === "[");
+        const contents = expression(close, scope, token === "[");
         expect(close);
-        token += close;
+        token += (moduleKind === "pkgs-function" && token === "(" ? contents : "") + close;
       } else if (token === "let") {
         bindings("in", scope + "let.");
       } else if (!token || ["=", ";", ",", "}", "]", ")", "...", "in", "inherit", "rec", "with", "assert",

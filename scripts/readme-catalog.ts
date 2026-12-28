@@ -11,7 +11,7 @@ const apps: [name: string, purpose: string, ...ids: string[]][] = [
   ["Blender", "3D modeling and animation", "BlenderFoundation.Blender"],
   ["ChatGPT", "AI assistant", "OpenAI.ChatGPT"],
   ["Claude", "AI assistant", "Anthropic.Claude"],
-  ["Cursor", "AI code editor", "grok-build-app", "Anysphere.Cursor"],
+  ["Cursor", "AI code editor", "Grok Build", "grok-build", "grok-build-app", "Anysphere.Cursor"],
   ["Dia", "Web browser", "thebrowsercompany-dia"],
   ["Discord", "Voice and text chat", "Discord.Discord"],
   ["Docker Desktop", "Run containers", "docker-desktop"],
@@ -46,17 +46,31 @@ const apps: [name: string, purpose: string, ...ids: string[]][] = [
   ["Zoom", "Video meetings", "Zoom.Zoom", "zoom.us"],
 ];
 
-const appById = new Map(apps.flatMap(([name, purpose, ...ids]) =>
-  [name, ...ids].map((id) => [id.toLowerCase(), { name, purpose }] as const)));
+const appById = new Map<string, { name: string; purpose: string }>();
+for (const [name, purpose, ...ids] of apps) {
+  const app = { name, purpose };
+  for (const id of [name, ...ids]) {
+    const key = id.toLowerCase();
+    const previous = appById.get(key);
+    if (previous && previous !== app) throw new Error(`README inventory has a conflicting app alias ${id}`);
+    appById.set(key, app);
+  }
+}
 
 // Login-only apps can use their declared name and share the startup action.
 export function appName(id: string) {
   return appById.get(id.toLowerCase())?.name ?? id;
 }
 
-export function appDetails(id: string) {
+export function findApp(id: string) {
   const app = appById.get(id.toLowerCase());
-  if (!app?.purpose.trim()) throw new Error(`README inventory missing an app purpose for ${id}`);
+  if (app && !app.purpose.trim()) throw new Error(`README inventory missing an app purpose for ${id}`);
+  return app;
+}
+
+export function appDetails(id: string) {
+  const app = findApp(id);
+  if (!app) throw new Error(`README inventory missing an app purpose for ${id}`);
   return app;
 }
 

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { appName } from "./readme-catalog";
 
 const root = new URL("../", import.meta.url);
 const fixture = mkdtempSync(join(tmpdir(), "readme-inventory-"));
@@ -305,16 +306,17 @@ test("a login app after a bracketed comment appears in the README inventory", ()
   const anchor = '  "Raycast"\n';
   const readmeLoginApps = () => [...fixtureReadme().matchAll(/^\| ([^|]+?) \| [^|]*Start at login \|$/gm)]
     .map(([, name]) => name);
-  const expected = [...readmeLoginApps(), "Slack"].sort();
+  const expected = [...readmeLoginApps(), "Slack", "Zoom"].sort();
   expect(original).toContain(anchor);
-  write(path, original.replace(anchor, `${anchor}  # [Messaging]\n  "Slack"\n`));
+  write(path, original.replace(anchor, `${anchor}  # [Messaging]\n  "Slack"\n  "Zoom"\n  "zoom.us"\n`));
   try {
     // The Bun-only CI job runs before installing Nix. Cross-check with Nix when available.
     const nix = Bun.which("nix-instantiate");
     if (nix) {
       const evaluated = Bun.spawnSync([nix, "--eval", "--strict", "--json", path], { cwd: fixture });
       expect(evaluated.exitCode).toBe(0);
-      expect(JSON.parse(evaluated.stdout.toString()).sort()).toEqual(expected);
+      const names = JSON.parse(evaluated.stdout.toString()) as string[];
+      expect([...new Set(names.map(appName))].sort()).toEqual(expected);
     }
     expect(run().exitCode).toBe(1);
     expect(run("--write").exitCode).toBe(0);
@@ -322,6 +324,76 @@ test("a login app after a bracketed comment appears in the README inventory", ()
     expect(run().exitCode).toBe(0);
   } finally {
     write(path, original);
+    write("README.md", read("README.md"));
+  }
+});
+
+test("Grok Build aliases share Cursor's app row", () => {
+  const brew = ".config/homebrew/Brewfile";
+  const login = "nix/login-apps.nix";
+  write(brew, read(brew).replace(/^cask "grok-build-app".*$/m, '$&\ncask "grok-build"'));
+  write(login, read(login).replace('  "Raycast"\n', '  "Raycast"\n  "Cursor"\n  "Grok Build"\n'));
+  try {
+    expect(run("--write").exitCode).toBe(0);
+    expect(fixtureReadme().match(/^\| Cursor \| AI code editor \|$/gm)).toHaveLength(1);
+    expect(fixtureReadme().match(/^\| Cursor \| Seed on first install, Start at login \|$/gm)).toHaveLength(1);
+    expect(fixtureReadme()).not.toContain("| Grok Build |");
+  } finally {
+    write(brew, read(brew));
+    write(login, read(login));
+    write("README.md", read("README.md"));
+  }
+});
+
+test("a catalog app moved to nixpkgs keeps its purpose and name", () => {
+  const path = "nix/apps.nix";
+  const source = read(path);
+  write(path, source.replace(/^    blender #.*\n/m, "").replace("    appcleaner\n", "    appcleaner\n    blender\n"));
+  try {
+    expect(run().exitCode).toBe(1);
+    expect(run("--write").exitCode).toBe(0);
+    const nixApps = fixtureReadme().split("**Mac via Nix**")[1].split("**Mac via Homebrew**")[0];
+    expect(nixApps.match(/^\| Blender \| 3D modeling and animation \|$/gm)).toHaveLength(1);
+    expect(nixApps).toContain("| `android-tools` | Debug Android devices |");
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(path, source);
+    write("README.md", read("README.md"));
+  }
+});
+
+test("Mac-only tool reasons survive indentation and comments even with a tool catalog entry", () => {
+  const path = "nix/linux-tools.nix";
+  const catalog = "scripts/readme-catalog.ts";
+  const source = read(path);
+  write(path, source.replace(/^    (mas = .*;)$/m, "     $1 # \"}\" is inside a comment"));
+  write(catalog, read(catalog).replace("  zsh:", '  mas: "Fallback purpose",\n  zsh:'));
+  try {
+    expect(run().exitCode).toBe(0);
+    expect(run("--write").exitCode).toBe(0);
+    expect(fixtureReadme()).toContain("| `mas` (Mac) | Installs from the Mac App Store |");
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, source);
+    write(catalog, read(catalog));
+    write("README.md", read("README.md"));
+  }
+});
+
+test("an unsupported Mac-only reason reports the source line", () => {
+  const path = "nix/linux-tools.nix";
+  const source = read(path);
+  const line = source.slice(0, source.indexOf("    mas = ")).split("\n").length;
+  write(path, source.replace(/^    mas = ".*";$/m, "    mas = builtins.toString 1;"));
+  try {
+    for (const result of [run(), run("--write")]) {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain(`${path}:${line}`);
+      expect(result.stderr.toString()).toContain("macOnly.mas");
+    }
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, source);
     write("README.md", read("README.md"));
   }
 });
@@ -377,6 +449,17 @@ for (const { name, change, output, diagnostic } of [
     name: "a stage option with a computed default",
     change: (source: string) => source.replace("default = false;", "default = cfg.someValue;"),
     diagnostic: "boolean default",
+  },
+  {
+    name: "a stage default transformed by apply",
+    change: (source: string) => source.replace("default = false;", "default = false; apply = value: !value;"),
+    diagnostic: "let.stage.apply",
+  },
+  {
+    name: "a directly declared stage transformed by apply",
+    change: (source: string) => source.replace(/appUpdates = stage "([^"]+)";/,
+      'appUpdates = lib.mkOption { type = lib.types.bool; default = false; apply = value: !value; description = "$1"; };'),
+    diagnostic: "options.dotfiles.stages.appUpdates.apply",
   },
 ]) {
   test(`${name} must be reflected in README or rejected`, () => {
@@ -437,6 +520,23 @@ test("an unrecognized contribution to Linux and WSL packages is rejected", () =>
     expect(fixtureReadme()).toBe(read("README.md"));
   } finally {
     write(path, read(path));
+    write("README.md", read("README.md"));
+  }
+});
+
+test("packages injected into the shared Linux and WSL input cannot go undocumented", () => {
+  const path = "nix/linux-tools.nix";
+  const source = read(path);
+  write(path, source.replace("(import ./tools.nix pkgs)", "(import ./tools.nix pkgs ++ [ pkgs.hello ])"));
+  try {
+    for (const result of [run(), run("--write")]) {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain(path);
+      expect(result.stderr.toString()).toContain("tools.right");
+    }
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, source);
     write("README.md", read("README.md"));
   }
 });

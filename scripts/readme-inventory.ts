@@ -1,7 +1,7 @@
 // Regenerate the public inventory without evaluating host-specific modules or reading HOME.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { appDetails, appName, toolPurpose } from "./readme-catalog";
+import { appDetails, appName, findApp, toolPurpose } from "./readme-catalog";
 import { nixSettings } from "./readme-nix-settings";
 import { windowsSettings } from "./readme-windows-settings";
 import { generatedSection } from "./start-files";
@@ -132,19 +132,44 @@ function toolNames(entries: string): string[] {
 }
 const toolGroups = [...tools.matchAll(toolGroup)].map(([, group, entries]) => ({ group, names: toolNames(entries) }));
 const appleSiliconTools = toolNames(appleSilicon);
-const linux = read("nix/linux-tools.nix");
-const macOnly = new Map([...linux.matchAll(/^    ([\w-]+) = "([^"]*)";$/gm)]
-  .map(([, name, purpose]) => [name, purpose.trim()]));
+const linuxToolsPath = "nix/linux-tools.nix";
+const linuxLines = new Map<string, number>();
+const linux = nixSettings(read(linuxToolsPath), linuxToolsPath, "pkgs-function", linuxLines);
+function macOnlyTools() {
+  const scope = "macOnly";
+  const tools = new Map<string, string>();
+  const location = (key: string) => `${linuxToolsPath}:${linuxLines.get(key) ?? 1}`;
+  for (const [key, value] of linux) {
+    if (key === scope && value !== "{}") {
+      throw new Error(`README inventory expected a literal ${scope} set in ${location(key)}`);
+    }
+    if (!key.startsWith(scope + ".")) continue;
+    const name = key.slice(scope.length + 1);
+    const purpose = value.match(/^"([^"\\$]*)"$/)?.[1].trim();
+    if (!/^[a-zA-Z_][\w'-]*$/.test(name) || purpose === undefined) {
+      throw new Error(`README inventory expected a literal reason for ${key} in ${location(key)}`);
+    }
+    if (!purpose) throw new Error(`README inventory missing a tool purpose for ${name} in ${location(key)}`);
+    tools.set(name, purpose);
+  }
+  if (!linux.has(scope) && !tools.size) {
+    throw new Error(`README inventory expected ${scope} declarations in ${linuxToolsPath}`);
+  }
+  return tools;
+}
+const macOnly = macOnlyTools();
 function linuxExtraTools() {
-  const path = "nix/linux-tools.nix";
-  const available = nixSettings(linux, path, "pkgs-function").get("available");
   // Common tools and agent launchers already have their own inventory rows.
-  const packages = available?.match(/^tools\.right \+\+ \[([^\]]*)\] \+\+ import \.\/modules\/agent-launchers\.nix pkgs$/)?.[1];
-  if (packages === undefined) throw new Error(`README inventory cannot read the available packages in ${path}`);
+  const partition = "lib.partition (lib.meta.availableOn pkgs.stdenv.hostPlatform) (import ./tools.nix pkgs)";
+  if (linux.get("let.tools") !== partition) {
+    throw new Error(`README inventory expected tools.right in ${linuxToolsPath} to come from nix/tools.nix`);
+  }
+  const packages = linux.get("available")?.match(/^tools\.right \+\+ \[([^\]]*)\] \+\+ import \.\/modules\/agent-launchers\.nix pkgs$/)?.[1];
+  if (packages === undefined) throw new Error(`README inventory cannot read the available packages in ${linuxToolsPath}`);
   const entry = new RegExp(`^pkgs\\.(${packagePath})$`);
   return packages.replace(/\s*\.\s*/g, ".").trim().split(/\s+/).filter(Boolean).map((item) => {
     const name = item.match(entry)?.[1];
-    if (!name) throw new Error(`README inventory has an unsupported package in ${path}: ${item}`);
+    if (!name) throw new Error(`README inventory has an unsupported package in ${linuxToolsPath}: ${item}`);
     return name;
   });
 }
@@ -273,6 +298,9 @@ function stageRows() {
   const stageCall = new RegExp(`^stage ${nixString}$`);
   const attribute = /^[a-zA-Z_][\w'-]*$/;
   function optionDefault(key: string) {
+    const fields = new Set(["type", "default", "description"].map((field) => key + "." + field));
+    const unsupported = [...settings.keys()].find((name) => name.startsWith(key + ".") && !fields.has(name));
+    if (unsupported) throw new Error(`README inventory cannot derive stage defaults with ${unsupported} in ${path}`);
     const value = settings.get(key + ".default");
     if (settings.get(key + ".type") !== "lib.types.bool" || (value !== "true" && value !== "false")) {
       throw new Error(`README inventory expected a boolean default for ${key} in ${path}`);
@@ -389,10 +417,10 @@ const keyRepeatInterval = Number(keyRepeat("KeyRepeat")) * 15;
 const raycastShortcut = raycastKey === "Control-49" ? "Control+Space" : quoted(raycastKey);
 const macFonts = nixList(appNix, "fonts");
 
-const appRows = (ids: string[]) => ids.map((id) => {
+const appRows = (ids: string[]) => [...new Map(ids.map((id) => {
   const { name, purpose } = appDetails(id);
   return [name, purpose];
-});
+}))];
 const toolRows = (names: string[]) => names.map((name) => {
   const macPurpose = macOnly.get(name);
   const purpose = (macPurpose ?? toolPurpose(name)).trim();
@@ -400,7 +428,13 @@ const toolRows = (names: string[]) => names.map((name) => {
   if (macPurpose === undefined) return [quoted(name), purpose];
   return [quoted(name) + " (Mac)", purpose[0].toUpperCase() + purpose.slice(1)];
 });
-const macNixApps = new Set(["appcleaner", "ghostty-bin"]);
+const macNixRows = [...new Map([
+  ...nixList(appNix, "nixpkgs").map((id): [string, string] => {
+    const app = findApp(id);
+    return app ? [app.name, app.purpose] : [quoted(id), toolPurpose(id)];
+  }),
+  ...appRows(nixList(appNix, "vendor").map(vendorStem)),
+])];
 const userApps = nixList(appNix, "user").map((id) => appDetails(vendorStem(id)).name);
 const appOptions = new Map<string, string[]>();
 for (const [action, names] of [
@@ -442,11 +476,7 @@ const inventory = [
   details("Apps and optional startup", [
     "**Mac via Nix**",
     "",
-    table(["Name", "Purpose"], [
-      ...nixList(appNix, "nixpkgs").map((id) => macNixApps.has(id)
-        ? appRows([id])[0] : [quoted(id), toolPurpose(id)]),
-      ...appRows(nixList(appNix, "vendor").map(vendorStem)),
-    ]),
+    table(["Name", "Purpose"], macNixRows),
     "",
     "**Mac via Homebrew**",
     "",
