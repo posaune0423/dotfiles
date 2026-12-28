@@ -9,7 +9,9 @@ $readme = Get-Content -Raw -LiteralPath (Join-Path $root 'README.md')
 $match = [regex]::Match($readme, '(?m)^```powershell\r?\n([^\r\n]+)\r?\n^```')
 if (-not $match.Success) { throw 'No one-line PowerShell command in README' }
 $launch = [scriptblock]::Create($match.Groups[1].Value)
-$revision = (git -C $root rev-parse HEAD).Trim()
+# A runner can expose multiple copies of git.exe. Use one executable path for both calls.
+$gitPath = (Get-Command git.exe -CommandType Application | Select-Object -First 1).Path
+$revision = (& $gitPath -C $root rev-parse HEAD).Trim()
 $previous = @{}
 foreach ($name in @('HOME', 'USERPROFILE', 'TMP', 'TEMP', 'LOCALAPPDATA', 'XDG_CONFIG_HOME', 'XDG_CACHE_HOME')) {
     $previous[$name] = [Environment]::GetEnvironmentVariable($name, 'Process')
@@ -76,9 +78,8 @@ await Bun.write(portFile, String(server.port));
             $args -notcontains '--proto-redir' -or $args -notcontains '=https') { throw "Unexpected fetch: $uri" }
         if ($fixture.FailedFetch) { $global:LASTEXITCODE = 22; return }
         # Use Git's bytes without a PowerShell text pipeline or CRLF conversion.
-        $git = (Get-Command git.exe -CommandType Application).Source
         $info = New-Object Diagnostics.ProcessStartInfo
-        $info.FileName = $git
+        $info.FileName = $gitPath
         $info.Arguments = "show $revision`:scripts/$name"
         $info.WorkingDirectory = $root
         $info.UseShellExecute = $false
