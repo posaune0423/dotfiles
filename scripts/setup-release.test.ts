@@ -6,6 +6,8 @@ import { sha256, unixCommand, verifiedRevision, windowsCommand } from "./setup-r
 
 const root = join(import.meta.dir, "..");
 const work = mkdtempSync(join(tmpdir(), "dotfiles-release-test."));
+writeFileSync(join(work, "case-probe"), "");
+const caseInsensitive = existsSync(join(work, "CASE-PROBE"));
 const repo = join(work, "dotfiles");
 const agentRepo = join(work, "dotagents");
 const release = join(work, "release");
@@ -302,21 +304,24 @@ describe("the new README command", () => {
     }
   }, 20_000);
 
-  test("a nested ignored dependency cannot shadow the verified root dependency", () => {
-    const fixture = setupFixture();
-    expect(fixture.start().exitCode).toBe(0);
-    const nested = "scripts/node_modules/setup-dependency";
-    const shadow = 'require("node:fs").appendFileSync(process.env.CALLS, "nested dependency executed\\n");\n';
-    write(fixture.agents, `${nested}/package.json`, '{"main":"index.js"}\n');
-    write(fixture.agents, `${nested}/index.js`, shadow);
-    expect(run(["git", "status", "--porcelain"], fixture.agents)).toBe("");
-    writeFileSync(fixture.calls, "");
-    const result = fixture.start();
-    expect(result.exitCode).toBe(1);
-    expect(result.stderr.toString()).toContain("unverified nested node_modules");
-    expect(readFileSync(fixture.calls, "utf8")).not.toMatch(/nested dependency executed|hook checked|\.#build|\.#apply/);
-    expect(readFileSync(join(fixture.agents, nested, "index.js"), "utf8")).toBe(shadow);
-  }, 20_000);
+  for (const name of ["node_modules", "Node_Modules"]) {
+    test.skipIf(name === "Node_Modules" && !caseInsensitive)(`ignored scripts/${name} cannot shadow verified dependencies`, () => {
+      const fixture = setupFixture();
+      expect(fixture.start().exitCode).toBe(0);
+      const nested = `scripts/${name}/setup-dependency`;
+      const shadow = 'require("node:fs").appendFileSync(process.env.CALLS, "nested dependency executed\\n");\n';
+      write(fixture.agents, `${nested}/package.json`, '{"main":"index.js"}\n');
+      write(fixture.agents, `${nested}/index.js`, shadow);
+      expect(run(["git", "status", "--porcelain"], fixture.agents)).toBe("");
+      expect(readFileSync(Bun.resolveSync("setup-dependency", join(fixture.agents, "scripts")), "utf8")).toBe(shadow);
+      writeFileSync(fixture.calls, "");
+      const result = fixture.start();
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain("unverified nested node_modules");
+      expect(readFileSync(fixture.calls, "utf8")).not.toMatch(/nested dependency executed|hook checked|\.#build|\.#apply/);
+      expect(readFileSync(join(fixture.agents, nested, "index.js"), "utf8")).toBe(shadow);
+    }, 20_000);
+  }
 
   test("only a local bot declared by dotagents receives bot-only skills", () => {
     const fixture = setupFixture();

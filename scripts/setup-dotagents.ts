@@ -43,15 +43,21 @@ function sameDependencies(actual: string, expected: string): boolean {
     names.every((name) => sameDependencies(join(actual, name), join(expected, name)));
 }
 
-function checkNestedDependencies(directory: string, root = directory): void {
+function checkNestedDependencies(directory: string, isRoot = true): void {
+  const modulesPath = join(directory, "node_modules");
+  // Probe the same path the runtime resolves, including on case-insensitive volumes.
+  const modules = stat(modulesPath);
+  if (!isRoot && modules) {
+    throw new Error(`dotagents has unverified nested node_modules at ${modulesPath}. Move it aside and retry.`);
+  }
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === ".git") continue;
     const path = join(directory, entry.name);
-    if (entry.name === "node_modules" && directory !== root) {
-      throw new Error(`dotagents has unverified nested node_modules at ${path}. Move it aside and retry.`);
+    if (modules) {
+      const info = stat(path);
+      if (info?.dev === modules.dev && info.ino === modules.ino) continue;
     }
-    if (entry.isDirectory() && entry.name !== ".git" && entry.name !== "node_modules") {
-      checkNestedDependencies(path, root);
-    }
+    checkNestedDependencies(path, false);
   }
 }
 
