@@ -38,6 +38,7 @@ beforeAll(() => {
     "nix/tools.nix",
     "scripts/macos-app-shortcut-workflow.ts",
     "scripts/readme-inventory.ts",
+    "scripts/readme-nix-settings.ts",
     "scripts/readme-windows-settings.ts",
     "scripts/start-files.ts",
     "start/windows.ps1",
@@ -60,6 +61,69 @@ test("the unmodified declarations match the checked-in README", () => {
   const check = run();
   expect(check.stderr.toString()).toBe("");
   expect(check.exitCode).toBe(0);
+});
+
+const nixosPath = "nix/modules/nixos/default.nix";
+const sshDefault = "services.openssh.enable = lib.mkDefault false;";
+for (const [description, declaration] of [
+  ["before the path", `/* backend */ ${sshDefault}`],
+  ["inside the path", "services /* group */ . openssh . /* option */ enable = lib.mkDefault false;"],
+  ["before equals", "services.openssh.enable /* backend */ = lib.mkDefault false;"],
+  ["after equals", "services.openssh.enable = /* backend */ lib.mkDefault false;"],
+  ["inside the value", "services.openssh.enable = lib /* helper */ . mkDefault /* value */ false;"],
+  ["before the semicolon", "services.openssh.enable = lib.mkDefault false /* backend */ ;"],
+  ["after the semicolon", `${sshDefault} /* backend */`],
+  ["across lines", "services. # SSH\n    openssh.enable # default\n    = # overrideable\n    lib.mkDefault false # constraint\n    ;"],
+]) {
+  test(`Nix binding comments ${description} keep the generated README current`, () => {
+    const source = read(nixosPath);
+    expect(source).toContain(sshDefault);
+    write(nixosPath, source.replace(sshDefault, declaration));
+    try {
+      expect(run().exitCode).toBe(0);
+      expect(run("--write").exitCode).toBe(0);
+      expect(fixtureReadme()).toBe(read("README.md"));
+    } finally {
+      write(nixosPath, source);
+      write("README.md", read("README.md"));
+    }
+  });
+}
+
+test("both documented Nix settings on the same line appear in the README", () => {
+  const source = read(nixosPath);
+  const firewall = "networking.firewall.enable = true;";
+  expect(source).toContain(firewall);
+  expect(source).toContain(sshDefault);
+  write(nixosPath, source.replace(sshDefault, "").replace(firewall,
+    "networking.firewall.enable = false; services.openssh.enable = lib.mkDefault true;"));
+  try {
+    expect(run().exitCode).toBe(1);
+    expect(run("--write").exitCode).toBe(0);
+    expect(fixtureReadme()).toContain("ファイアウォールはオフ、SSH受け付けの既定値はオン");
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(nixosPath, source);
+    write("README.md", read("README.md"));
+  }
+});
+
+test("comment markers and apparent bindings inside Nix strings remain literal", () => {
+  const path = "nix/modules/darwin/defaults.nix";
+  const source = read(path);
+  const target = 'NewWindowTarget = "Home";';
+  const value = "Home # ; ignored.binding = true; /* literal */";
+  expect(source).toContain(target);
+  write(path, source.replace(target, `NewWindowTarget = /* preserve label */ "${value}";`));
+  try {
+    expect(run().exitCode).toBe(1);
+    expect(run("--write").exitCode).toBe(0);
+    expect(fixtureReadme()).toContain(`新規ウィンドウは\`${value}\``);
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(path, source);
+    write("README.md", read("README.md"));
+  }
 });
 
 test("the Apple Silicon CLI list includes its driver and local Colima command", () => {
@@ -165,6 +229,25 @@ for (const { name, path, anchor, extra, diagnostic, output } of [
     name: "an additional NixOS setting after a block comment", path: "nix/modules/nixos/default.nix",
     anchor: "programs.fish.enable = true;", extra: " /* firewall backend */ networking.nftables.enable = true;",
     diagnostic: "networking.nftables.enable",
+  },
+  {
+    name: "an additional NixOS setting with a block comment before equals", path: nixosPath,
+    anchor: `${sshDefault}\n`, extra: "  networking.nftables.enable /* backend */ = true;\n",
+    diagnostic: "networking.nftables.enable",
+  },
+  {
+    name: "an inherited NixOS setting the inventory does not recognize", path: nixosPath,
+    anchor: `${sshDefault}\n`, extra: "  inherit (config) documentation;\n", diagnostic: "documentation",
+  },
+  {
+    name: "an unsupported Nix expression in a known setting", path: nixosPath,
+    anchor: "  services.openssh.settings = ", extra: "rec ",
+    diagnostic: "unsupported Nix syntax",
+  },
+  {
+    name: "a conditional wrapper around listed Finder settings", path: "nix/modules/darwin/defaults.nix",
+    anchor: "    finder = ", extra: "lib.mkIf false ",
+    diagnostic: "expected a literal attribute set for system.defaults.finder",
   },
   {
     name: "an additional Homebrew cask on the same line", path: ".config/homebrew/Brewfile",

@@ -1,5 +1,6 @@
 // Regenerate the public inventory without evaluating host-specific modules or reading HOME.
 import { readFileSync, writeFileSync } from "node:fs";
+import { nixSettings } from "./readme-nix-settings";
 import { windowsSettings } from "./readme-windows-settings";
 import { generatedSection } from "./start-files";
 
@@ -14,13 +15,7 @@ const required = (text: string, pattern: RegExp) => {
   if (value === undefined) throw new Error(`README inventory source no longer matches ${pattern}`);
   return value;
 };
-const nixLiteral = (text: string, name: string, pattern: string, prefix = "") =>
-  required(text, new RegExp(`^[ \\t]*${RegExp.escape(name)} = ${prefix}(${pattern});[ \\t]*$`, "m"));
-const assignment = (text: string, name: string) =>
-  nixLiteral(text, name, '"[^"\\\\$\\n]*"|[0-9]+(?:\\.[0-9]+)?').replace(/^"|"$/g, "");
 const onOff = (value: boolean) => value ? "オン" : "オフ";
-const nixToggle = (text: string, name: string, prefix?: string) =>
-  onOff(nixLiteral(text, name, "true|false", prefix) === "true");
 const nixString = String.raw`"(?:[^"\\]|\\[\s\S])*"`;
 const nixBlockComment = String.raw`\/\*[\s\S]*?\*\/`;
 const nixComment = String.raw`#[^\n]*|${nixBlockComment}`;
@@ -29,22 +24,31 @@ const withoutNixComments = (text: string) => text.replace(new RegExp(`${nixStrin
 const declarationLines = (text: string) => text.split("\n").map((line) => line.trim())
   .filter((line) => line && !line.startsWith("#"));
 function checkSettings(source: string, names: string[], known: string) {
-  const allowed = new Set(known.trim().split(/\s+/));
+  const allowed = new Set(known.match(/(?:\$\{[^}]+\}|"[^"]+"|[^\s])+/g));
   const unlisted = names.filter((name) => !allowed.has(name));
   if (unlisted.length) throw new Error(`README inventory has undocumented settings in ${source}: ${unlisted.join(", ")}`);
 }
+const scopedKeys = (scope: string, keys: string) =>
+  keys.trim().split(/\s+/).map((key) => `${scope}.${key}`).join(" ");
 function readNixSettings(path: string, known: string) {
-  const text = read(path);
-  const attribute = String.raw`(?:[\w'-]+|${nixString}|\$\{[^}]+\})`;
-  const binding = String.raw`(?:^|[;{])(?:[ \t]|${nixBlockComment})*(${attribute}(?:\.${attribute})*)[ \t]*=(?!=)`;
-  const indentedString = String.raw`''(?:''(?:'|\$|\\.)|(?!'')[\s\S])*''`;
-  // Scan bindings after semicolons and opening braces, skipping comments and strings.
-  const tokens = new RegExp(`${binding}|${nixComment}|${nixString}|${indentedString}`, "gm");
-  const names = captures(text, tokens).filter(Boolean)
-    .map((name) => name.replace(/\$\{[^}]+\}/g, (part) => part.replaceAll(" ", "")));
-  checkSettings(path, names, known);
-  return text;
+  const settings = nixSettings(read(path), path);
+  checkSettings(path, [...settings.keys()], known);
+  return (name: string, pattern: RegExp) => {
+    for (const [parent, expression] of settings) {
+      if (name.startsWith(parent + ".") && expression !== "{}") {
+        throw new Error(`README inventory expected a literal attribute set for ${parent} in ${path}`);
+      }
+    }
+    const value = settings.get(name)?.match(pattern)?.[1];
+    if (value === undefined) throw new Error(`README inventory expected ${name} in ${path} to match ${pattern}`);
+    return value;
+  };
 }
+type NixSetting = ReturnType<typeof readNixSettings>;
+const assignment = (setting: NixSetting, name: string) =>
+  setting(name, /^("[^"\\$\n]*"|[0-9]+(?:\.[0-9]+)?)$/).replace(/^"|"$/g, "");
+const nixToggle = (setting: NixSetting, name: string, defaultable = false) =>
+  onOff(setting(name, defaultable ? /^(?:lib\.mkDefault )?(true|false)$/ : /^(true|false)$/) === "true");
 const details = (title: string, lines: string[]) => `<details>
 <summary>${title}</summary>
 
@@ -197,21 +201,38 @@ const wslVersion = required(windowsVersions, /^\$WslVersion = \[version\]'([\d.]
 const ubuntuVersion = required(windowsVersions, /\/ubuntu-([\d.]+)-wsl-arm64\.wsl'/);
 // README describes selected defaults. Existing keys outside that summary are explicit so
 // a new declaration in these modules needs an inventory decision before it can pass.
+const hotKeys = 'dotfiles.defaultEntries."com.apple.symbolichotkeys".AppleSymbolicHotKeys';
 const mac = readNixSettings("nix/modules/darwin/defaults.nix", `
-  parse typed int bool "true" "false" string setting field \${field0}.\${field1}
-  macos raycast disabledShortcut enabled value type parameters
-  custom declaredTwice imports assertions assertion message
-  NSGlobalDomain AppleLanguages AppleLocale NSPreferredWebServices.NSWebServicesProviderWebSearch
-  NSDefaultDisplayName NSProviderIdentifier SLSMenuBarUseBlurredAppearance "com.apple.finder".FXPreferredGroupBy
-  "com.apple.Terminal".SecureKeyboardEntry dotfiles.defaultEntries."com.apple.symbolichotkeys".AppleSymbolicHotKeys "64" "65"
-  system.defaults AppleInterfaceStyle AppleIconAppearanceTheme AppleReduceDesktopTinting AppleKeyboardUIMode
-  "com.apple.keyboard.fnState" "com.apple.mouse.tapBehavior" "com.apple.trackpad.scaling" AppleShowAllExtensions
-  "com.apple.sound.beep.volume" ".GlobalPreferences"."com.apple.mouse.scaling" trackpad Clicking TrackpadRightClick
-  TrackpadThreeFingerDrag finder AppleShowAllFiles ShowPathbar ShowStatusBar FXPreferredViewStyle NewWindowTarget
-  ShowMountedServersOnDesktop FXRemoveOldTrashItems dock autohide magnification tilesize largesize orientation
-  WindowManager.EnableTiledWindowMargins screencapture.type CustomUserPreferences
+  imports assertions assertions.assertion assertions.message system.defaults
+  ${hotKeys} ${scopedKeys(hotKeys, '"64" "65"')}
+  ${scopedKeys("let", 'parse typed typed.int typed.bool typed.bool."true" typed.bool."false" typed.string setting')}
+  let.setting.let.field let.setting.\${field 0}.\${field 1} let.declaredTwice let.declaredTwice.let.field
+  ${scopedKeys("let", "macos raycast disabledShortcut custom")}
+  ${scopedKeys("let.disabledShortcut", "enabled value value.type value.parameters")}
+  ${scopedKeys("let.custom", 'NSGlobalDomain "com.apple.finder".FXPreferredGroupBy "com.apple.Terminal".SecureKeyboardEntry')}
+  ${scopedKeys("let.custom.NSGlobalDomain", `
+    AppleLanguages AppleLocale SLSMenuBarUseBlurredAppearance NSPreferredWebServices.NSWebServicesProviderWebSearch
+    NSPreferredWebServices.NSWebServicesProviderWebSearch.NSDefaultDisplayName
+    NSPreferredWebServices.NSWebServicesProviderWebSearch.NSProviderIdentifier
+  `)}
+  ${scopedKeys("system.defaults", `
+    NSGlobalDomain ".GlobalPreferences"."com.apple.mouse.scaling" trackpad finder dock
+    WindowManager.EnableTiledWindowMargins screencapture.type CustomUserPreferences
+  `)}
+  ${scopedKeys("system.defaults.NSGlobalDomain", `
+    AppleInterfaceStyle AppleIconAppearanceTheme AppleReduceDesktopTinting AppleKeyboardUIMode
+    "com.apple.keyboard.fnState" "com.apple.mouse.tapBehavior" "com.apple.trackpad.scaling" AppleShowAllExtensions
+    "com.apple.sound.beep.volume"
+  `)}
+  ${scopedKeys("system.defaults.trackpad", "Clicking TrackpadRightClick TrackpadThreeFingerDrag")}
+  ${scopedKeys("system.defaults.finder", `
+    AppleShowAllFiles ShowPathbar ShowStatusBar FXPreferredViewStyle NewWindowTarget
+    ShowMountedServersOnDesktop FXRemoveOldTrashItems
+  `)}
+  ${scopedKeys("system.defaults.dock", "autohide magnification tilesize largesize orientation")}
 `);
-const finder = required(mac, /^    finder = \{\n([\s\S]*?)^    \};$/m);
+const macDefault: NixSetting = (name, pattern) => mac(`system.defaults.${name}`, pattern);
+const finder: NixSetting = (name, pattern) => macDefault(`finder.${name}`, pattern);
 const macDefaults = read(".config/macos/defaults.conf");
 checkSettings("macOS defaults", declarationLines(macDefaults).map((line) => line.split(/\s+/, 2).join(".")),
   "NSGlobalDomain.KeyRepeat NSGlobalDomain.InitialKeyRepeat NSGlobalDomain.ApplePressAndHoldEnabled");
@@ -227,23 +248,27 @@ if (otherIdleCommands.length || idleCommands.length !== 2) {
 const display = required(idleCommands.join("\n"), displayCommand);
 const saver = Number(required(idleCommands.join("\n"), saverCommand)) / 60;
 const macSystem = readNixSettings("nix/modules/darwin/system.nix", `
+  let.username let.homeDirectory let.hostName
   system.stateVersion system.primaryUser users.users.\${username}.home networking.hostName networking.computerName
-  nix.settings experimental-features max-jobs cores nix.gc automatic interval Weekday Hour Minute options
+  nix.settings nix.settings.experimental-features nix.settings.max-jobs nix.settings.cores
+  nix.gc ${scopedKeys("nix.gc", "automatic interval interval.Weekday interval.Hour interval.Minute options")}
   programs.zsh.enable programs.bash.enable environment.shells networking.applicationFirewall.enable
   security.pam.services.sudo_local.touchIdAuth services.openssh.hostKeys
 `);
-const gc = required(macSystem, /nix\.gc = \{([\s\S]*?)\n  \};/);
+const gc: NixSetting = (name, pattern) => macSystem(`nix.gc.${name}`, pattern);
+const nixosUser = "users.users.${cfg.username}";
 const nixos = readNixSettings("nix/modules/nixos/default.nix", `
-  cfg imports dotfiles.homeDirectory system.stateVersion networking.hostName users.users.\${cfg.username}
-  isNormalUser home extraGroups shell programs.fish.enable networking.firewall.enable services.openssh.enable
-  services.openssh.settings PasswordAuthentication KbdInteractiveAuthentication PermitRootLogin
-  programs._1password-gui enable polkitPolicyOwners programs._1password.enable programs.nix-ld.enable
+  let.cfg imports dotfiles.homeDirectory system.stateVersion networking.hostName ${nixosUser}
+  ${scopedKeys(nixosUser, "isNormalUser home extraGroups shell")}
+  programs.fish.enable networking.firewall.enable services.openssh.enable services.openssh.settings
+  ${scopedKeys("services.openssh.settings", "PasswordAuthentication KbdInteractiveAuthentication PermitRootLogin")}
+  programs._1password-gui programs._1password-gui.enable programs._1password-gui.polkitPolicyOwners
+  programs._1password.enable programs.nix-ld.enable
   i18n.defaultLocale nix.settings.experimental-features environment.systemPackages home-manager
-  useGlobalPkgs useUserPackages users.\${cfg.username}.imports extraSpecialArgs.host
+  ${scopedKeys("home-manager", "useGlobalPkgs useUserPackages users.${cfg.username}.imports extraSpecialArgs.host")}
 `);
-const nixosUser = required(nixos, /^  users\.users\.\$\{cfg\.username\} = \{\n([\s\S]*?)^  \};$/m);
-const nixosShell = required(nixosUser, /^    shell = pkgs\.([\w-]+);$/m);
-const nixosSsh = nixToggle(nixos, "services.openssh.enable", "(?:lib\\.mkDefault )?");
+const nixosShell = nixos(`${nixosUser}.shell`, /^pkgs\.([\w-]+)$/);
+const nixosSsh = nixToggle(nixos, "services.openssh.enable", true);
 const stages = captures(read("nix/modules/darwin/default.nix"), /^      (\w+) = stage /gm);
 const networkProfile = required(read(".config/macos/network/active-profile"), /^([\w-]+)$/m);
 const editors = captures(required(read("nix/modules/home/programs/vscode.nix"), /app = \[([\s\S]*?)\];/), /"([^"]+)"/g);
@@ -257,7 +282,8 @@ const vsSetting = (name: string) => {
 };
 const nvim = read(".config/nvim/lua/config/options.lua");
 const nvimValue = (name: string) => required(nvim, new RegExp(`^vim\\.opt\\.${name} = ([0-9]+)$`, "m"));
-const wezterm = assignment(read("nix/modules/home/programs/wezterm.nix"), 'dotfiles.links.".config/wezterm"');
+const wezterm = required(read("nix/modules/home/programs/wezterm.nix"),
+  /^[ \t]*dotfiles\.links\."\.config\/wezterm" = ("[^"\\$\n]*"|[0-9]+(?:\.[0-9]+)?);[ \t]*$/m).replace(/^"|"$/g, "");
 const chrome = required(read("nix/modules/home/darwin/chrome.nix"), /extensions = \[([\s\S]*?)\];/).replace(/#[^\n]*/g, "");
 const chromeEntry = /"([a-p]{32})"|\{\s*id\s*=\s*"([a-p]{32})"\s*;\s*\}/g;
 const extensionIds = [...chrome.matchAll(chromeEntry)].map(([, id, attributeId]) => id ?? attributeId);
@@ -307,7 +333,7 @@ const agentLaunchers = launcherList.split("\n").filter((line) => line.trim()).ma
 const shortcutModifiers = required(read("scripts/macos-app-shortcut-workflow.ts"), /^export const modifiers = "([^"]+)";$/m);
 const macApps = [...nixApps.filter((id) => id in nixGuiNames).map((id) => nixGuiNames[id]), ...vendorGui];
 const cli = toolGroups.flatMap(({ names }) => names);
-const appearance = assignment(mac, "AppleInterfaceStyle");
+const appearance = assignment(macDefault, "NSGlobalDomain.AppleInterfaceStyle");
 const keyRepeatInterval = Number(keyRepeat("KeyRepeat")) * 15;
 const raycastShortcut = raycastKey === "Control-49" ? "Control+Space" : quoted(raycastKey);
 const macFonts = nixList(appNix, "fonts");
@@ -355,11 +381,11 @@ ${details("エディタ・シェル・ターミナルの設定", [
 ])}
 
 ${details("OS設定の詳細", [
-  `- Mac · 外観は${quoted(appearance)}、アイコンは${quoted(assignment(mac, "AppleIconAppearanceTheme"))}。キーリピートの開始まで${Number(keyRepeat("InitialKeyRepeat")) * 15}ms。Dockは${quoted(assignment(mac, "orientation"))}、自動非表示は${nixToggle(mac, "autohide")}。ファイアウォールは${nixToggle(macSystem, "networking.applicationFirewall.enable")}、sudoのTouch IDは${nixToggle(macSystem, "security.pam.services.sudo_local.touchIdAuth")}。画面オフ${display}分、スクリーンセーバー${saver}分。`,
+  `- Mac · 外観は${quoted(appearance)}、アイコンは${quoted(assignment(macDefault, "NSGlobalDomain.AppleIconAppearanceTheme"))}。キーリピートの開始まで${Number(keyRepeat("InitialKeyRepeat")) * 15}ms。Dockは${quoted(assignment(macDefault, "dock.orientation"))}、自動非表示は${nixToggle(macDefault, "dock.autohide")}。ファイアウォールは${nixToggle(macSystem, "networking.applicationFirewall.enable")}、sudoのTouch IDは${nixToggle(macSystem, "security.pam.services.sudo_local.touchIdAuth")}。画面オフ${display}分、スクリーンセーバー${saver}分。`,
   ...windows.lines,
   `- Linux · NixOSのロケールは${quoted(assignment(nixos, "i18n.defaultLocale"))}、ファイアウォールは${nixToggle(nixos, "networking.firewall.enable")}、SSH受け付けの既定値は${nixosSsh}。`,
-  `- Mac · Finderの隠しファイル表示は${nixToggle(finder, "AppleShowAllFiles")}、パスバーは${nixToggle(finder, "ShowPathbar")}、ステータスバーは${nixToggle(finder, "ShowStatusBar")}。新規ウィンドウは${quoted(assignment(finder, "NewWindowTarget"))}。スクリーンショットは${quoted(assignment(mac, "screencapture.type"))}。トラックパッドの速度は${quoted(assignment(mac, '"com.apple.trackpad.scaling"'))}、マウスの速度は${quoted(assignment(mac, '".GlobalPreferences"."com.apple.mouse.scaling"'))}。`,
-  `- MacのNixストアの自動整理 · ${nixToggle(gc, "automatic")}。${["日", "月", "火", "水", "木", "金", "土"][Number(assignment(gc, "Weekday"))]}曜${assignment(gc, "Hour")}:${assignment(gc, "Minute").padStart(2, "0")}、対象は${quoted(assignment(gc, "options"))}。`,
+  `- Mac · Finderの隠しファイル表示は${nixToggle(finder, "AppleShowAllFiles")}、パスバーは${nixToggle(finder, "ShowPathbar")}、ステータスバーは${nixToggle(finder, "ShowStatusBar")}。新規ウィンドウは${quoted(assignment(finder, "NewWindowTarget"))}。スクリーンショットは${quoted(assignment(macDefault, "screencapture.type"))}。トラックパッドの速度は${quoted(assignment(macDefault, 'NSGlobalDomain."com.apple.trackpad.scaling"'))}、マウスの速度は${quoted(assignment(macDefault, '".GlobalPreferences"."com.apple.mouse.scaling"'))}。`,
+  `- MacのNixストアの自動整理 · ${nixToggle(gc, "automatic")}。${["日", "月", "火", "水", "木", "金", "土"][Number(assignment(gc, "interval.Weekday"))]}曜${assignment(gc, "interval.Hour")}:${assignment(gc, "interval.Minute").padStart(2, "0")}、対象は${quoted(assignment(gc, "options"))}。`,
   `- Macの任意機能 · ${list(stages)}。ネットワークの宣言済みプロファイルは${quoted(networkProfile)}。`,
 ])}
 
