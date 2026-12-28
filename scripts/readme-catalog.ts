@@ -49,6 +49,11 @@ const apps: [name: string, purpose: string, ...ids: string[]][] = [
 const appById = new Map(apps.flatMap(([name, purpose, ...ids]) =>
   [name, ...ids].map((id) => [id.toLowerCase(), { name, purpose }] as const)));
 
+// Login-only apps can use their declared name and share the startup action.
+export function appName(id: string) {
+  return appById.get(id.toLowerCase())?.name ?? id;
+}
+
 export function appDetails(id: string) {
   const app = appById.get(id.toLowerCase());
   if (!app?.purpose.trim()) throw new Error(`README inventory missing an app purpose for ${id}`);

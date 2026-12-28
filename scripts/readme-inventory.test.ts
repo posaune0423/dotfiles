@@ -326,6 +326,121 @@ test("a login app after a bracketed comment appears in the README inventory", ()
   }
 });
 
+test("vendor stems and login aliases share a canonical app name", () => {
+  const apps = "nix/apps.nix";
+  const login = "nix/login-apps.nix";
+  write(apps, read(apps).replace("  user = [ ];", "  user = [\n    zoom\n  ];")
+    .replace("vendor = with pkgs.dotfilesApps; [\n", "vendor = with pkgs.dotfilesApps; [\n    zoom\n"));
+  write(login, read(login).replace('  "Raycast"\n', '  "Raycast"\n  "zoom.us"\n'));
+  try {
+    expect(run().exitCode).toBe(1);
+    expect(run("--write").exitCode).toBe(0);
+    const nixApps = fixtureReadme().split("**Mac via Nix**")[1].split("**Mac via Homebrew**")[0];
+    const optIns = fixtureReadme().split("**Mac opt-ins**")[1].split("</details>")[0];
+    expect(nixApps).toContain("| Zoom | Video meetings |");
+    expect(optIns).toContain("| Zoom | Update with Nix, Start at login |");
+    expect(nixApps + optIns).not.toContain("zoom.us");
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(apps, read(apps));
+    write(login, read(login));
+    write("README.md", read("README.md"));
+  }
+});
+
+for (const { name, change, output, diagnostic } of [
+  {
+    name: "a changed stage helper default",
+    change: (source: string) => source.replace("default = false;", "default = true;"),
+    output: "| `appUpdates` | On by default |",
+  },
+  {
+    name: "differently indented stage options with hyphenated names",
+    change: (source: string) => source.replace("stages = {", `stages = {
+   extra-stage = stage "Test the shared default.";
+     inline-stage = lib.mkOption { type = lib.types.bool; default = true; description = "Manual option."; };`),
+    output: "| `extra-stage` | Opt-in |\n| `inline-stage` | On by default |",
+  },
+  {
+    name: "a stage with quoted attributes and a dotted declaration",
+    change: (source: string) => source.replace("  config.dotfiles.homeDirectory", `  options."dotfiles"."stages"."extra-stage" =
+    lib.mkOption { "type" = lib.types.bool; "default" = true; description = "Manual option."; };
+  config.dotfiles.homeDirectory`),
+    output: "| `extra-stage` | On by default |",
+  },
+  {
+    name: "an unrecognized stage option",
+    change: (source: string) => source.replace("stages = {", 'stages = {\n   extra-stage = anotherHelper "Unrecognized";'),
+    diagnostic: "extra-stage",
+  },
+  {
+    name: "a stage option with a computed default",
+    change: (source: string) => source.replace("default = false;", "default = cfg.someValue;"),
+    diagnostic: "boolean default",
+  },
+]) {
+  test(`${name} must be reflected in README or rejected`, () => {
+    const path = "nix/modules/darwin/default.nix";
+    write(path, change(read(path)));
+    try {
+      expect(run().exitCode).toBe(1);
+      const generated = run("--write");
+      if (output) {
+        expect(generated.exitCode).toBe(0);
+        expect(fixtureReadme()).toContain(output);
+        expect(run().exitCode).toBe(0);
+      } else {
+        expect(generated.exitCode).toBe(1);
+        expect(generated.stderr.toString()).toContain(diagnostic!);
+        expect(fixtureReadme()).toBe(read("README.md"));
+      }
+    } finally {
+      write(path, read(path));
+      write("README.md", read("README.md"));
+    }
+  });
+}
+
+test("Linux and WSL list all extra package attributes despite layout and comments", () => {
+  const path = "nix/linux-tools.nix";
+  const catalog = "scripts/readme-catalog.ts";
+  write(path, read(path).replace("pkgs.zsh\n", `pkgs.zsh
+   pkgs.rubyPackages.rouge /* ] */ # Syntax highlighter
+     pkgs.tree pkgs.hello # Two tools on the same line
+`));
+  try {
+    const missingPurpose = run("--write");
+    expect(missingPurpose.exitCode).toBe(1);
+    expect(missingPurpose.stderr.toString()).toContain("missing a tool purpose for rubyPackages.rouge");
+    expect(fixtureReadme()).toBe(read("README.md"));
+    write(catalog, read(catalog).replace('  zsh:', '  "rubyPackages.rouge": "Highlight syntax",\n  hello: "Print a greeting",\n  zsh:'));
+    expect(run().exitCode).toBe(1);
+    expect(run("--write").exitCode).toBe(0);
+    const linuxRows = fixtureReadme().split("**Linux and WSL only**")[1].split("| Setting | Value |")[0];
+    expect(linuxRows).toContain("| `rubyPackages.rouge` | Highlight syntax |\n| `tree` | Show directory trees |\n| `hello` | Print a greeting |");
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(path, read(path));
+    write(catalog, read(catalog));
+    write("README.md", read("README.md"));
+  }
+});
+
+test("an unrecognized contribution to Linux and WSL packages is rejected", () => {
+  const path = "nix/linux-tools.nix";
+  write(path, read(path).replace("++ import ./modules/agent-launchers.nix pkgs;", "++ import ./modules/agent-launchers.nix pkgs ++ [ pkgs.hello ];"));
+  try {
+    for (const result of [run(), run("--write")]) {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain("nix/linux-tools.nix");
+    }
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, read(path));
+    write("README.md", read("README.md"));
+  }
+});
+
 for (const { name, path, anchor, extra, diagnostic, output } of [
   {
     name: "an additional Mac setting on the same line", path: "nix/modules/darwin/defaults.nix",

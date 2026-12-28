@@ -3,7 +3,9 @@ const word = /^[a-zA-Z_][\w'-]*$/;
 const plainToken = /\.\.?\/[\w./-]+|[a-zA-Z_][\w'-]*|\d+(?:\.\d+)?|\.\.\.|==|!=|&&|\|\||\+\+|[.{}[\]();,:=!?]/y;
 
 // Read only the Nix forms these inventory modules use. Never evaluate the module.
-export function nixSettings(source: string, path: string, moduleKind: "function" | "literal" = "function"): Map<string, string> {
+export function nixSettings(
+  source: string, path: string, moduleKind: "function" | "literal" | "pkgs-function" = "function",
+): Map<string, string> {
   let offset = 0;
   const fail = (reason: string): never => {
     const line = source.slice(0, offset).split("\n").length;
@@ -73,10 +75,13 @@ export function nixSettings(source: string, path: string, moduleKind: "function"
     settings.set(name, value);
   };
   const attribute = () => {
-    if (!word.test(next) && !next.startsWith("${") && !/^"[^"\\$]+"$/.test(next)) {
+    const token = peek();
+    if (!word.test(token) && !token.startsWith("${") && !/^"[^"\\$]+"$/.test(token)) {
       fail(`expected an attribute name, got ${next || "end of file"}`);
     }
-    return take();
+    take();
+    const unquoted = token.replace(/^"|"$/g, "");
+    return word.test(unquoted) ? unquoted : token;
   };
 
   function bindings(end: string, scope: string) {
@@ -111,7 +116,7 @@ export function nixSettings(source: string, path: string, moduleKind: "function"
       if (token === "{") {
         bindings("}", scope);
         token = "{}";
-      } else if (token === "[" && moduleKind === "literal") {
+      } else if (token === "[" && moduleKind !== "function") {
         const items: string[] = [];
         let depth = 1;
         while (depth) {
@@ -149,6 +154,9 @@ export function nixSettings(source: string, path: string, moduleKind: "function"
       expect(",");
     }
     expect("}");
+    expect(":");
+  } else if (moduleKind === "pkgs-function") {
+    expect("pkgs");
     expect(":");
   }
   if (next === "let") {

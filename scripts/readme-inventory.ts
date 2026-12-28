@@ -1,7 +1,7 @@
 // Regenerate the public inventory without evaluating host-specific modules or reading HOME.
 import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { appDetails, toolPurpose } from "./readme-catalog";
+import { appDetails, appName, toolPurpose } from "./readme-catalog";
 import { nixSettings } from "./readme-nix-settings";
 import { windowsSettings } from "./readme-windows-settings";
 import { generatedSection } from "./start-files";
@@ -69,6 +69,7 @@ const nixList = (text: string, field: string) =>
   required(text, new RegExp(`^ +${field} = (?:with [\\w.]+; )?\\[([\\s\\S]*?)\\];`, "m"))
     .split("\n").map((line) => line.split("#")[0].trim().replace(/^"|"$/g, "")).filter(Boolean);
 const vendor: Record<string, { app: string }> = JSON.parse(read("nix/packages/apps.json"));
+const vendorStem = (id: string) => vendor[id].app.replace(/\.app$/, "");
 const brew = read(".config/homebrew/Brewfile");
 // A deliberate subset of the Brewfile DSL. A whole line must be a literal
 // declaration, and a comment may appear after the final value.
@@ -134,7 +135,20 @@ const appleSiliconTools = toolNames(appleSilicon);
 const linux = read("nix/linux-tools.nix");
 const macOnly = new Map([...linux.matchAll(/^    ([\w-]+) = "([^"]*)";$/gm)]
   .map(([, name, purpose]) => [name, purpose.trim()]));
-const linuxExtra = captures(linux, /^      pkgs\.([\w-]+)$/gm);
+function linuxExtraTools() {
+  const path = "nix/linux-tools.nix";
+  const available = nixSettings(linux, path, "pkgs-function").get("available");
+  // Common tools and agent launchers already have their own inventory rows.
+  const packages = available?.match(/^tools\.right \+\+ \[([^\]]*)\] \+\+ import \.\/modules\/agent-launchers\.nix pkgs$/)?.[1];
+  if (packages === undefined) throw new Error(`README inventory cannot read the available packages in ${path}`);
+  const entry = new RegExp(`^pkgs\\.(${packagePath})$`);
+  return packages.replace(/\s*\.\s*/g, ".").trim().split(/\s+/).filter(Boolean).map((item) => {
+    const name = item.match(entry)?.[1];
+    if (!name) throw new Error(`README inventory has an unsupported package in ${path}: ${item}`);
+    return name;
+  });
+}
+const linuxExtra = linuxExtraTools();
 const mise = Bun.TOML.parse(read(".config/mise/config.toml")) as {
   settings: { auto_install: boolean; disable_backends: string[]; idiomatic_version_file_enable_tools: string[] };
 };
@@ -182,7 +196,7 @@ const hotKeys = 'dotfiles.defaultEntries."com.apple.symbolichotkeys".AppleSymbol
 const mac = readNixSettings("nix/modules/darwin/defaults.nix", `
   imports assertions assertions.assertion assertions.message system.defaults
   ${hotKeys} ${scopedKeys(hotKeys, '"64" "65"')}
-  ${scopedKeys("let", 'parse typed typed.int typed.bool typed.bool."true" typed.bool."false" typed.string setting')}
+  ${scopedKeys("let", "parse typed typed.int typed.bool typed.bool.true typed.bool.false typed.string setting")}
   let.setting.let.field let.setting.\${field 0}.\${field 1} let.declaredTwice let.declaredTwice.let.field
   ${scopedKeys("let", "macos raycast disabledShortcut custom")}
   ${scopedKeys("let.disabledShortcut", "enabled value value.type value.parameters")}
@@ -246,7 +260,41 @@ const nixos = readNixSettings("nix/modules/nixos/default.nix", `
 `);
 const nixosShell = nixos(`${nixosUser}.shell`, /^pkgs\.([\w-]+)$/);
 const nixosSsh = nixToggle(nixos, "services.openssh.enable", true);
-const stages = captures(read("nix/modules/darwin/default.nix"), /^      (\w+) = stage /gm);
+function stageRows() {
+  const path = "nix/modules/darwin/default.nix";
+  const scope = "options.dotfiles.stages";
+  const settings = nixSettings(read(path), path);
+  for (const parent of ["options", "options.dotfiles", scope]) {
+    if (settings.has(parent) && settings.get(parent) !== "{}") {
+      throw new Error(`README inventory expected a literal attribute set for ${parent} in ${path}`);
+    }
+  }
+  const directOption = "lib.mkOption {}";
+  const stageCall = new RegExp(`^stage ${nixString}$`);
+  const attribute = /^[a-zA-Z_][\w'-]*$/;
+  function optionDefault(key: string) {
+    const value = settings.get(key + ".default");
+    if (settings.get(key + ".type") !== "lib.types.bool" || (value !== "true" && value !== "false")) {
+      throw new Error(`README inventory expected a boolean default for ${key} in ${path}`);
+    }
+    return value === "true";
+  }
+  const names = new Set([...settings.keys()].filter((key) => key.startsWith(scope + "."))
+    .map((key) => key.slice(scope.length + 1).split(".", 1)[0]));
+  if (!settings.has(scope) && !names.size) {
+    throw new Error(`README inventory expected declarations for ${scope} in ${path}`);
+  }
+  return [...names].map((name) => {
+    const binding = scope + "." + name;
+    const value = settings.get(binding);
+    if (!attribute.test(name)) throw new Error(`README inventory cannot read stage ${binding} in ${path}`);
+    if (value === directOption) return [quoted(name), optionDefault(binding) ? "On by default" : "Opt-in"];
+    if (value && stageCall.test(value) && settings.get("let.stage") === "description : " + directOption) {
+      return [quoted(name), optionDefault("let.stage") ? "On by default" : "Opt-in"];
+    }
+    throw new Error(`README inventory cannot read stage ${binding} in ${path}`);
+  });
+}
 const networkProfile = required(read(".config/macos/network/active-profile"), /^([\w-]+)$/m);
 const cursorSource = required(read("nix/modules/home/programs/cursor.nix"), /^  dotfiles\.links = links "([^"]+)";$/m);
 const cursor = Bun.JSONC.parse(read(cursorSource + "/settings.json")) as Record<string, unknown>;
@@ -353,14 +401,14 @@ const toolRows = (names: string[]) => names.map((name) => {
   return [quoted(name) + " (Mac)", purpose[0].toUpperCase() + purpose.slice(1)];
 });
 const macNixApps = new Set(["appcleaner", "ghostty-bin"]);
-const userApps = nixList(appNix, "user").map((id) => appDetails(vendor[id].app.replace(/\.app$/, "")).name);
+const userApps = nixList(appNix, "user").map((id) => appDetails(vendorStem(id)).name);
 const appOptions = new Map<string, string[]>();
 for (const [action, names] of [
   ["Seed on first install", seeds.map((id) => appDetails(id).name)],
   ["Update with Nix", userApps],
-  ["Start at login", loginApps],
+  ["Start at login", loginApps.map(appName)],
 ] as const) {
-  for (const name of names) appOptions.set(name, [...(appOptions.get(name) ?? []), action]);
+  for (const name of new Set(names)) appOptions.set(name, [...(appOptions.get(name) ?? []), action]);
 }
 const macSettings = [
   ["Appearance", quoted(appearance)],
@@ -386,7 +434,7 @@ const macSettings = [
     assignment(gc, "interval.Hour") + ":" + assignment(gc, "interval.Minute").padStart(2, "0"),
   ].join(" ")],
   ["Nix cleanup options", quoted(assignment(gc, "options"))],
-  ...stages.map((stage) => [quoted(stage), "Opt-in"]),
+  ...stageRows(),
   ["Network profile", quoted(networkProfile)],
 ];
 
@@ -397,10 +445,7 @@ const inventory = [
     table(["Name", "Purpose"], [
       ...nixList(appNix, "nixpkgs").map((id) => macNixApps.has(id)
         ? appRows([id])[0] : [quoted(id), toolPurpose(id)]),
-      ...nixList(appNix, "vendor").map((id) => {
-        const name = vendor[id].app.replace(/\.app$/, "");
-        return [name, appDetails(name).purpose];
-      }),
+      ...appRows(nixList(appNix, "vendor").map(vendorStem)),
     ]),
     "",
     "**Mac via Homebrew**",
