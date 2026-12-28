@@ -1,4 +1,4 @@
-# Set up a clean Windows with start/windows.ps1 and check what it did. Only for a
+# Set up a clean Windows with a candidate release and check what it did. Only for a
 # machine that is thrown away afterwards, because it first breaks what Windows
 # already has right.
 #   powershell -ExecutionPolicy Bypass -File scripts\verify_windows.ps1 -Part windows|linux -Revision <commit on GitHub>
@@ -15,7 +15,11 @@ $env:WSL_UTF8 = '1'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'this changes the machine; run it only on a GitHub runner' }
 
 $Root = Split-Path $PSScriptRoot
-$Start = Join-Path $Root 'start\windows.ps1'
+$Assets = Join-Path $env:RUNNER_TEMP ('setup-assets-' + [Guid]::NewGuid())
+bun --no-env-file --no-install scripts/setup-release.ts --candidate $Revision $Assets
+if ($LASTEXITCODE -ne 0) { throw 'Could not generate fixture assets' }
+$Manifest = Get-Content -Raw -LiteralPath (Join-Path $Assets 'setup-manifest.json') | ConvertFrom-Json
+$Start = Join-Path $Assets 'install.ps1'
 $State = Join-Path $env:LOCALAPPDATA 'dotfiles-start'
 $RunOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
 $Explorer = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
@@ -34,6 +38,7 @@ function Start-Setup([string[]]$Options) {
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Start -Part $Part @Options | Tee-Object -Variable lines | Out-Host
     $script:Code = $LASTEXITCODE
     $script:Output = $lines -join "`n"
+    if ($script:Code -eq 0 -and $script:Output -match '\[restart\]') { $script:Code = 3010 }
 }
 Add-Type -Namespace Win32 -Name Taskbar -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)] public struct Data { public uint size; public IntPtr window; public uint message; public uint edge; public int left, top, right, bottom; public IntPtr param; }
@@ -83,7 +88,7 @@ if ($Part -eq 'linux') {
     $localAppData = $env:LOCALAPPDATA
     try {
         $env:LOCALAPPDATA = Join-Path $localAppData ('a' * 180)
-        Start-Setup '-Yes', '-Revision', $Revision
+        Start-Setup @()
         Assert 'setup stops before it stages files or changes settings' ($Code -eq 1 -and $Output -match 'too long for Windows RunOnce' -and -not (Test-Path $env:LOCALAPPDATA)) $Code
     } finally {
         $env:LOCALAPPDATA = $localAppData
@@ -91,27 +96,19 @@ if ($Part -eq 'linux') {
 
     Write-Host '== a system drive that is too small'
     # C: of a runner has less than Linux needs.
-    Start-Setup '-Yes', '-Revision', $Revision
+    Start-Setup @()
     Assert 'it stops before it changes anything' ($Code -eq 1 -and $Output -match 'GB left; nothing was changed' -and $Output -notmatch '==>') $Code
 }
 $folder = @(if ($Part -eq 'linux') { '-LinuxFolder', 'D:\wsl' })
 
-if ($Part -eq 'linux') {
-    Write-Host '== a branch name in place of a commit'
-    Start-Setup (@('-Yes', '-Revision', 'main') + $folder)
-    Assert 'it rejects the revision before setup' ($Code -eq 1 -and $Output -match '-Revision takes a commit of 40 digits' -and $Output -notmatch '==>') $Code
-}
-
-if ($Part -eq 'linux' -and (Select-String -Quiet -Path (Join-Path $Root 'start\unix.sh') -Pattern '^REVISION=""')) {
-    Write-Host '== no commit to install'
-    Start-Setup (@('-Yes') + $folder)
-    Assert 'it stops before it changes anything' ($Code -eq 1 -and $Output -match 'no commit to install in Linux' -and $Output -notmatch '==>') $Code
-}
-
-Write-Host '== saying no'
-'n' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Start -Part $Part -Revision $Revision @folder | Tee-Object -Variable lines | Out-Host
-Assert 'it stops' ($LASTEXITCODE -eq 1 -and ($lines -join ' ') -match 'This sets up this PC') $LASTEXITCODE
-Assert 'and changes nothing' ((Get-Settings) -eq $before) (Get-Settings)
+Write-Host '== refusing the unfilled source template'
+$entry = $Start
+try {
+    $Start = Join-Path $Root 'install.ps1'
+    Start-Setup $folder
+    Assert 'it stops before it changes anything' ($Code -eq 1 -and $Output -notmatch '==>') $Code
+} finally { $Start = $entry }
+Assert 'the settings were kept' ((Get-Settings) -eq $before) (Get-Settings)
 
 $watch = [Diagnostics.Stopwatch]::StartNew()
 if ($Part -eq 'linux') {
@@ -119,13 +116,27 @@ if ($Part -eq 'linux') {
     # would make the old command too long for RunOnce.
     $longFolder = 'D:\wsl ' + ('long directory ' * 7) + 'disk'
     Write-Host '== before and after the restart that WSL needs'
-    Set-Content (Join-Path $State 'restart-pending') (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')
-    Start-Setup '-Yes', '-Revision', $Revision, '-LinuxFolder', $longFolder
-    Assert 'it asks for the restart' ($Code -eq 3010) $Code
+    # Set the test boot marker after the entry has fetched and checked the payloads.
+    $shim = Join-Path $Assets 'simulate-restart.ps1'
+    @'
+param($Entry, $LinuxFolder)
+$native = (Get-Command powershell.exe -CommandType Application).Source
+function powershell.exe {
+    $state = Join-Path $env:LOCALAPPDATA 'dotfiles-start'
+    New-Item -ItemType Directory -Force $state | Out-Null
+    Set-Content (Join-Path $state 'restart-pending') (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().ToString('o')
+    & $native @args
+}
+& $Entry -Part linux -LinuxFolder $LinuxFolder
+exit $LASTEXITCODE
+'@ | Set-Content -LiteralPath $shim -Encoding Ascii
+    powershell.exe -NoProfile -ExecutionPolicy Bypass -File $shim -Entry $Start -LinuxFolder $longFolder
+    Assert 'it asks for the restart' ($LASTEXITCODE -eq 3010) $LASTEXITCODE
     $command = Get-Value $RunOnce dotfiles-start
-    Assert 'RunOnce holds a short resume command' ($command.Length -le 260 -and $command -match 'windows\.ps1" -Resume$') $command
+    Assert 'RunOnce holds a short resume command' ($command.Length -le 260 -and $command -match 'resume\.ps1"$') $command
     $saved = Get-Content -Raw (Join-Path $State 'resume.json') | ConvertFrom-Json
-    Assert 'it saved the part, revision and full folder' ($saved.Part -eq 'linux' -and $saved.Revision -ceq $Revision -and $saved.LinuxFolder -ceq $longFolder)
+    Assert 'it saved the part, both revisions and full folder' ($saved.Part -eq 'linux' -and
+        $saved.Revision -ceq $Revision -and $saved.AgentsRevision -ceq $Manifest.dotagents.revision -and $saved.LinuxFolder -ceq $longFolder)
     Set-Content (Join-Path $State 'restart-pending') '2000-01-01T00:00:00.0000000Z'
     Remove-ItemProperty $RunOnce dotfiles-start
     Write-Host '== the command that Windows runs after the sign-in'
@@ -134,8 +145,8 @@ if ($Part -eq 'linux') {
     Assert 'the resumed setup placed the disk in the requested folder' (Test-Path -LiteralPath (Join-Path $longFolder 'ext4.vhdx') -PathType Leaf)
     Assert 'the resume files were cleared' (-not (Test-Path (Join-Path $State 'resume.json')) -and -not (Test-Path (Join-Path $State 'restart-pending')))
 } else {
-    Start-Setup '-Yes'
-    Assert 'Windows-only setup succeeds without a revision' ($Code -eq 0) $Code
+    Start-Setup @()
+    Assert 'Windows-only setup succeeds with the release pins' ($Code -eq 0) $Code
 }
 Write-Host ('[time] whole setup: {0:n0} seconds' -f $watch.Elapsed.TotalSeconds)
 
@@ -162,7 +173,7 @@ if ($Part -eq 'windows') {
     Assert 'the firewall is on everywhere' (@(Get-NetFirewallProfile | Where-Object { $_.Enabled -ne 'True' }).Count -eq 0)
 
     Write-Host '== apps'
-    Select-String -Path (Join-Path $Root 'start\windows.winget') -Pattern '^    properties: \{ id: ([^,]+),' | ForEach-Object {
+    Select-String -Path (Join-Path $Root 'scripts\windows.winget') -Pattern '^    properties: \{ id: ([^,]+),' | ForEach-Object {
         $id = $_.Matches[0].Groups[1].Value
         winget.exe list --id $id --exact --source winget --accept-source-agreements --disable-interactivity | Out-Null
         Assert "$id is installed" ($LASTEXITCODE -eq 0) $LASTEXITCODE
@@ -177,18 +188,10 @@ if ($Part -eq 'windows') {
     Assert 'python3, node, curl, and git reach HTTPS from every shell' ($LASTEXITCODE -eq 0) $LASTEXITCODE
     $links = Get-Links
 
-    Write-Host '== WSL exists but setup stopped before cloning'
-    $checkout = '~/ghq/github.com/posaune0423/dotfiles'
-    wsl.exe --distribution dotfiles -- sh -c "mv $checkout ${checkout}-test"
-    if ($LASTEXITCODE -ne 0) { throw 'could not stage the missing-clone test' }
-    try {
-        'n' | powershell.exe -NoProfile -ExecutionPolicy Bypass -File $Start -Part all | Tee-Object -Variable lines | Out-Host
-        $output = $lines -join "`n"
-        Assert 'the missing clone and revision are refused before the Windows plan' ($LASTEXITCODE -eq 1 -and $output -match 'no commit to install in Linux' -and $output -notmatch 'This sets up this PC|==>')
-    } finally {
-        wsl.exe --distribution dotfiles -- sh -c "mv ${checkout}-test $checkout"
-        if ($LASTEXITCODE -ne 0) { throw 'could not restore the test clone' }
-    }
+    $agentsHead = (wsl.exe --distribution dotfiles -- sh -c 'git -C ~/ghq/github.com/posaune0423/dotagents rev-parse HEAD') -join ''
+    Assert 'the WSL agent checkout stayed on its release pin' ($LASTEXITCODE -eq 0 -and $agentsHead -ceq $Manifest.dotagents.revision) $agentsHead
+    wsl.exe --distribution dotfiles -- bash -lc 'claude --version && codex --version && test -L ~/.codex/hooks.json && test -L ~/.claude/hooks'
+    Assert 'the agent CLIs and hooks are available in WSL' ($LASTEXITCODE -eq 0) $LASTEXITCODE
 }
 
 Write-Host '== a second time'
@@ -198,7 +201,7 @@ if ($Part -eq 'linux') {
     wsl.exe --distribution dotfiles --user root -- rm /etc/sudoers.d/dotfiles-start
     Assert 'the test interrupted the Linux sudo setup' ($LASTEXITCODE -eq 0) $LASTEXITCODE
 }
-Start-Setup (@('-Yes') + $folder)
+Start-Setup $folder
 Write-Host ('[time] second run: {0:n0} seconds' -f $watch.Elapsed.TotalSeconds)
 Assert 'it succeeds' ($Code -eq 0) $Code
 Assert 'it installs nothing again' ($Output -notmatch '==> (winget|DSC|WSL|Ubuntu)')
@@ -212,7 +215,7 @@ if ($Part -eq 'windows') {
     Set-ItemProperty $Desktop ScreenSaveTimeOut '600'
     Set-ItemProperty $Desktop SCRNSAVE.EXE $customSaver
     Set-ItemProperty $Desktop ScreenSaverIsSecure '0'
-    Start-Setup '-Yes'
+    Start-Setup @()
     Assert 'the short lock timeout was kept' ($Code -eq 0 -and (Get-Value $Desktop ScreenSaveTimeOut) -eq '600') $Code
     Assert 'the existing saver was kept and secured' ((Get-Value $Desktop SCRNSAVE.EXE) -eq $customSaver -and (Get-Value $Desktop ScreenSaverIsSecure) -eq '1')
 } else {
@@ -221,5 +224,6 @@ if ($Part -eq 'windows') {
     Assert 'the Linux sudo policy was restored' ($LASTEXITCODE -eq 0) $LASTEXITCODE
 }
 
+Remove-Item -LiteralPath $Assets -Recurse -Force
 if ($Failed) { exit 1 }
 Write-Host '[ok] Windows is set up'

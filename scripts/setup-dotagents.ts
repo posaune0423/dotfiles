@@ -1,0 +1,112 @@
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+
+const [mode, checkout, source = checkout] = process.argv.slice(2);
+if (!process.env.HOME || !checkout || !source || !["--check-targets", "--check", "--link"].includes(mode)) {
+  throw new Error("usage: bun scripts/setup-dotagents.ts --check-targets|--check|--link <checkout> [source]");
+}
+const home = resolve(process.env.HOME);
+
+const links = new Map([
+  [".agents/skills", "skills"],
+  [".agents/commands", "commands"],
+  [".agents/rules", "rules"],
+  [".claude/skills", "skills"],
+  [".claude/rules", "rules"],
+  [".claude/CLAUDE.md", "claude/CLAUDE.md"],
+  [".claude/agents", "claude/agents"],
+  [".claude/hooks", "claude/hooks"],
+  [".codex/rules", "rules"],
+  [".codex/AGENTS.md", "codex/AGENTS.md"],
+  [".codex/agents", "codex/agents"],
+  [".codex/hooks", "codex/hooks"],
+  [".codex/hooks.json", "codex/hooks.json"],
+]);
+
+function stat(path: string) {
+  return lstatSync(path, { throwIfNoEntry: false });
+}
+
+function checkParent(path: string) {
+  let parent = dirname(path);
+  while (parent !== home) {
+    const info = stat(parent);
+    if (info && !info.isDirectory()) throw new Error(`cannot use ${parent} as a setup directory`);
+    parent = dirname(parent);
+  }
+}
+
+const homePath = (name: string) => join(home, name);
+const isOurLink = (path: string, target: string) =>
+  stat(path)?.isSymbolicLink() === true && resolve(dirname(path), readlinkSync(path)) === target;
+const conflict = (path: string) => { throw new Error(`dotagents setup stopped at existing ${path}`); };
+
+// Only a bot declared by dotagents and present on this machine receives skills.
+const botRoot = homePath(".orca/bots");
+if (stat(botRoot)?.isDirectory()) {
+  checkParent(join(botRoot, "bot.json"));
+  const manifest: { bots: { id: string; skills: { name: string }[] }[] } =
+    JSON.parse(readFileSync(join(source, "bots/manifest.json"), "utf8"));
+  const localBots = new Set<string>();
+  for (const folder of readdirSync(botRoot, { withFileTypes: true })) {
+    const config = join(botRoot, folder.name, "bot.json");
+    if (!folder.isDirectory() || !stat(config)?.isFile()) continue;
+    const { id } = JSON.parse(readFileSync(config, "utf8"));
+    const bot = manifest.bots.find((entry) => entry.id === id);
+    if (!bot) continue;
+    if (localBots.has(id)) throw new Error("more than one local Orca bot home matches a declared bot");
+    localBots.add(id);
+    for (const { name } of bot.skills) {
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(name)) throw new Error("invalid dotagents bot skill name");
+      for (const folderName of ["skills", ".agents/skills", ".claude/skills"]) {
+        links.set(`.orca/bots/${folder.name}/${folderName}/${name}`, `bots/skills/${name}`);
+      }
+    }
+  }
+}
+
+const settings = homePath(".claude/settings.json");
+const template: { hooks?: Record<string, unknown> } = JSON.parse(readFileSync(join(source, "claude/settings.template.json"), "utf8"));
+const codex: { hooks?: Record<string, unknown> } = JSON.parse(readFileSync(join(source, "codex/hooks.json"), "utf8"));
+for (const [tool, hooks] of [["Claude Code", template.hooks], ["Codex", codex.hooks]] as const) {
+  if (!hooks || !Array.isArray(hooks.PreToolUse) || !hooks.PreToolUse.length) {
+    throw new Error(`the pinned dotagents checkout has no ${tool} hook registration`);
+  }
+}
+// Do not import machine defaults, plugin marketplaces, or permission policy.
+const hookSettings = JSON.stringify({ hooks: template.hooks }, null, 2) + "\n";
+checkParent(settings);
+const settingsStat = stat(settings);
+if (settingsStat && (!settingsStat.isFile() || readFileSync(settings, "utf8") !== hookSettings)) conflict(settings);
+
+for (const [name, relative] of links) {
+  const destination = homePath(name);
+  const target = join(checkout, relative);
+  checkParent(destination);
+  if (!existsSync(join(source, relative))) throw new Error(`the pinned dotagents checkout is missing ${relative}`);
+  if (stat(destination) && !isOurLink(destination, target)) conflict(destination);
+}
+
+if (mode !== "--check-targets") {
+  const result = Bun.spawnSync([process.execPath, join(source, "claude/hooks/fix-ja-typography.ts"), "codex"], {
+    stdin: "ignore",
+    stderr: "inherit",
+  });
+  if (result.exitCode !== 0) throw new Error("dotagents hook dependencies are missing. Run bun install in that checkout.");
+}
+
+if (mode === "--link") {
+  for (const [name, relative] of links) {
+    const destination = homePath(name);
+    const target = join(checkout, relative);
+    if (isOurLink(destination, target)) continue;
+    checkParent(destination);
+    mkdirSync(dirname(destination), { recursive: true });
+    symlinkSync(target, destination);
+  }
+  if (!settingsStat) {
+    checkParent(settings);
+    mkdirSync(dirname(settings), { recursive: true });
+    writeFileSync(settings, hookSettings, { flag: "wx", mode: 0o600 });
+  }
+}

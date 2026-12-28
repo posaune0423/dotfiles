@@ -1,0 +1,331 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { sha256, unixCommand, verifiedRevision, windowsCommand } from "./setup-release";
+
+const root = join(import.meta.dir, "..");
+const work = mkdtempSync(join(tmpdir(), "dotfiles-release-test."));
+const repo = join(work, "dotfiles");
+const agentRepo = join(work, "dotagents");
+const release = join(work, "release");
+const readme = readFileSync(join(root, "README.md"), "utf8");
+const shellLaunch = /^\x60\x60\x60sh\n([^\n]+)\n\x60\x60\x60/m.exec(readme)?.[1] ?? "";
+let revision: string;
+let oldRevision: string;
+let agentsRevision: string;
+const setupEnv = {
+  HOME: work,
+  XDG_CONFIG_HOME: join(work, "config"),
+  XDG_CACHE_HOME: join(work, "cache"),
+  XDG_DATA_HOME: join(work, "data"),
+  XDG_STATE_HOME: join(work, "state"),
+  GIT_CONFIG_GLOBAL: "/dev/null",
+  GIT_CONFIG_NOSYSTEM: "1",
+};
+const payloads = ["install.sh", "install.ps1", "scripts/setup-release.ts", "scripts/setup-dotagents.ts",
+  "scripts/install-unix.sh", "scripts/install-windows.ps1", "scripts/windows.winget"];
+
+function run(argv: string[], cwd: string): string {
+  const result = Bun.spawnSync(argv, { cwd, env: { ...process.env, ...setupEnv } });
+  if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+  return result.stdout.toString().trim();
+}
+function write(directory: string, name: string, content: string, mode?: number) {
+  const file = join(directory, name);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, content, { mode });
+}
+function commit(directory: string, title: string): string {
+  run(["git", "add", "-A"], directory);
+  run(["git", "-c", "user.name=posaune0423", "-c", "user.email=posaune0423@users.noreply.github.com",
+    "commit", "--quiet", "-m", title], directory);
+  return run(["git", "rev-parse", "HEAD"], directory);
+}
+
+beforeAll(() => {
+  for (const directory of [repo, agentRepo]) {
+    mkdirSync(directory);
+    run(["git", "init", "--quiet", "-b", "main"], directory);
+  }
+  for (const directory of ["skills", "commands", "rules", "claude/agents", "codex/agents", "codex/hooks", "bots/skills/test-skill"]) {
+    write(agentRepo, join(directory, "example"), "fixture\n");
+  }
+  for (const name of ["claude/CLAUDE.md", "codex/AGENTS.md"]) write(agentRepo, name, "# Fixture\n");
+  for (const name of ["claude/settings.template.json", "codex/hooks.json"]) {
+    write(agentRepo, name, '{"hooks":{"PreToolUse":[{}]}}\n');
+  }
+  write(agentRepo, "bots/manifest.json", '{"bots":[{"id":"fixture-bot","skills":[{"name":"test-skill"}]}]}\n');
+  write(agentRepo, ".gitignore", "node_modules/\n");
+  write(agentRepo, "claude/hooks/fix-ja-typography.ts",
+    'if (!Bun.file(new URL("../../node_modules/setup-marker", import.meta.url)).size) process.exit(1);\n');
+  agentsRevision = commit(agentRepo, "test: create synthetic dotagents");
+  const tree = Bun.spawnSync(["git", "ls-tree", "-rz", "--full-tree", agentsRevision], { cwd: agentRepo }).stdout;
+  write(repo, "fixture", "older version\n");
+  oldRevision = commit(repo, "test: create an older dotfiles revision");
+  write(repo, "scripts/setup-dotagents-pin.json", JSON.stringify({ revision: agentsRevision, treeSha256: sha256(tree) }));
+  for (const name of payloads) {
+    mkdirSync(dirname(join(repo, name)), { recursive: true });
+    copyFileSync(join(root, name), join(repo, name));
+  }
+  write(repo, "scripts/agent-clis.sh", '#!/bin/sh\nprintf "agents %s\\n" "$*" >> "$CALLS"\n');
+  revision = commit(repo, "test: create the candidate setup release");
+  run([process.execPath, "scripts/setup-release.ts", "--candidate", revision, release], repo);
+});
+afterAll(() => rmSync(work, { recursive: true, force: true }));
+
+function setupFixture(system: "Darwin" | "Linux" = "Linux") {
+  const testRoot = mkdtempSync(join(work, "run."));
+  const home = join(testRoot, "home");
+  const bin = join(testRoot, "bin");
+  const calls = join(testRoot, "calls");
+  const temp = join(testRoot, "temp");
+  const dotfiles = join(home, "ghq/github.com/posaune0423/dotfiles");
+  const agents = join(home, "ghq/github.com/posaune0423/dotagents");
+  mkdirSync(home);
+  mkdirSync(temp);
+  writeFileSync(calls, "");
+  const command = (name: string, script: string) => write(bin, name, "#!/bin/sh\nset -eu\n" + script + "\n", 0o755);
+  command("id", 'if [ "$1" = -u ]; then echo 500; else echo fixture; fi');
+  command("uname", `case "\${1:-}" in -s) echo ${system} ;; -m) echo ${system === "Darwin" ? "arm64" : "x86_64"} ;; *) echo fixture ;; esac`);
+  command("xcode-select", 'if [ "${XCODE_MISSING:-}" = 1 ]; then exit 1; fi');
+  command("xz", "exit 0");
+  command("sudo", "exit 0");
+  command("pkgutil", 'echo "Developer ID Installer: Homebrew (927JGANW46)"');
+  command("git", 'exec /usr/bin/git "$@"');
+  command("curl", `echo 'curl' >> "$CALLS"
+url=
+target=
+while [ "$#" -gt 0 ]; do
+  case "$1" in https://*) url="$1" ;; -o) shift; target="$1" ;; esac
+  shift
+done
+case "$url" in
+  https://github.com/posaune0423/dotfiles/releases/latest/download/install.sh)
+    if [ "\${FETCH_MODE:-}" = unreachable ]; then echo 'curl: (22) not found' >&2; exit 22; fi
+    cat "$RELEASE/install.sh" ;;
+  https://raw.githubusercontent.com/posaune0423/dotfiles/${revision}/scripts/install-unix.sh)
+    cp "$REPO/scripts/install-unix.sh" "$target"
+    if [ "\${FETCH_MODE:-}" = corrupt ]; then echo tampered >> "$target"; fi ;;
+  https://github.com/Homebrew/brew/releases/download/*/Homebrew.pkg)
+    touch "$target" ;;
+  *) echo "unexpected fixture download $url" >&2; exit 22 ;;
+esac`);
+  const shaProgram = Bun.which("sha256sum", { PATH: "/usr/bin:/bin" }) ?? "/usr/bin/shasum -a 256";
+  const brewHash = /^HOMEBREW_SHA256=(.+)$/m.exec(readFileSync(join(repo, "scripts/install-unix.sh"), "utf8"))?.[1];
+  command("sha256sum", `case "$1" in */Homebrew.pkg.unchecked) printf '%s  %s\\n' '${brewHash}' "$1";; *) exec ${shaProgram} "$@";; esac`);
+  command("bun", `if [ "$1" = install ]; then
+  echo 'agent dependencies' >> "$CALLS"
+  mkdir -p "$3/node_modules"
+  echo ok > "$3/node_modules/setup-marker"
+else
+  exec "${process.execPath}" "$@"
+fi`);
+  command("nix", `case "$1" in
+  shell) command -v bun ;;
+  run)
+    echo "$2" >> "$CALLS"
+    test -d "$DOTFILES_BUILD_DIR" || mkdir -p "$DOTFILES_BUILD_DIR"
+    case "$2" in
+      .#build) if [ "\${FAIL_BUILD:-}" = 1 ]; then exit 99; fi ;;
+      .#apply) test -f "$PWD/scripts/install-unix.sh" ;;
+    esac ;;
+esac`);
+  const env = { ...setupEnv, HOME: home, TMPDIR: temp, PATH: `${bin}:/usr/bin:/bin`, USER: "fixture",
+    REPO: repo, RELEASE: release, CALLS: calls, DOTFILES_REPOSITORY: repo, DOTFILES_AGENTS_REPOSITORY: agentRepo };
+  const start = (extra: Record<string, string> = {}) => Bun.spawnSync(["/bin/sh", "-c", shellLaunch], {
+    env: { ...env, ...extra }, stdin: "ignore",
+  });
+  return { start, home, env, calls, dotfiles, agents };
+}
+
+test("README shows the release commands with no local prerequisites beyond the shell and downloader", () => {
+  expect(readme.split(unixCommand)).toHaveLength(3);
+  expect(readme.split(windowsCommand)).toHaveLength(2);
+  expect(shellLaunch).toBe(unixCommand);
+  expect(readFileSync(join(release, "install.ps1"), "utf8")).toMatch(/^[\x20-\x7e\n]*$/);
+});
+
+test("both entries and the manifest pin the same source trees and checked payloads", () => {
+  const manifest = JSON.parse(readFileSync(join(release, "setup-manifest.json"), "utf8"));
+  expect(manifest.systemRun).toBeNull();
+  expect(manifest.dotfiles.revision).toBe(revision);
+  expect(manifest.dotagents.revision).toBe(agentsRevision);
+  for (const entry of ["install.sh", "install.ps1"]) {
+    const content = readFileSync(join(release, entry), "utf8");
+    for (const pin of [revision, agentsRevision, manifest.dotfiles.treeSha256, manifest.dotagents.treeSha256]) {
+      expect(content).toContain(pin);
+    }
+    expect(content).not.toMatch(/@[A-Z0-9_]+@/);
+    expect(sha256(content)).toBe(manifest.assets[entry]);
+  }
+  for (const [path, hash] of Object.entries(manifest.dotfiles.files)) {
+    expect(sha256(readFileSync(join(repo, path)))).toBe(hash);
+  }
+});
+
+test("release generation refuses a failed or incomplete System run", () => {
+  const run = { workflowName: "System", event: "push", headBranch: "main", headSha: "a".repeat(40), conclusion: "success", jobs: [] };
+  expect(() => verifiedRevision(run)).toThrow("Nix system build");
+  expect(() => verifiedRevision({ ...run, headBranch: "topic" })).toThrow("System run on main");
+  expect(() => verifiedRevision({ ...run, conclusion: "cancelled" })).toThrow("System run on main");
+});
+
+describe("the new README command", () => {
+  for (const system of ["Darwin", "Linux"] as const) {
+    test(`${system} times a fresh setup and a repeat`, () => {
+      const fixture = setupFixture(system);
+      for (const attempt of ["first", "repeat"]) {
+        const start = performance.now();
+        const result = fixture.start();
+        const elapsed = Math.round(performance.now() - start);
+        expect({ code: result.exitCode, error: result.stderr.toString() }).toEqual({ code: 0, error: "" });
+        if (process.env.DOTFILES_SETUP_TEST_TIMINGS === "1") {
+          console.log(`${system} ${attempt} fixture: ${elapsed} ms\n${result.stdout.toString().split("\n").filter((line) => line.startsWith("[time]")).join("\n")}`);
+        }
+      }
+    }, 20_000);
+    test(`${system} installs from a fresh home and resumes an interrupted build`, () => {
+      const fixture = setupFixture(system);
+      const failed = fixture.start({ FAIL_BUILD: "1" });
+      expect(failed.exitCode).toBe(99);
+      expect(failed.stdout.toString()).toContain("==> build");
+      expect(existsSync(join(fixture.home, ".claude/hooks"))).toBe(false);
+      for (const expected of [0, 0]) {
+        const resumed = fixture.start();
+        expect({ code: resumed.exitCode, error: resumed.stderr.toString() }).toEqual({ code: expected, error: "" });
+        expect(resumed.stdout.toString()).toContain("[ok] done.");
+      }
+      expect(run(["git", "rev-parse", "HEAD"], fixture.dotfiles)).toBe(revision);
+      expect(run(["git", "rev-parse", "HEAD"], fixture.agents)).toBe(agentsRevision);
+      expect(run(["git", "status", "--porcelain"], fixture.dotfiles)).toBe("");
+      expect(run(["git", "status", "--porcelain"], fixture.agents)).toBe("");
+      expect(existsSync(join(fixture.dotfiles, "result"))).toBe(false);
+      expect(readlinkSync(join(fixture.home, ".claude/hooks"))).toBe(join(fixture.agents, "claude/hooks"));
+      expect(readlinkSync(join(fixture.home, ".codex/hooks.json"))).toBe(join(fixture.agents, "codex/hooks.json"));
+      expect(JSON.parse(readFileSync(join(fixture.home, ".claude/settings.json"), "utf8")).hooks.PreToolUse).toHaveLength(1);
+      expect(readFileSync(fixture.calls, "utf8").match(/^agent dependencies$/gm)).toHaveLength(1);
+    }, 20_000);
+  }
+
+  test("setup needs a terminal before requesting Apple's command line tools", () => {
+    const fixture = setupFixture("Darwin");
+    const result = fixture.start({ XCODE_MISSING: "1" });
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toContain("Apple command line tools require approval; run setup from a terminal");
+    expect(existsSync(fixture.dotfiles)).toBe(false);
+  });
+  test("an old, dirty, or assume-unchanged checkout is left untouched", () => {
+    const fixture = setupFixture();
+    expect(fixture.start().exitCode).toBe(0);
+    write(fixture.dotfiles, "local-edit", "keep me");
+    const dirty = fixture.start();
+    expect(dirty.exitCode).toBe(1);
+    expect(dirty.stderr.toString()).toContain("uncommitted files");
+    expect(readFileSync(join(fixture.dotfiles, "local-edit"), "utf8")).toBe("keep me");
+    rmSync(join(fixture.dotfiles, "local-edit"));
+    run(["git", "update-index", "--assume-unchanged", "fixture"], fixture.dotfiles);
+    write(fixture.dotfiles, "fixture", "hidden edit");
+    const changed = fixture.start();
+    expect(changed.exitCode).toBe(1);
+    expect(changed.stderr.toString()).toContain("tracked files differ");
+    expect(readFileSync(join(fixture.dotfiles, "fixture"), "utf8")).toBe("hidden edit");
+    run(["git", "update-index", "--no-assume-unchanged", "fixture"], fixture.dotfiles);
+    run(["git", "checkout", "--force", oldRevision], fixture.dotfiles);
+    const old = fixture.start();
+    expect(old.exitCode).toBe(1);
+    expect(old.stderr.toString()).toContain(`at ${oldRevision}; this release requires ${revision}`);
+    expect(run(["git", "rev-parse", "HEAD"], fixture.dotfiles)).toBe(oldRevision);
+  }, 20_000);
+
+  test("tampered payload and curl failure never enter setup", () => {
+    const fixture = setupFixture();
+    const corrupt = fixture.start({ FETCH_MODE: "corrupt" });
+    expect(corrupt.exitCode).toBe(1);
+    expect(corrupt.stderr.toString()).toContain("wrong SHA-256");
+    const unavailable = fixture.start({ FETCH_MODE: "unreachable" });
+    expect(unavailable.stderr.toString()).toContain("curl: (22)");
+    expect(unavailable.stdout.toString()).toBe("");
+    expect(existsSync(fixture.dotfiles)).toBe(false);
+    expect(readFileSync(fixture.calls, "utf8").trim().split("\n")).toEqual(["curl", "curl", "curl"]);
+  });
+
+  test("an existing agent link target is kept and no other link is installed", () => {
+    const fixture = setupFixture();
+    write(fixture.home, ".codex/hooks.json", "owner config");
+    const result = fixture.start();
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toContain("dotagents setup stopped at existing");
+    expect(readFileSync(join(fixture.home, ".codex/hooks.json"), "utf8")).toBe("owner config");
+    expect(existsSync(join(fixture.home, ".claude/hooks"))).toBe(false);
+  });
+
+  test("only a local bot declared by dotagents receives bot-only skills", () => {
+    const fixture = setupFixture();
+    write(fixture.home, ".orca/bots/known/bot.json", '{"id":"fixture-bot"}');
+    write(fixture.home, ".orca/bots/other/bot.json", '{"id":"elsewhere"}');
+    expect(fixture.start().exitCode).toBe(0);
+    expect(readlinkSync(join(fixture.home, ".orca/bots/known/skills/test-skill"))).toBe(join(fixture.agents, "bots/skills/test-skill"));
+    expect(existsSync(join(fixture.home, ".orca/bots/other/skills"))).toBe(false);
+    expect(existsSync(join(fixture.home, ".agents/skills/test-skill"))).toBe(false);
+  });
+});
+
+test("verified CLI setup refuses a wrong digest and retains the Codex helper", () => {
+  const fixture = setupFixture();
+  const files = mkdtempSync(join(work, "vendor."));
+  write(files, "claude", "#!/bin/sh\necho 'Claude fixture'\n", 0o755);
+  write(files, "package/bin/codex", "#!/bin/sh\necho 'Codex fixture'\n", 0o755);
+  write(files, "package/bin/codex-code-mode-host", "#!/bin/sh\nexit 0\n", 0o755);
+  run(["tar", "-czf", join(files, "codex.tar.gz"), "bin"], join(files, "package"));
+  const script = readFileSync(join(root, "scripts/agent-clis.sh"), "utf8").replace(
+    /(Linux-x86_64\)[\s\S]*?claude_sha256=)[a-f0-9]{64}([\s\S]*?codex_sha256=)[a-f0-9]{64}/,
+    (_, claude, codex) => claude + sha256(readFileSync(join(files, "claude"))) + codex + sha256(readFileSync(join(files, "codex.tar.gz"))),
+  );
+  write(files, "agent-clis.sh", script);
+  write(fixture.env.PATH.split(":")[0], "curl", `#!/bin/sh
+set -eu
+for flag do
+  case "$flag" in https://*) url="$flag" ;; esac
+done
+for target do :; done
+case "$url" in
+  https://downloads.claude.ai/*/linux-x64/claude) cp "$FIXTURE/claude" "$target" ;;
+  https://github.com/openai/codex/releases/download/*/codex-package-x86_64-unknown-linux-musl.tar.gz)
+    cp "$FIXTURE/codex.tar.gz" "$target"
+    if [ "\${CORRUPT:-}" = 1 ]; then echo tampered >> "$target"; fi ;;
+  *) exit 99 ;;
+esac\n`, 0o755);
+  const install = (extra: Record<string, string> = {}) => Bun.spawnSync(["/bin/sh", join(files, "agent-clis.sh"), "--install-verified"], {
+    env: { ...fixture.env, FIXTURE: files, ...extra }, stdin: "ignore",
+  });
+  const bad = install({ CORRUPT: "1" });
+  const bin = join(fixture.home, ".local/bin");
+  expect(bad.exitCode).toBe(1);
+  expect(bad.stderr.toString()).toContain("SHA-256 mismatch");
+  expect(existsSync(join(bin, "codex"))).toBe(false);
+  for (const result of [install(), install()]) {
+    expect({ code: result.exitCode, error: result.stderr.toString() }).toEqual({ code: 0, error: "" });
+    expect(result.stdout.toString()).toContain("Codex fixture");
+  }
+  expect(existsSync(join(fixture.home, ".codex/packages/standalone/current/bin/codex-code-mode-host"))).toBe(true);
+});
+
+for (const shell of ["/bin/sh", "/bin/dash"]) {
+  test(`${shell} executes no byte prefix of the published asset before the closing brace`, () => {
+    const fixture = setupFixture();
+    const body = readFileSync(join(release, "install.sh"));
+    const complete = body.lastIndexOf("}") + 1;
+    for (let cut = 0; cut < complete; cut++) {
+      const result = Bun.spawnSync([shell], { stdin: body.subarray(0, cut), env: fixture.env });
+      if (result.stdout.length || readFileSync(fixture.calls, "utf8")) {
+        throw new Error(`setup started when only ${cut} bytes had arrived`);
+      }
+    }
+    for (let cut = complete; cut <= body.length; cut++) {
+      const result = Bun.spawnSync([shell], { stdin: body.subarray(0, cut), env: fixture.env });
+      expect(result.exitCode).toBe(0);
+    }
+    expect(existsSync(fixture.dotfiles)).toBe(true);
+  }, 60_000);
+}

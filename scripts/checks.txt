@@ -13,7 +13,7 @@ sh scripts/verify_build_apply.sh
 sh scripts/verify_git_hooks.sh
 sh scripts/verify_gitconfig_privacy.sh
 sh scripts/verify_link_recovery.sh
-bun --no-env-file --no-install scripts/start-files.ts
+bun --no-env-file --no-install scripts/setup-release.ts
 bun --no-env-file --no-install scripts/readme-inventory.ts --verify-nix
 sh scripts/verify_login_apps.sh
 sh scripts/verify_macos_defaults.sh

@@ -1,5 +1,4 @@
-# Apps and settings of a Windows PC, for `winget configure`. start/windows.ps1
-# applies it. After a change, run `bun scripts/start-files.ts --write`.
+# Apps and settings of a Windows PC. install-windows.ps1 applies this declaration.
 #
 # Apps are not pinned to a version, because they update themselves. winget checks
 # each installer against the hash in its own index. Every ID here was compared with

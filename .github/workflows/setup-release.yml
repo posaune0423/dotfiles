@@ -1,0 +1,36 @@
+name: Prepare setup release assets
+
+on:
+  workflow_dispatch:
+    inputs:
+      system_run:
+        description: Successful full System run on main
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - uses: oven-sh/setup-bun@v2
+
+      - name: Generate from the verified commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYSTEM_RUN: ${{ inputs.system_run }}
+        run: bun scripts/setup-release.ts --release "$SYSTEM_RUN" "$RUNNER_TEMP/setup-assets"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: setup-release-assets
+          path: ${{ runner.temp }}/setup-assets
+          if-no-files-found: error

@@ -1,4 +1,4 @@
-# What a new Mac goes through, with start/unix.sh. Only by hand, because it installs
+# What a new Mac goes through with a candidate release. Only by hand, because it installs
 # every app and takes a long time on a macOS runner.
 name: Set up a clean Mac
 
@@ -35,8 +35,19 @@ jobs:
             echo "''; }"
           } > ~/.config/dotfiles-private/darwin.nix
 
-      - name: Run the start command
-        run: sh start/unix.sh --yes --revision "$GITHUB_SHA" < /dev/null
+      - name: Prepare unpublished setup assets
+        run: |
+          bun scripts/setup-release.ts --candidate "$GITHUB_SHA" "$RUNNER_TEMP/setup-assets"
+          mkdir "$RUNNER_TEMP/setup-bin"
+          cp scripts/setup-fixture-curl.sh "$RUNNER_TEMP/setup-bin/curl"
+          chmod +x "$RUNNER_TEMP/setup-bin/curl"
+          sed -n '/^curl .*\/releases\/latest\/download\/install\.sh | sh$/p' README.md | head -n 1 > "$RUNNER_TEMP/setup-command"
+          test -s "$RUNNER_TEMP/setup-command"
+
+      - name: Run the README command
+        run: |
+          PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \
+            sh "$RUNNER_TEMP/setup-command" < /dev/null
 
       - name: Make HTTPS requests from every shell
         run: PATH="/run/current-system/sw/bin:$PATH" sh ~/ghq/github.com/posaune0423/dotfiles/scripts/verify_https.sh
@@ -44,7 +55,8 @@ jobs:
       - name: Run it again
         run: |
           readlink /run/current-system > "$RUNNER_TEMP/before"
-          sh start/unix.sh --yes --revision "$GITHUB_SHA" < /dev/null
+          PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \
+            sh "$RUNNER_TEMP/setup-command" < /dev/null
           readlink /run/current-system | diff "$RUNNER_TEMP/before" -
 
       - name: Compare the settings with what the repository declares

@@ -15,85 +15,41 @@ Open your OS below and run its command once. It verifies the downloads and shows
 
 Open the App Store, sign in, and install macOS updates. [Mac setup](docs/new-mac.md)
 
-If you already have a checkout from an earlier setup, run `sh start/unix.sh` inside it without `--revision` to resume.
-
 ```sh
-sh -c '
-  set -eu
-  work=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-setup.XXXXXX")
-  cleanup() { rm -rf -- "$work"; }
-  trap cleanup 0
-  trap "exit 1" HUP INT TERM
-  revision=3514590a95d7b37b6005c05effb0753c6762884d
-  curl -q -fsSL --proto "=https" --proto-redir "=https" \
-    "https://raw.githubusercontent.com/posaune0423/dotfiles/$revision/start/unix.sh" -o "$work/unix.sh"
-  printf "%s  %s\n" "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624" "$work/unix.sh" | shasum -a 256 -c -
-  sh "$work/unix.sh" --revision "$revision"
-'
+curl -fsSL https://github.com/posaune0423/dotfiles/releases/latest/download/install.sh | sh
 ```
+
+Setup uses the release's commit. If an older or modified checkout already exists, setup stops and shows its path.
 
 </details>
 
 <details>
 <summary>Linux (x86_64 and aarch64)</summary>
 
-Requires `curl` and `sha256sum`. Installing packages and Nix uses sudo. [Linux and NixOS setup](docs/new-linux.md)
-
-If you already have a checkout from an earlier setup, run `sh start/unix.sh` inside it without `--revision` to resume.
+Requires `curl` and a user who can install packages with sudo. [Linux and NixOS setup](docs/new-linux.md)
 
 ```sh
-sh -c '
-  set -eu
-  work=$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-setup.XXXXXX")
-  cleanup() { rm -rf -- "$work"; }
-  trap cleanup 0
-  trap "exit 1" HUP INT TERM
-  revision=3514590a95d7b37b6005c05effb0753c6762884d
-  curl -q -fsSL --proto "=https" --proto-redir "=https" \
-    "https://raw.githubusercontent.com/posaune0423/dotfiles/$revision/start/unix.sh" -o "$work/unix.sh"
-  printf "%s  %s\n" "d6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624" "$work/unix.sh" | sha256sum -c -
-  sh "$work/unix.sh" --revision "$revision"
-'
+curl -fsSL https://github.com/posaune0423/dotfiles/releases/latest/download/install.sh | sh
 ```
+
+Setup uses the release's commit. If an older or modified checkout already exists, setup stops and shows its path.
 
 </details>
 
 <details>
 <summary>Windows 11</summary>
 
-Run Windows Update, open the Microsoft Store once, and make sure you have at least 35 GB free. Run this in PowerShell as a regular user. [Windows and WSL setup](docs/new-windows.md)
-
-If you already have a checkout in WSL, open the WSL `dotfiles` distribution and run `sh start/unix.sh` inside that checkout without `--revision` to resume WSL setup.
+Run Windows Update, open the Microsoft Store once, and make sure you have at least 35 GB free. Open Windows PowerShell as a regular user. [Windows and WSL setup](docs/new-windows.md)
 
 ```powershell
-& {
-    $revision = '3514590a95d7b37b6005c05effb0753c6762884d'
-    $files = @{
-        'windows.ps1' = 'd4ac2d3136d3e4caa9eacf72950f494109a947bea2d6f1914be879c6568a4c85'
-        'unix.sh' = 'd6d9959ed261f247c230bc0622c3ae1f8d0ff1d5ccc70036adbf29a62cd6c624'
-        'windows.winget' = 'c3e82ffbed8f51c56340bf04248867b3f652c641a06fd23757534f702624bb39'
-    }
-    $work = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
-    New-Item -ItemType Directory -Path $work -ErrorAction Stop | Out-Null
-    try {
-        foreach ($name in $files.Keys) {
-            $path = Join-Path $work $name
-            curl.exe -q -fsSL --proto '=https' --proto-redir '=https' "https://raw.githubusercontent.com/posaune0423/dotfiles/$revision/start/$name" -o $path
-            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $path -ErrorAction Stop).Hash -ne $files[$name]) {
-                throw "Download or SHA-256 check failed: $name"
-            }
-        }
-        powershell.exe -NoProfile -ExecutionPolicy Bypass -File (Join-Path $work 'windows.ps1') -Revision $revision
-        if ($LASTEXITCODE -notin 0, 3010) { throw "Setup stopped ($LASTEXITCODE)." }
-    } finally {
-        Remove-Item -LiteralPath $work -Recurse -Force
-    }
-}
+irm https://github.com/posaune0423/dotfiles/releases/latest/download/install.ps1 | iex
 ```
+
+If setup requires a restart, it resumes with the same release when you sign in. Setup uses the release's commit. If an older or modified checkout already exists, setup stops and shows its path.
 
 </details>
 
-Verified System runs: [Mac / Linux / Windows and WSL](https://github.com/posaune0423/dotfiles/actions/runs/52279732895)
+[How setup verifies a release](docs/setup-release.md)
 
 <!-- END GENERATED SETUP -->
 
