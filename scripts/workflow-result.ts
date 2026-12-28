@@ -167,16 +167,10 @@ async function isCurrentTip(repo: string, branch: unknown, sha: unknown): Promis
   }
 }
 
-async function rerunIsAtTip(repo: string, run: Record<string, unknown>): Promise<boolean> {
-  // workflow_run sets GITHUB_REF_NAME to the default branch.
-  const defaultBranch = process.env.GITHUB_REF_NAME;
-  if (run.path === ".github/workflows/system.yml" || run.event === "push") {
-    return isCurrentTip(repo, defaultBranch, run.head_sha);
-  }
-  if (run.event === "workflow_dispatch") return isCurrentTip(repo, run.head_branch, run.head_sha);
-  if (run.event !== "pull_request" || !isRecord(run.head_repository)) return false;
+async function rerunIsAtTip(run: Record<string, unknown>): Promise<boolean> {
+  if (!isRecord(run.head_repository)) return false;
   const headRepo = run.head_repository.full_name;
-  if (typeof headRepo !== "string" || !/^[\w.-]+\/[\w.-]+$/.test(headRepo)) return false;
+  if (typeof headRepo !== "string" || !/^[\w-]+\/(?!\.{1,2}$)[\w.-]+$/.test(headRepo)) return false;
   return isCurrentTip(`repos/${headRepo}`, run.head_branch, run.head_sha);
 }
 
@@ -207,7 +201,7 @@ async function main(): Promise<void> {
     // see the newer attempt (or that the rerun is already queued) in this read.
     const latest: unknown = JSON.parse(await api(runPath));
     if (!isRecord(latest) || !shouldRerun(latest, runId, result)) return;
-    if (await rerunIsAtTip(repo, latest)) await api(`${runPath}/rerun`, "--method", "POST");
+    if (await rerunIsAtTip(latest)) await api(`${runPath}/rerun`, "--method", "POST");
     else console.log("Skipping rerun because the source commit is not the verified branch tip.");
     return;
   }

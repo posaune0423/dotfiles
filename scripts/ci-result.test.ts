@@ -314,6 +314,41 @@ test.each([
   expect(result.requests.at(-1)).toBe(mainTip);
 });
 
+const manualSystemRun = { ...systemRun, event: "workflow_dispatch", head_branch: "maintenance/runner" };
+const manualSystemTip = `GET repos/${repository}/git/ref/heads/maintenance%2Frunner`;
+
+test("manually dispatched System reruns the current tip of a non-default branch", () => {
+  const result = runReporter("rerun", {
+    [mainTip]: gitRef("main", newerCommit),
+    [manualSystemTip]: gitRef(manualSystemRun.head_branch, commit),
+  }, successfulNeeds, manualSystemRun);
+  expect(result.exitCode).toBe(0);
+  expect(writeEndpoints(result)).toEqual([rerunRequest]);
+  expect(result.requests.slice(-2)).toEqual([manualSystemTip, rerunRequest]);
+});
+
+test("manually dispatched System leaves a stale non-default branch run alone", () => {
+  const result = runReporter("rerun", {
+    [mainTip]: gitRef("main", commit),
+    [manualSystemTip]: gitRef(manualSystemRun.head_branch, newerCommit),
+  }, successfulNeeds, manualSystemRun);
+  expect(result.exitCode).toBe(0);
+  expect(result.writes).toEqual([]);
+  expect(result.requests.at(-1)).toBe(manualSystemTip);
+});
+
+test("a run with a missing or malformed head repository never reruns", () => {
+  for (const head_repository of [null, { full_name: "../dotfiles" }, { full_name: "example/.." }]) {
+    const result = runReporter("rerun", {
+      [`GET ${runEndpoint}`]: { ...systemRun, head_repository },
+      [mainTip]: gitRef("main", commit),
+    }, successfulNeeds, systemRun);
+    expect(result.exitCode).toBe(0);
+    expect(result.writes).toEqual([]);
+    expect(result.requests.at(-1)).toBe(`GET ${runEndpoint}`);
+  }
+});
+
 const prRun = { ...systemRun, path: ".github/workflows/ci.yml", event: "pull_request", head_branch: "feature/topic" };
 const prTip = `GET repos/${repository}/git/ref/heads/feature%2Ftopic`;
 const currentPr = { [prTip]: gitRef("feature/topic", commit), [mainTip]: gitRef("main", newerCommit) };
