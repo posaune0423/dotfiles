@@ -1,9 +1,10 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
-const [mode, checkout, source = checkout] = process.argv.slice(2);
-if (!process.env.HOME || !checkout || !source || !["--check-targets", "--check", "--link"].includes(mode)) {
-  throw new Error("usage: bun scripts/setup-dotagents.ts --check-targets|--check|--link <checkout> [source]");
+const [mode, checkout, source = checkout, dependencies] = process.argv.slice(2);
+if (!process.env.HOME || !checkout || !source || !["--check-targets", "--check", "--link"].includes(mode) ||
+    (mode === "--check" && !dependencies)) {
+  throw new Error("usage: bun scripts/setup-dotagents.ts --check-targets|--check|--link <checkout> [source] [clean install]");
 }
 const home = resolve(process.env.HOME);
 
@@ -25,6 +26,21 @@ const links = new Map([
 
 function stat(path: string) {
   return lstatSync(path, { throwIfNoEntry: false });
+}
+
+function sameDependencies(actual: string, expected: string): boolean {
+  const actualStat = stat(actual);
+  const expectedStat = stat(expected);
+  if (!actualStat || !expectedStat) return false;
+  if (expectedStat.isSymbolicLink()) return actualStat.isSymbolicLink() && readlinkSync(actual) === readlinkSync(expected);
+  if (expectedStat.isFile()) {
+    return actualStat.isFile() && (actualStat.mode & 0o111) === (expectedStat.mode & 0o111) &&
+      readFileSync(actual).equals(readFileSync(expected));
+  }
+  if (!expectedStat.isDirectory() || !actualStat.isDirectory()) return false;
+  const names = readdirSync(expected);
+  return readdirSync(actual).length === names.length &&
+    names.every((name) => sameDependencies(join(actual, name), join(expected, name)));
 }
 
 function checkParent(path: string) {
@@ -87,8 +103,14 @@ for (const [name, relative] of links) {
   if (stat(destination) && !isOurLink(destination, target)) conflict(destination);
 }
 
-if (mode !== "--check-targets") {
-  const result = Bun.spawnSync([process.execPath, join(source, "claude/hooks/fix-ja-typography.ts"), "codex"], {
+if (mode === "--check") {
+  const modules = join(source, "node_modules");
+  if (!stat(modules)?.isDirectory() ||
+      (source !== dependencies && !sameDependencies(modules, join(dependencies!, "node_modules")))) {
+    throw new Error("dotagents dependencies differ from a clean install. Move node_modules aside, run bun install --frozen-lockfile --ignore-scripts in that checkout, and retry.");
+  }
+  const result = Bun.spawnSync([process.execPath, "--no-env-file", "--no-install", join(source, "claude/hooks/fix-ja-typography.ts"), "codex"], {
+    cwd: source,
     stdin: "ignore",
     stderr: "inherit",
   });

@@ -26,7 +26,7 @@ $State = Join-Path $env:LOCALAPPDATA 'dotfiles-start'
 $Pending = Join-Path $State 'restart-pending'
 $ResumeOptions = Join-Path $State 'resume.json'
 $SavedScript = Join-Path $State 'resume.ps1'
-$ResumeCommand = 'powershell.exe -NoProfile -NoExit -ExecutionPolicy Bypass -File "{0}"' -f $SavedScript
+$ResumeRegistry = 'HKCU:\Software\dotfiles'
 $Configured = Join-Path $State 'configured'
 $Distribution = 'dotfiles'
 $Arm = $env:PROCESSOR_ARCHITECTURE -eq 'ARM64' -or $env:PROCESSOR_ARCHITEW6432 -eq 'ARM64'
@@ -37,7 +37,7 @@ $Files = @{
 }
 $WingetVersion = [version]'1.30.320'
 $WingetUrl = 'https://github.com/microsoft/winget-cli/releases/download/v1.30.320'
-$WingetSha256 = 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c'
+$WingetBundleSha256 = 'b2e5161a4e767b18965712a709ddb1b9c01e277a315deb0e125637fa2e627a3c'
 $WingetDependenciesSha256 = '30201a7a84d2204ec2f22729794f86f726cde5c6f33437d1e54a2bc113b500a0'
 $DscVersion = [version]'3.3.0'
 $WslVersion = [version]'3.0.5'
@@ -113,7 +113,7 @@ function Install-Winget {
     $package = Join-Path $PSScriptRoot 'winget.msixbundle'
     $zip = Join-Path $PSScriptRoot 'winget-dependencies.zip'
     $dependencies = Join-Path $PSScriptRoot 'winget-dependencies'
-    Get-Checked "$WingetUrl/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" $WingetSha256 $package -SignedByMicrosoft
+    Get-Checked "$WingetUrl/Microsoft.DesktopAppInstaller_8wekyb3d8bbwe.msixbundle" $WingetBundleSha256 $package -SignedByMicrosoft
     Get-Checked "$WingetUrl/DesktopAppInstaller_Dependencies.zip" $WingetDependenciesSha256 $zip
     Expand-Archive -Force $zip $dependencies
     $folder = Join-Path $dependencies $(if ($Arm) { 'arm64' } else { 'x64' })
@@ -170,11 +170,26 @@ exit 0
     $script:RestartNeeded = $process.ExitCode -eq 3010
 }
 
+function Get-ResumeCommand {
+    param([string]$Digest)
+    # RunOnce permits 260 characters. Hold a read lock from verification through invocation.
+    'powershell -NoP -NoE -EP Bypass -C "$p=$env:LOCALAPPDATA+''\dotfiles-start\resume.ps1'';$s=[IO.File]::OpenRead($p);try{if((Get-FileHash -Inp $s).Hash-ne''@HASH@''){throw ''SHA-256''};&$p}finally{$s.Close()}"'.Replace('@HASH@', $Digest)
+}
+
 function Request-Restart {
-    Copy-Item -LiteralPath $TrustedResume -Destination $SavedScript -Force
-    @{ Part = $Part; Revision = $Revision; Tree = $Tree; AgentsRevision = $AgentsRevision;
-        AgentsTree = $AgentsTree; UnixSha256 = $UnixSha256; WingetSha256 = $WingetSha256; LinuxFolder = $LinuxFolder } |
-        ConvertTo-Json -Compress | Set-Content -LiteralPath $ResumeOptions -Encoding UTF8
+    if (-not (Test-Path -LiteralPath $SavedScript)) {
+        Copy-Item -LiteralPath $TrustedResume -Destination $SavedScript
+    }
+    if ((Get-FileHash -LiteralPath $SavedScript).Hash -cne $ResumeDigest) {
+        Stop-Setup 'the saved resume script did not pass the SHA-256 check; kept it as-is'
+    }
+    if (-not $Resume) {
+        @{ Part = $Part; Revision = $Revision; Tree = $Tree; AgentsRevision = $AgentsRevision;
+            AgentsTree = $AgentsTree; UnixSha256 = $UnixSha256; WingetSha256 = $WingetSha256; LinuxFolder = $LinuxFolder } |
+            ConvertTo-Json -Compress | Set-Content -LiteralPath $ResumeOptions -Encoding UTF8
+        if (-not (Test-Path -LiteralPath $ResumeRegistry)) { New-Item -Path $ResumeRegistry | Out-Null }
+        Set-ItemProperty -LiteralPath $ResumeRegistry -Name resume-sha256 -Value $ResumeDigest
+    }
     Set-Content -Path $Pending -Value (Get-BootTime)
     $runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
     if (-not (Test-Path $runOnce)) { New-Item $runOnce | Out-Null }
@@ -267,6 +282,7 @@ foreach ($name in $Files.Keys) {
     }
 }
 
+$ResumeDigest = (Get-FileHash -LiteralPath $TrustedResume).Hash
 if ($Resume) {
     if (-not (Test-Path $Pending) -or -not (Test-Path $ResumeOptions -PathType Leaf)) {
         Stop-Setup 'no saved restart options; rerun setup with the original options'
@@ -277,7 +293,8 @@ if ($Resume) {
     if ($saved.Part -notin 'all', 'linux' -or $saved.LinuxFolder -isnot [string] -or
         $saved.Revision -cne $Revision -or $saved.Tree -cne $Tree -or
         $saved.AgentsRevision -cne $AgentsRevision -or $saved.AgentsTree -cne $AgentsTree -or
-        $saved.UnixSha256 -cne $UnixSha256 -or $saved.WingetSha256 -cne $WingetSha256) {
+        $saved.UnixSha256 -cne $UnixSha256 -or $saved.WingetSha256 -cne $WingetSha256 -or
+        (Get-ItemPropertyValue -LiteralPath $ResumeRegistry -Name resume-sha256 -ErrorAction SilentlyContinue) -cne $ResumeDigest) {
         Stop-Setup 'saved restart options do not match the verified setup release'
     }
     $Part = $saved.Part
@@ -288,8 +305,9 @@ $linux = $Part -ne 'windows'
 $hasPending = $linux -and (Test-Path $Pending)
 $restartPending = $hasPending -and (Get-Content $Pending) -eq (Get-BootTime)
 $needsWsl = $linux -and ((Get-WslVersion) -lt $WslVersion -or -not (Test-WslFeature))
+$ResumeCommand = Get-ResumeCommand $ResumeDigest
 if (($needsWsl -or $restartPending) -and $ResumeCommand.Length -gt 260) {
-    Stop-Setup 'the saved script path is too long for Windows RunOnce; use a shorter LOCALAPPDATA path before setting up WSL'
+    Stop-Setup 'the verified restart command is too long for Windows RunOnce'
 }
 $needsDistribution = $false
 if ($linux) {
@@ -349,6 +367,7 @@ if ($ConfigurationFailed) { Stop-Setup 'winget could not set up everything; see 
 if ($hasPending) {
     Remove-Item -LiteralPath $Pending
     if (Test-Path $ResumeOptions) { Remove-Item -LiteralPath $ResumeOptions }
+    Remove-ItemProperty -LiteralPath $ResumeRegistry -Name resume-sha256 -ErrorAction SilentlyContinue
     $runOnce = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\RunOnce'
     Remove-ItemProperty -LiteralPath $runOnce -Name dotfiles-start -ErrorAction SilentlyContinue
 }

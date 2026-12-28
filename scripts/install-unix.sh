@@ -245,10 +245,16 @@ main() {
   bun="$(nix shell --inputs-from "$dotfiles_source" nixpkgs#bun --command sh -c 'command -v bun')"
   export PATH="$(dirname "$bun"):$PATH"
   "$bun" --no-env-file --no-install "$dotfiles_source/scripts/setup-dotagents.ts" --check-targets "$AGENTS" "$agents_source"
-  if [ -n "$AGENTS_PARTIAL" ]; then
-    step "dotagents dependencies" "$bun" install --cwd "$AGENTS_PARTIAL" --frozen-lockfile --ignore-scripts
+  dependency_source="$agents_source"
+  if [ -z "$AGENTS_PARTIAL" ]; then
+    # Reproduce the locked install without reading the existing clone's ignored dependencies.
+    dependency_source="$WORK/dotagents-dependencies"
+    mkdir "$dependency_source"
+    cp "$agents_source/package.json" "$agents_source/bun.lock" "$dependency_source/"
   fi
-  "$bun" --no-env-file --no-install "$dotfiles_source/scripts/setup-dotagents.ts" --check "$AGENTS" "$agents_source"
+  BUN_INSTALL_CACHE_DIR="$WORK/bun-cache" step "dotagents dependencies" \
+    "$bun" install --cwd "$dependency_source" --frozen-lockfile --ignore-scripts
+  "$bun" --no-env-file --no-install "$dotfiles_source/scripts/setup-dotagents.ts" --check "$AGENTS" "$agents_source" "$dependency_source"
 
   if [ -n "$PARTIAL" ]; then
     publish_clone "$PARTIAL" "$CLONE"

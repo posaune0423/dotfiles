@@ -84,16 +84,6 @@ Write-Host $before
 Assert 'WSL is gone' (-not (Test-Path "$env:ProgramFiles\WSL\wsl.exe"))
 
 if ($Part -eq 'linux') {
-    Write-Host '== the saved script path is too long for RunOnce'
-    $localAppData = $env:LOCALAPPDATA
-    try {
-        $env:LOCALAPPDATA = Join-Path $localAppData ('a' * 180)
-        Start-Setup @()
-        Assert 'setup stops before it stages files or changes settings' ($Code -eq 1 -and $Output -match 'too long for Windows RunOnce' -and -not (Test-Path $env:LOCALAPPDATA)) $Code
-    } finally {
-        $env:LOCALAPPDATA = $localAppData
-    }
-
     Write-Host '== a system drive that is too small'
     # C: of a runner has less than Linux needs.
     Start-Setup @()
@@ -120,7 +110,7 @@ if ($Part -eq 'linux') {
     $shim = Join-Path $Assets 'simulate-restart.ps1'
     @'
 param($Entry, $LinuxFolder)
-$native = (Get-Command powershell.exe -CommandType Application).Source
+$native = (Get-Command powershell.exe -CommandType Application | Select-Object -First 1).Path
 function powershell.exe {
     $state = Join-Path $env:LOCALAPPDATA 'dotfiles-start'
     New-Item -ItemType Directory -Force $state | Out-Null
@@ -133,17 +123,22 @@ exit $LASTEXITCODE
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File $shim -Entry $Start -LinuxFolder $longFolder
     Assert 'it asks for the restart' ($LASTEXITCODE -eq 3010) $LASTEXITCODE
     $command = Get-Value $RunOnce dotfiles-start
-    Assert 'RunOnce holds a short resume command' ($command.Length -le 260 -and $command -match 'resume\.ps1"$') $command
+    $launcher = Join-Path $State 'resume.ps1'
+    $digest = (Get-FileHash -LiteralPath $launcher).Hash
+    Assert 'RunOnce pins the launcher in a short resume command' ($command.Length -le 260 -and $command -cmatch $digest) $command
     $saved = Get-Content -Raw (Join-Path $State 'resume.json') | ConvertFrom-Json
-    Assert 'it saved the part, both revisions and full folder' ($saved.Part -eq 'linux' -and
-        $saved.Revision -ceq $Revision -and $saved.AgentsRevision -ceq $Manifest.dotagents.revision -and $saved.LinuxFolder -ceq $longFolder)
+    Assert 'it saved the revisions, hashes, part, and full folder' ($saved.Part -eq 'linux' -and
+        $saved.Revision -ceq $Revision -and $saved.AgentsRevision -ceq $Manifest.dotagents.revision -and
+        $saved.LinuxFolder -ceq $longFolder -and (Get-Value 'HKCU:\Software\dotfiles' resume-sha256) -ceq $digest -and
+        $saved.WingetSha256 -ceq $Manifest.dotfiles.files.'scripts/windows.winget')
     Set-Content (Join-Path $State 'restart-pending') '2000-01-01T00:00:00.0000000Z'
     Remove-ItemProperty $RunOnce dotfiles-start
     Write-Host '== the command that Windows runs after the sign-in'
-    cmd.exe /d /c ($command -replace ' -NoExit', '') | Tee-Object -Variable lines | Out-Host
+    cmd.exe /d /c ($command -replace ' -NoE ', ' ') | Tee-Object -Variable lines | Out-Host
     Assert 'the resumed setup succeeds' ($LASTEXITCODE -eq 0) $LASTEXITCODE
     Assert 'the resumed setup placed the disk in the requested folder' (Test-Path -LiteralPath (Join-Path $longFolder 'ext4.vhdx') -PathType Leaf)
-    Assert 'the resume files were cleared' (-not (Test-Path (Join-Path $State 'resume.json')) -and -not (Test-Path (Join-Path $State 'restart-pending')))
+    Assert 'the pending restart options and digest were cleared' (-not (Test-Path (Join-Path $State 'resume.json')) -and
+        -not (Test-Path (Join-Path $State 'restart-pending')) -and -not (Get-Value 'HKCU:\Software\dotfiles' resume-sha256))
 } else {
     Start-Setup @()
     Assert 'Windows-only setup succeeds with the release pins' ($Code -eq 0) $Code

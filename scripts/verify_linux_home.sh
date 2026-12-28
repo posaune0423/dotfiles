@@ -24,6 +24,7 @@ outside() {
   git -C "$work/repo.git" symbolic-ref HEAD refs/heads/main
   git -C "$work/repo.git" rev-parse refs/heads/main > "$work/commit"
   bun --no-env-file --no-install "$repo/scripts/setup-release.ts" --candidate "$(cat "$work/commit")" "$work/assets"
+  git -C "$repo" show "$(cat "$work/commit"):scripts/install-unix.sh" > "$work/assets/install-unix.sh"
   sed -n '/^curl .*\/releases\/latest\/download\/install\.sh | sh$/p' "$repo/README.md" | head -n 1 > "$work/command"
   test -s "$work/command"
   cp "$0" "$work/verify.sh"
@@ -137,7 +138,7 @@ snapshot() {
 }
 
 start() {
-  PATH="/setup/bin:$PATH" SETUP_FIXTURE_ASSETS=/setup/assets SETUP_FIXTURE_GIT_DIR=/tmp/dotfiles.git \
+  PATH="/setup/bin:$PATH" SETUP_FIXTURE_ASSETS=/setup/assets \
     SETUP_FIXTURE_REVISION="$(cat /setup/commit)" DOTFILES_REPOSITORY=file:///tmp/dotfiles.git \
     sh /setup/command < /dev/null
 }

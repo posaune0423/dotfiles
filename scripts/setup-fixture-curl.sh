@@ -14,7 +14,7 @@ case "$url" in
     cat "$SETUP_FIXTURE_ASSETS/install.sh"
     ;;
   https://raw.githubusercontent.com/posaune0423/dotfiles/"${SETUP_FIXTURE_REVISION:-}"/scripts/install-unix.sh)
-    git --git-dir "$SETUP_FIXTURE_GIT_DIR" show "$SETUP_FIXTURE_REVISION:scripts/install-unix.sh" > "$destination"
+    cat "$SETUP_FIXTURE_ASSETS/install-unix.sh" > "$destination"
     ;;
   *) exec /usr/bin/curl "$@" ;;
 esac

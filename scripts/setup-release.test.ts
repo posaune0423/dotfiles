@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { sha256, unixCommand, verifiedRevision, windowsCommand } from "./setup-release";
@@ -58,7 +58,11 @@ beforeAll(() => {
   write(agentRepo, "bots/manifest.json", '{"bots":[{"id":"fixture-bot","skills":[{"name":"test-skill"}]}]}\n');
   write(agentRepo, ".gitignore", "node_modules/\n");
   write(agentRepo, "claude/hooks/fix-ja-typography.ts",
+    'import { appendFileSync } from "node:fs";\n' +
+    'appendFileSync(process.env.CALLS!, "hook checked\\n");\n' +
     'if (!Bun.file(new URL("../../node_modules/setup-marker", import.meta.url)).size) process.exit(1);\n');
+  write(agentRepo, "package.json", '{"name":"dotagents-fixture"}\n');
+  write(agentRepo, "bun.lock", '{"lockfileVersion":1,"workspaces":{"":{"name":"dotagents-fixture"}},"packages":{}}\n');
   agentsRevision = commit(agentRepo, "test: create synthetic dotagents");
   const tree = Bun.spawnSync(["git", "ls-tree", "-rz", "--full-tree", agentsRevision], { cwd: agentRepo }).stdout;
   write(repo, "fixture", "older version\n");
@@ -164,6 +168,23 @@ test("both entries and the manifest pin the same source trees and checked payloa
   }
 });
 
+test("the release curl fixture serves the pinned Unix installer without Git on PATH", () => {
+  const bin = join(work, "downloader");
+  mkdirSync(bin);
+  symlinkSync("/bin/cat", join(bin, "cat"));
+  const expected = readFileSync(join(repo, "scripts/install-unix.sh"));
+  const assets = join(work, "download-assets");
+  write(assets, "install-unix.sh", expected.toString());
+  copyFileSync(join(release, "install.sh"), join(assets, "install.sh"));
+  const destination = join(bin, "verified.sh");
+  const result = Bun.spawnSync(["/bin/sh", join(root, "scripts/setup-fixture-curl.sh"), "-o", destination,
+    `https://raw.githubusercontent.com/posaune0423/dotfiles/${revision}/scripts/install-unix.sh`], {
+    env: { ...setupEnv, PATH: bin, SETUP_FIXTURE_ASSETS: assets, SETUP_FIXTURE_REVISION: revision },
+  });
+  expect({ code: result.exitCode, error: result.stderr.toString() }).toEqual({ code: 0, error: "" });
+  expect(readFileSync(destination)).toEqual(expected);
+});
+
 test("release generation refuses a failed or incomplete System run", () => {
   const run = { workflowName: "System", event: "push", headBranch: "main", headSha: "a".repeat(40), conclusion: "success", jobs: [] };
   expect(() => verifiedRevision(run)).toThrow("Nix system build");
@@ -204,7 +225,7 @@ describe("the new README command", () => {
       expect(readlinkSync(join(fixture.home, ".claude/hooks"))).toBe(join(fixture.agents, "claude/hooks"));
       expect(readlinkSync(join(fixture.home, ".codex/hooks.json"))).toBe(join(fixture.agents, "codex/hooks.json"));
       expect(JSON.parse(readFileSync(join(fixture.home, ".claude/settings.json"), "utf8")).hooks.PreToolUse).toHaveLength(1);
-      expect(readFileSync(fixture.calls, "utf8").match(/^agent dependencies$/gm)).toHaveLength(1);
+      expect(readFileSync(fixture.calls, "utf8").match(/^agent dependencies$/gm)).toHaveLength(3);
     }, 20_000);
   }
 
@@ -259,6 +280,22 @@ describe("the new README command", () => {
     expect(readFileSync(join(fixture.home, ".codex/hooks.json"), "utf8")).toBe("owner config");
     expect(existsSync(join(fixture.home, ".claude/hooks"))).toBe(false);
   });
+
+  test("modified or missing existing dotagents dependencies stop before running a hook", () => {
+    const fixture = setupFixture();
+    expect(fixture.start().exitCode).toBe(0);
+    const marker = join(fixture.agents, "node_modules/setup-marker");
+    for (const changed of ["modified\n", null]) {
+      if (changed === null) rmSync(marker);
+      else writeFileSync(marker, changed);
+      writeFileSync(fixture.calls, "");
+      const result = fixture.start();
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain("dotagents dependencies differ from a clean install");
+      expect(readFileSync(fixture.calls, "utf8")).not.toMatch(/hook checked|\.#build|\.#apply/);
+      expect(existsSync(marker) ? readFileSync(marker, "utf8") : null).toBe(changed);
+    }
+  }, 20_000);
 
   test("only a local bot declared by dotagents receives bot-only skills", () => {
     const fixture = setupFixture();

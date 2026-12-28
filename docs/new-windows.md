@@ -49,7 +49,7 @@ winget、WSL、Ubuntu、Nixの版とハッシュは`scripts/`のインストー�
 
 ## この構成に含まないもの
 
-- `just check-drift`にあたる、Windowsの設定との差の一覧。初回セットアップ後、Windows側のPowerShellで `winget configure test --file "$env:LOCALAPPDATA\dotfiles-start\windows.winget"` を実行すると差分を確認できます。
+- `just check-drift`にあたる、Windowsの設定との差の一覧。適用したリリースと同じコミットの検証済み`scripts/windows.winget`をWindowsに保存し、`winget configure test --file <保存したファイルのパス>`を実行すると差分を確認できます。
 - `just rollback`にあたる、Windowsのアプリと設定を戻す機能。戻せるのはWSLの中だけです。
 - `scripts/windows.winget`から消したアプリや設定の後始末。消しても、PCには残ります。
 - Mac専用のアプリと、wingetにないアプリ、発行元を確かめられなかったアプリ。

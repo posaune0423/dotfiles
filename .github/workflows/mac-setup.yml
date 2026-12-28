@@ -38,6 +38,7 @@ jobs:
       - name: Prepare unpublished setup assets
         run: |
           bun scripts/setup-release.ts --candidate "$GITHUB_SHA" "$RUNNER_TEMP/setup-assets"
+          git show "$GITHUB_SHA:scripts/install-unix.sh" > "$RUNNER_TEMP/setup-assets/install-unix.sh"
           mkdir "$RUNNER_TEMP/setup-bin"
           cp scripts/setup-fixture-curl.sh "$RUNNER_TEMP/setup-bin/curl"
           chmod +x "$RUNNER_TEMP/setup-bin/curl"
@@ -47,6 +48,7 @@ jobs:
       - name: Run the README command
         run: |
           PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \
+            SETUP_FIXTURE_REVISION="$GITHUB_SHA" \
             sh "$RUNNER_TEMP/setup-command" < /dev/null
 
       - name: Make HTTPS requests from every shell
@@ -56,6 +58,7 @@ jobs:
         run: |
           readlink /run/current-system > "$RUNNER_TEMP/before"
           PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \
+            SETUP_FIXTURE_REVISION="$GITHUB_SHA" \
             sh "$RUNNER_TEMP/setup-command" < /dev/null
           readlink /run/current-system | diff "$RUNNER_TEMP/before" -
 
