@@ -62,7 +62,53 @@ test("the unmodified declarations match the checked-in README", () => {
   expect(check.exitCode).toBe(0);
 });
 
+test("a login app after a bracketed comment appears in the README inventory", () => {
+  const path = "nix/login-apps.nix";
+  const original = read(path);
+  const anchor = '  "Raycast"\n';
+  const readmeLoginApps = () => {
+    const line = fixtureReadme().match(/^.*\(docs\/login-apps\.md\).*$/m)?.[0] ?? "";
+    return [...line.matchAll(/`([^`]+)`/g)].map(([, name]) => name);
+  };
+  const expected = [...readmeLoginApps(), "Slack"];
+  expect(original).toContain(anchor);
+  write(path, original.replace(anchor, `${anchor}  # [Messaging]\n  "Slack"\n`));
+  try {
+    // The Bun-only CI job runs before installing Nix. Cross-check with Nix when available.
+    const nix = Bun.which("nix-instantiate");
+    if (nix) {
+      const evaluated = Bun.spawnSync([nix, "--eval", "--strict", "--json", path], { cwd: fixture });
+      expect(evaluated.exitCode).toBe(0);
+      expect(JSON.parse(evaluated.stdout.toString())).toEqual(expected);
+    }
+    expect(run().exitCode).toBe(1);
+    expect(run("--write").exitCode).toBe(0);
+    expect(readmeLoginApps()).toEqual(expected);
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(path, original);
+    write("README.md", read("README.md"));
+  }
+});
+
 for (const { name, path, anchor, extra, diagnostic, output } of [
+  {
+    name: "an additional Mac setting on the same line", path: "nix/modules/darwin/defaults.nix",
+    anchor: 'FXPreferredViewStyle = "clmv";', extra: " QuitMenuItem = true;", diagnostic: "QuitMenuItem",
+  },
+  {
+    name: "an additional NixOS setting on the same line", path: "nix/modules/nixos/default.nix",
+    anchor: "programs.fish.enable = true;", extra: " networking.nftables.enable = true;",
+    diagnostic: "networking.nftables.enable",
+  },
+  {
+    name: "an additional Homebrew cask on the same line", path: ".config/homebrew/Brewfile",
+    anchor: 'cask "firefox"', extra: '; cask "rectangle"', diagnostic: "rectangle",
+  },
+  {
+    name: "an additional CLI tool before the first group", path: "nix/tools.nix",
+    anchor: "pkgs: with pkgs; [\n", extra: "  dotfiles.example-cli\n", diagnostic: "example-cli",
+  },
   {
     name: "an additional Windows DSC script", path: "start/windows.winget", anchor: "resources:\n",
     extra: `  - name: Show the full path in the Explorer title bar

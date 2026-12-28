@@ -21,6 +21,8 @@ const assignment = (text: string, name: string) =>
 const onOff = (value: boolean) => value ? "オン" : "オフ";
 const nixToggle = (text: string, name: string, prefix?: string) =>
   onOff(nixLiteral(text, name, "true|false", prefix) === "true");
+const nixString = String.raw`"(?:[^"\\]|\\[\s\S])*"`;
+const nixComment = String.raw`#[^\n]*|\/\*[\s\S]*?\*\/`;
 const declarationLines = (text: string) => text.split("\n").map((line) => line.trim())
   .filter((line) => line && !line.startsWith("#"));
 function checkSettings(source: string, names: string[], known: string) {
@@ -30,9 +32,13 @@ function checkSettings(source: string, names: string[], known: string) {
 }
 function readNixSettings(path: string, known: string) {
   const text = read(path);
-  const attribute = String.raw`(?:[\w'-]+|"[^"]+"|\$\{[^}]+\})`;
-  const assignmentKey = new RegExp(`^[ \\t]*(${attribute}(?:\\.${attribute})*)[ \\t]*=(?!=)`, "gm");
-  const names = captures(text, assignmentKey).map((name) => name.replace(/\$\{[^}]+\}/g, (part) => part.replaceAll(" ", "")));
+  const attribute = String.raw`(?:[\w'-]+|${nixString}|\$\{[^}]+\})`;
+  const binding = String.raw`(?:^|[;{])[ \t]*(${attribute}(?:\.${attribute})*)[ \t]*=(?!=)`;
+  const indentedString = String.raw`''(?:''(?:'|\$|\\.)|(?!'')[\s\S])*''`;
+  // Scan bindings after semicolons and opening braces, skipping comments and strings.
+  const tokens = new RegExp(`${binding}|${nixComment}|${nixString}|${indentedString}`, "gm");
+  const names = captures(text, tokens).filter(Boolean)
+    .map((name) => name.replace(/\$\{[^}]+\}/g, (part) => part.replaceAll(" ", "")));
   checkSettings(path, names, known);
   return text;
 }
@@ -49,8 +55,9 @@ const nixList = (text: string, field: string) =>
     .split("\n").map((line) => line.split("#")[0].trim().replace(/^"|"$/g, "")).filter(Boolean);
 const vendor: Record<string, { app: string }> = JSON.parse(read("nix/packages/apps.json"));
 const brew = read(".config/homebrew/Brewfile");
-// Match the declaration format enforced by verify_brewfile.sh.
-const unsupportedBrew = brew.split("\n").filter((line) => !/^\s*(?:#|$)|^(?:tap|brew|cask) "[^"]+"|^mas "[^"]+", id: \d+/.test(line));
+// Keep one Brewfile declaration per line, including when it has options or a comment.
+const brewDeclaration = /^\s*(?:#|$)|^(?:(?:tap|brew|cask) "[^"]+"(?:,[^;#]+)?|mas "[^"]+", id: \d+)[ \t]*(?:#.*)?$/;
+const unsupportedBrew = brew.split("\n").filter((line) => !brewDeclaration.test(line));
 if (unsupportedBrew.length) throw new Error(`README inventory cannot read Brewfile declarations: ${unsupportedBrew.join(", ")}`);
 const nixApps = nixList(appNix, "nixpkgs");
 const nixGuiNames: Record<string, string> = { appcleaner: "AppCleaner", "ghostty-bin": "Ghostty" };
@@ -78,13 +85,18 @@ const brewApps = captures(brew, /^cask "([^"]+)"/gm).map((id) => brewNames[id] ?
 const storeApps = captures(brew, /^mas "([^"]+)",/gm);
 const seeds = Object.keys(JSON.parse(read("nix/packages/seeds.json")))
   .map((id) => brewNames[id === "orca" ? "stablyai/orca/orca" : id] ?? id);
-const loginList = required(read("nix/login-apps.nix"), /^\[([\s\S]*?)\][ \t]*$/m);
-const loginEntry = /"([^"\\$\n]+)"|#[^\n]*/g;
-const loginApps = captures(loginList, loginEntry).filter(Boolean);
+const loginSource = read("nix/login-apps.nix").replace(new RegExp(`${nixString}|${nixComment}`, "g"),
+  (token) => token.startsWith('"') ? token : "");
+const loginList = required(loginSource.trim(), /^\[([\s\S]*)\]$/);
+const loginEntry = /"([^"\\$\n]+)"/g;
+const loginApps = captures(loginList, loginEntry);
 if (loginList.replace(loginEntry, "").trim()) throw new Error("README inventory cannot read a login app declaration");
 
-const tools = read("nix/tools.nix");
-const toolGroups = [...tools.matchAll(/^  # (.+)\n((?:^  (?!# ).+\n|^\n)+)/gm)];
+const tools = required(read("nix/tools.nix"), /^pkgs: with pkgs; \[\n([\s\S]*?)^\][ \t]*$/m);
+const toolGroup = /^  # (.+)\n([\s\S]*?)(?=^  # |(?![\s\S]))/gm;
+const toolGroups = [...tools.matchAll(toolGroup)];
+const ungroupedTools = declarationLines(tools.replace(toolGroup, ""));
+if (ungroupedTools.length) throw new Error(`README inventory found CLI tools outside a group: ${ungroupedTools.join(", ")}`);
 const toolLabels: Record<string, string> = {
   Files: "ファイル",
   "Text and data": "テキスト・データ",
