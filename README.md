@@ -15,6 +15,8 @@ OSを選び、表示されたコマンドを1回コピーして実行します�
 
 App Storeにサインインして一度開き、ソフトウェアアップデートを済ませます。[Macの詳細](docs/new-mac.md)
 
+以前のセットアップで作ったcloneがある場合は、そのclone内で`--revision`を付けずに`sh start/unix.sh`を実行して再開できます。
+
 ```sh
 sh -c '
   set -eu
@@ -37,6 +39,8 @@ sh -c '
 
 `curl`と`sha256sum`を用意します。パッケージやNixの導入にsudoを使います。[Linux・NixOSの詳細](docs/new-linux.md)
 
+以前のセットアップで作ったcloneがある場合は、そのclone内で`--revision`を付けずに`sh start/unix.sh`を実行して再開できます。
+
 ```sh
 sh -c '
   set -eu
@@ -58,6 +62,8 @@ sh -c '
 <summary>Windows 11</summary>
 
 Windows Updateを済ませ、Microsoft Storeを一度開き、空き容量を35GB以上にします。管理者ではないPowerShellで実行します。[Windows・WSLの詳細](docs/new-windows.md)
+
+WSL側に以前のcloneがある場合は、WSLの`dotfiles`ディストリビューションを開き、そのclone内で`--revision`を付けずに`sh start/unix.sh`を実行すると、WSL側のセットアップを再開できます。
 
 ```powershell
 & {
