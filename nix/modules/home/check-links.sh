@@ -11,11 +11,16 @@ PREVIOUS="${3:-}"
 FAIL=0
 
 TAB="$(printf '\t')"
+NEWLINE='
+'
 while IFS="$TAB" read -r target source; do
   path="$HOME/$target"
   if [ -L "$path" ]; then
-    link="$(readlink "$path")"
+    # Preserve trailing newlines in the destination for the check below.
+    link="$(readlink -n "$path" && printf '.')"
+    link="${link%.}"
     case "$link" in
+      *"$NEWLINE"* | *"$TAB"*) ;;
       "$CHECKOUT/$source" | /nix/store/*-home-manager-files/*) continue ;;
       "$CHECKOUT/"*)
         if [ -n "$PREVIOUS" ] && grep -Fqx "$target$TAB${link#"$CHECKOUT/"}" "$PREVIOUS"; then

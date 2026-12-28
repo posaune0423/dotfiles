@@ -67,6 +67,18 @@ Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公
 
 `npm install -g`はNix storeに書き込めないため失敗します。ツールは`nix/tools.nix`か`nix/packages`に足してください。
 
+### Cursor
+
+Cursor設定の保存先を`.vscode/`から`.config/cursor/`へ移しました。移行前のHome Manager世代を使っている場合はCursorを閉じ、dotfilesのcloneで次のコマンドを実行してください。
+
+```sh
+git pull --ff-only && bun --no-env-file --no-install scripts/prepare-cursor-links.ts
+```
+
+pull直後は旧世代のリンク先が一時的に消えます。コマンドは新しい設定を指すローカルの互換リンク2本を作り、旧世代からも同じ設定を読めるようにします。既存のファイルや別のリンクと競合した場合は、変更せずに停止します。`--dry-run`で作成先を確認できます。すでにpullした場合も同じcloneでBunコマンドを単独で実行できます。
+
+続けて`just build`と`just apply`を実行すると、新世代は`.config/cursor/`を直接参照します。`just rollback`は移行前の世代が行き先の場合に互換リンクを準備してから切り替えます。Nixのコマンドを直接呼んで旧世代へ戻す場合は、先にBunコマンドを実行してください。
+
 ### 入手元の選び方
 
 1. nixpkgs。公式のバイナリキャッシュ`cache.nixos.org`が使えます。

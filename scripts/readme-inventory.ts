@@ -8,11 +8,6 @@ import { generatedSection } from "./start-files";
 
 const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
-function nixParse(path: string): string {
-  const result = Bun.spawnSync(["nix-instantiate", "--parse", fileURLToPath(new URL(path, root))]);
-  if (result.exitCode !== 0) throw new Error(`Nix could not parse ${path}: ${result.stderr.toString().trim()}`);
-  return result.stdout.toString();
-}
 const quoted = (line: string) => `\`${line}\``;
 const list = (items: string[]) => items.length ? items.map(quoted).join(", ") : "None";
 
@@ -84,7 +79,7 @@ const optionValue = `(?:${rubyLiteral}|\\[\\s*(?:${rubyLiteral}(?:\\s*,\\s*${rub
 const option = `,[ \\t]*[a-zA-Z_][a-zA-Z0-9_]*:[ \\t]*${optionValue}`;
 const trailing = "[ \\t]*(?:#.*)?$";
 const brewDeclaration = new RegExp(
-  `^(?:(?:tap|brew|cask) "[\\w.+@/-]+"(?:${option})*|mas ${doubleQuoted},[ \\t]*id:[ \\t]*[0-9]+)${trailing}`,
+  `^(?:(?:tap|brew|cask) "[\\w.+@/-]+"(?:${option})*|mas "(?:[^"\\\\#]|#(?!\\{))+",[ \\t]*id:[ \\t]*[0-9]+)${trailing}`,
 );
 const unsupportedBrew = brew.split("\n").filter((line) => !/^\s*(?:#|$)/.test(line) && !brewDeclaration.test(line));
 if (unsupportedBrew.length) throw new Error(`README inventory cannot read Brewfile declarations: ${unsupportedBrew.join(", ")}`);
@@ -267,22 +262,37 @@ const nvimValue = (name: string) => required(nvim, new RegExp(`^vim\\.opt\\.${na
 const wezterm = required(read("nix/modules/home/programs/wezterm.nix"),
   /^[ \t]*dotfiles\.links\."\.config\/wezterm" = ("[^"\\$\n]*"|[0-9]+(?:\.[0-9]+)?);[ \t]*$/m).replace(/^"|"$/g, "");
 const chromePath = "nix/modules/home/darwin/chrome.nix";
-function chromeExtensions(source: string, printedByNix = false) {
-  const chrome = required(withoutNixComments(source), /\bextensions\s*=\s*\[([^\]]*)\]\s*;/);
+function chromeExtensions() {
+  const settings = nixSettings(read(chromePath), chromePath, "literal");
+  const chromeScope = "programs.google-chrome";
+  checkSettings(chromePath, [...settings.keys()].filter((name) => !name.startsWith("let.")), `
+    programs ${chromeScope} ${scopedKeys(chromeScope, "enable package extensions")}
+  `);
+  for (const scope of ["programs", chromeScope]) {
+    if (settings.has(scope) && settings.get(scope) !== "{}") {
+      throw new Error(`README inventory expected a literal attribute set for ${scope} in ${chromePath}`);
+    }
+  }
+  const chrome = required(settings.get(chromeScope + ".extensions") ?? "", /^\[([^\]]*)\]$/);
   const literal = String.raw`"([a-p]{32})"|\{\s*id\s*=\s*"([a-p]{32})"\s*;\s*\}`;
-  // nix-instantiate prints each list entry in parentheses.
-  const entry = new RegExp(printedByNix ? String.raw`\((?:${literal})\)` : literal, "g");
+  const entry = new RegExp(literal, "g");
   const ids = [...chrome.matchAll(entry)].map(([, id, attributeId]) => id ?? attributeId);
   if (chrome.replace(entry, "").trim()) throw new Error("README inventory has an unsupported Chrome extension declaration");
   return ids;
 }
-const sourceExtensionIds = chromeExtensions(read(chromePath));
-// Nix prints a comment-free expression. CI compares it with the no-Nix reader
-// used by Windows and local hooks, which still reads the live declarations.
-const extensionIds = process.argv.includes("--verify-nix")
-  ? chromeExtensions(nixParse(chromePath), true) : sourceExtensionIds;
-if (extensionIds.join(",") !== sourceExtensionIds.join(",")) {
-  throw new Error("README inventory disagrees with Nix for Chrome extensions");
+const extensionIds = chromeExtensions();
+if (process.argv.includes("--verify-nix")) {
+  const evaluated = Bun.spawnSync([
+    "nix-instantiate", "--eval", "--strict", "--json", "--expr",
+    "{ path }: (import (builtins.toPath path)).programs.google-chrome.extensions",
+    "--argstr", "path", fileURLToPath(new URL(chromePath, root)),
+  ]);
+  if (evaluated.exitCode !== 0) throw new Error(`Nix could not evaluate ${chromePath}: ${evaluated.stderr.toString().trim()}`);
+  const entries = JSON.parse(evaluated.stdout.toString()) as (string | { id: string })[];
+  const ids = entries.map((entry) => typeof entry === "string" ? entry : entry.id);
+  if (JSON.stringify(ids) !== JSON.stringify(extensionIds)) {
+    throw new Error("README inventory disagrees with Nix for Chrome extensions");
+  }
 }
 const shortcut = Bun.TOML.parse(read(".config/macos/app-shortcuts.toml")) as {
   apps: { name: string; key: string }[];

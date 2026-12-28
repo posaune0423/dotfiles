@@ -1,6 +1,6 @@
 # The same commands as on a Mac. On NixOS they build and activate the system, on
 # any other distribution the home folder of the user who runs them.
-{ app, checkDrift }:
+{ app, checkDrift, prepareCursorLinks }:
 let
   pickHost = ''
     host="''${DOTFILES_HOST:-$(uname -n)}"
@@ -51,6 +51,7 @@ in
   '';
   rollback = app "Return to the previous generation (on NixOS it asks for the sudo password)" ''
     ${pickHost}
+    ${prepareCursorLinks} --profile "$profile"
     if $nixos; then
       sudo nix-env -p "$profile" --rollback
       sudo "$profile/bin/switch-to-configuration" switch

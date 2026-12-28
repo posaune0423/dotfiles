@@ -3,7 +3,7 @@ const word = /^[a-zA-Z_][\w'-]*$/;
 const plainToken = /\.\.?\/[\w./-]+|[a-zA-Z_][\w'-]*|\d+(?:\.\d+)?|\.\.\.|==|!=|&&|\|\||\+\+|[.{}[\]();,:=!?]/y;
 
 // Read only the Nix forms these inventory modules use. Never evaluate the module.
-export function nixSettings(source: string, path: string): Map<string, string> {
+export function nixSettings(source: string, path: string, moduleKind: "function" | "literal" = "function"): Map<string, string> {
   let offset = 0;
   const fail = (reason: string): never => {
     const line = source.slice(0, offset).split("\n").length;
@@ -111,6 +111,17 @@ export function nixSettings(source: string, path: string): Map<string, string> {
       if (token === "{") {
         bindings("}", scope);
         token = "{}";
+      } else if (token === "[" && moduleKind === "literal") {
+        const items: string[] = [];
+        let depth = 1;
+        while (depth) {
+          const item = take();
+          if (!item) fail("unterminated list");
+          if (item === "[") depth += 1;
+          if (item === "]") depth -= 1;
+          if (depth) items.push(item);
+        }
+        token = "[ " + items.join(" ") + " ]";
       } else if (token === "[" || token === "(") {
         const close = token === "[" ? "]" : ")";
         expression(close, scope, token === "[");
@@ -130,14 +141,16 @@ export function nixSettings(source: string, path: string): Map<string, string> {
     return value;
   }
 
-  expect("{");
-  while (peek() !== "}") {
-    if (!word.test(next) && next !== "...") fail("expected a module argument");
-    if (take() === "..." || next === "}") break;
-    expect(",");
+  if (moduleKind === "function") {
+    expect("{");
+    while (peek() !== "}") {
+      if (!word.test(next) && next !== "...") fail("expected a module argument");
+      if (take() === "..." || next === "}") break;
+      expect(",");
+    }
+    expect("}");
+    expect(":");
   }
-  expect("}");
-  expect(":");
   if (next === "let") {
     take();
     bindings("in", "let.");

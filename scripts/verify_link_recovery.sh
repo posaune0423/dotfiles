@@ -72,3 +72,74 @@ if sh "$CHECK_LINKS" "$CHECKOUT" "$WORK/current" "$WORK/previous" > "$WORK/out" 
 fi
 [ "$(readlink "$HOME/$CURSOR_SETTINGS")" = "$CHECKOUT/.vscode/keybindings.json" ]
 echo "[ok] link preflight accepts only the declared previous source"
+
+for suffix in '
+' '
+unrelated.json'; do
+  malformed="$CHECKOUT/.vscode/settings.json$suffix"
+  ln -sfn "$malformed" "$HOME/$CURSOR_SETTINGS"
+  if sh "$CHECK_LINKS" "$CHECKOUT" "$WORK/current" "$WORK/previous" > "$WORK/out" 2>&1; then
+    echo "[fail] accepted a previous checkout link with a newline"
+    exit 1
+  fi
+done
+echo "[ok] newline in a previous checkout link is refused"
+
+BRIDGE="$REPO_ROOT/scripts/prepare-cursor-links.ts"
+for name in settings.json keybindings.json; do
+  printf '%s\n' "$name" > "$CHECKOUT/.config/cursor/$name"
+  ln -s "$CHECKOUT/.vscode/$name" "$WORK/result/$name"
+  [ ! -e "$WORK/result/$name" ]
+done
+bridge() {
+  (cd "$CHECKOUT" && bun --no-env-file --no-install "$BRIDGE" "$@")
+}
+bridge --dry-run
+[ ! -e "$CHECKOUT/.vscode" ]
+bridge
+bridge
+for name in settings.json keybindings.json; do
+  [ "$(readlink "$CHECKOUT/.vscode/$name")" = "../.config/cursor/$name" ]
+  [ "$(cat "$WORK/result/$name")" = "$name" ]
+done
+echo "[ok] migrating the checkout restores both legacy Cursor sources; rerun leaves the aliases intact"
+
+# The rollback app calls the helper before changing the profile. Its fixture
+# has a current generation and the older link list with checkout-relative paths.
+rm "$CHECKOUT/.vscode/settings.json" "$CHECKOUT/.vscode/keybindings.json"
+rmdir "$CHECKOUT/.vscode"
+PROFILE="$WORK/home-manager"
+ln -s "$WORK/result" "$PROFILE-1-link"
+cat > "$WORK/bin/nix-env" << 'EOF'
+#!/bin/sh
+printf '   1   2026-01-01 01:00:00\n   2   2026-01-02 01:00:00   (current)\n'
+EOF
+chmod +x "$WORK/bin/nix-env"
+TABLE="$WORK/old-dotfiles-links.tsv"
+printf '.config/Cursor/User/%s\t.vscode/%s\n' settings.json settings.json keybindings.json keybindings.json > "$TABLE"
+bridge --profile "$PROFILE"
+for name in settings.json keybindings.json; do
+  [ "$(cat "$WORK/result/$name")" = "$name" ]
+done
+
+# If any legacy path conflicts, neither path may be changed.
+rm "$CHECKOUT/.vscode/settings.json" "$CHECKOUT/.vscode/keybindings.json"
+printf 'keep me\n' > "$CHECKOUT/.vscode/keybindings.json"
+if bridge --profile "$PROFILE" > "$WORK/out" 2>&1; then
+  echo "[fail] accepted a file at a legacy Cursor path"
+  exit 1
+fi
+[ "$(cat "$CHECKOUT/.vscode/keybindings.json")" = "keep me" ]
+[ ! -L "$CHECKOUT/.vscode/settings.json" ]
+rm "$CHECKOUT/.vscode/keybindings.json"
+ln -s "$WORK/unrelated" "$CHECKOUT/.vscode/keybindings.json"
+if bridge --profile "$PROFILE" > "$WORK/out" 2>&1; then
+  echo "[fail] accepted an unrelated symlink at a legacy Cursor path"
+  exit 1
+fi
+[ "$(readlink "$CHECKOUT/.vscode/keybindings.json")" = "$WORK/unrelated" ]
+[ ! -L "$CHECKOUT/.vscode/settings.json" ]
+printf '.config/Cursor/User/settings.json\t.config/cursor/settings.json\n' > "$TABLE"
+bridge --profile "$PROFILE"
+[ ! -L "$CHECKOUT/.vscode/settings.json" ]
+echo "[ok] rollback prepares legacy sources before activation and preserves conflicts and new generations"

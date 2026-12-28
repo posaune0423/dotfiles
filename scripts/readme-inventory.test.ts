@@ -87,6 +87,19 @@ for (const clause of ["if OS.linux?", "unless OS.mac?"]) {
   });
 }
 
+test("an unsupported escape in a Mac App Store name cannot silently disappear", () => {
+  const path = ".config/homebrew/Brewfile";
+  const source = read(path);
+  write(path, source + '\nmas "Example \\"Quoted\\" App", id: 123456\n');
+  try {
+    expect(run().stderr.toString()).toContain("cannot read Brewfile declarations");
+    expect(run("--write").exitCode).toBe(1);
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, source);
+  }
+});
+
 for (const comment of ["# ];\n", "/* ]; */"]) {
   test(`Chrome list ignores ${comment.trim()} and requires the real closing bracket`, () => {
     const path = "nix/modules/home/darwin/chrome.nix";
@@ -110,6 +123,24 @@ for (const comment of ["# ];\n", "/* ]; */"]) {
     }
   });
 }
+
+test("Chrome list reads the configured extensions, even with a same-named local binding", () => {
+  const path = "nix/modules/home/darwin/chrome.nix";
+  const source = read(path);
+  const id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  write(path, "let extensions = [ ]; in\n" +
+    source.replace("extensions = [ ];", `extensions = [ { id = "${id}"; } ];`));
+  const checks = Bun.which("nix-instantiate") ? [[], ["--verify-nix"]] : [[]];
+  try {
+    expect(checks.map((args) => run(...args).exitCode)).toEqual(checks.map(() => 1));
+    expect(run("--write").exitCode).toBe(0);
+    expect(fixtureReadme()).toContain("| Chrome extension | `" + id + "` |");
+    for (const args of checks) expect(run(...args).exitCode).toBe(0);
+  } finally {
+    write(path, source);
+    write("README.md", read("README.md"));
+  }
+});
 
 test("the unmodified declarations match the checked-in README", () => {
   const check = run();
@@ -182,6 +213,7 @@ test("comment markers and apparent bindings inside Nix strings remain literal", 
 
 test("the Apple Silicon CLI list includes its driver and local Colima command", () => {
   expect(fixtureReadme()).toContain("| **Apple silicon only** |  |\n| `krunkit` |");
+  expect(fixtureReadme()).toMatch(/\| `colima-local` \| [^\n]*\]\(docs\/colima\.md\)/);
   expect(run().exitCode).toBe(0);
 });
 

@@ -27,6 +27,10 @@ fish_variables
 
 node_modules/
 
+# Local compatibility aliases for generations that predate the Cursor move.
+/.vscode/settings.json
+/.vscode/keybindings.json
+
 # `nix build` output links
 result
 result-*

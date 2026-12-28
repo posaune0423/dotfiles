@@ -360,7 +360,7 @@ Nix installs these tools on Mac, Linux, and WSL. Platform exceptions are marked.
 | `remindctl` (Mac) | Reads Apple Reminders |
 | **Apple silicon only** |  |
 | `krunkit` | Run lightweight Linux VMs |
-| `colima-local` | Run pinned Colima with local configuration |
+| `colima-local` | [Run Colima with local configuration](docs/colima.md) |
 | **Linux and WSL only** |  |
 | `zsh` | Shell and scripting |
 | `less` | Page through text |
@@ -518,6 +518,8 @@ Nix installs these tools on Mac, Linux, and WSL. Platform exceptions are marked.
 ## Common commands
 
 Run these in the checkout. On Windows, use WSL.
+
+If Cursor was already managed by Nix, see [how to update and roll back across the settings move](docs/nix-migration.md#cursor).
 
 | Command | What it does |
 | --- | --- |

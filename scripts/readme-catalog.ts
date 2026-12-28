@@ -77,7 +77,7 @@ const tools: Record<string, string> = {
   "cmark-gfm": "Render GitHub Markdown",
   cloudflared: "Run Cloudflare tunnels",
   cmake: "Configure native builds",
-  "colima-local": "Run pinned Colima with local configuration",
+  "colima-local": "[Run Colima with local configuration](docs/colima.md)",
   colima: "Run container engines",
   comma: "Run a Nix tool on demand",
   ctx7: "Look up library documentation",
