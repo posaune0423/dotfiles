@@ -23,6 +23,7 @@
           ../../scripts/check-drift
         ];
       };
+      coordinator = import ../modules/darwin/activation-coordinator-package.nix { inherit pkgs; };
       checkDrift = "${lib.getExe pkgs.bun} --no-env-file --no-install ${driftScripts}/check-drift.ts";
       app = description: text: {
         type = "app";
@@ -56,8 +57,19 @@
           exec /bin/sh scripts/apply.sh ${checkDrift} --config "darwinConfigurations.$host" "$@"
         '';
         rollback = app "Return to the previous generation (asks for the sudo password)" ''
-          sudo nix-env -p /nix/var/nix/profiles/system --rollback
-          sudo /nix/var/nix/profiles/system/activate
+          exec sudo ${coordinator} rollback
+        '';
+        activation = app "Inspect or recover a macOS activation (asks for the sudo password)" ''
+          if [ "''${1:-}" = prepare-migration ]; then
+            if [ "$#" -ne 1 ] || [ ! -e ./result-checked ] || [ ! -x ./result/activation-coordinator ] ||
+              [ "$(readlink -f ./result-checked)" != "$(readlink -f ./result)" ]; then
+              echo "[fail] run just build before preparing activation migration" >&2
+              exit 1
+            fi
+            build="$(readlink -f ./result-checked)"
+            exec sudo "$build/activation-coordinator" prepare-migration "$build"
+          fi
+          exec sudo ${coordinator} "$@"
         '';
       }
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (

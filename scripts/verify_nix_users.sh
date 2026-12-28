@@ -16,9 +16,14 @@ else
   ACTIVATE="$1"
 fi
 
-if grep -En 'SystemPolicyAppBundles|SystemPolicySysAdminFiles|\.DS_Store' "$ACTIVATE"; then
+if grep -En 'tccutil|SystemPolicyAppBundles|SystemPolicySysAdminFiles|\.DS_Store' "$ACTIVATE"; then
   fail "generated activate contains an old TCC reset or an app metadata write"
 fi
+if grep -E '^( +)?(cp |launchctl (load|unload) ).*org\.nixos\.activate-system\.plist' "$ACTIVATE"; then
+  fail "generated activate updates the boot job without the coordinator"
+fi
+grep -Fq -- '--dotfiles-check|--dotfiles-apply|--dotfiles-boot)' "$ACTIVATE" ||
+  fail "generated activate lacks the coordinated entry points"
 
 mkdir "$TEST_ROOT/bin"
 printf 'set -eo pipefail\n' > "$TEST_ROOT/activate"

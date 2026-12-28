@@ -12,6 +12,7 @@ in
 {
   imports = [
     ../host.nix
+    ./activation-coordinator.nix
     ./applications.nix
     ./defaults.nix
     ./homebrew.nix
