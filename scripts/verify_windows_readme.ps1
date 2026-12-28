@@ -55,10 +55,10 @@ await Bun.write(portFile, String(server.port));
     if ($utf8 -isnot [string] -or $utf8 -cne (-join ([char[]]@(0x65e5, 0x672c, 0x8a9e)))) {
         throw 'PowerShell 5.1 corrupted the UTF-8 text response'
     }
-    $fixture = @{ Fetched = 0; Launched = 0; Tampered = ''; FailedFetch = $false; Resuming = $false; RunOnce = '' }
+    $fixture = @{ Fetched = 0; Launched = 0; Tampered = ''; FailedFetch = $false; Resuming = $false; RunOnce = ''; NativeScript = $null }
     $savedFixture = Join-Path $sandbox 'saved.ps1'
     $resumeState = Join-Path $env:LOCALAPPDATA 'dotfiles-start'
-    $savedResume = Join-Path $resumeState 'resume.ps1'
+    $savedResume = $null
     function Get-ItemPropertyValue($LiteralPath, $Name, $ErrorAction) {
         if ($LiteralPath -cne 'HKCU:\Software\dotfiles' -or $Name -cne 'resume-sha256') { throw 'Incorrect resume hash location' }
         $resumeDigest
@@ -115,8 +115,8 @@ await Bun.write(portFile, String(server.port));
         Copy-Item -LiteralPath $entry -Destination $savedFixture -Force
         $tokens = $null
         $parseErrors = $null
-        $nativeScript = [Management.Automation.Language.Parser]::ParseFile($entryPath, [ref]$tokens, [ref]$parseErrors)
-        $command = $nativeScript.Find({
+        $fixture.NativeScript = [Management.Automation.Language.Parser]::ParseFile($entryPath, [ref]$tokens, [ref]$parseErrors)
+        $command = $fixture.NativeScript.Find({
             param($node)
             $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Get-ResumeCommand'
         }, $false)
@@ -125,12 +125,94 @@ await Bun.write(portFile, String(server.port));
         $global:LASTEXITCODE = 0
     }
 
+    function Invoke-FixtureRunOnce([string]$Command, [string]$AppData) {
+        # Use the registry arguments directly, without a cmd.exe quoting round trip.
+        $info = New-Object Diagnostics.ProcessStartInfo
+        $info.FileName = Join-Path $PSHOME 'powershell.exe'
+        $info.Arguments = $Command -replace '^powershell ', '' -replace ' -NoE ', ' '
+        $info.EnvironmentVariables['LOCALAPPDATA'] = $AppData
+        $info.UseShellExecute = $false
+        $info.RedirectStandardOutput = $true
+        $info.RedirectStandardError = $true
+        $process = [Diagnostics.Process]::Start($info)
+        try {
+            $output = $process.StandardOutput.ReadToEndAsync()
+            $errors = $process.StandardError.ReadToEndAsync()
+            $process.WaitForExit()
+            @{ Code = $process.ExitCode; Output = $output.Result; Errors = $errors.Result }
+        } finally {
+            $process.Dispose()
+        }
+    }
+
+    function Test-NextReleaseRestart {
+        param($NativeScript)
+        $appData = Join-Path $sandbox 'previous release'
+        $State = Join-Path $appData 'dotfiles-start'
+        Microsoft.PowerShell.Management\New-Item -ItemType Directory -Path $State | Out-Null
+        $legacyScript = Join-Path $State 'resume.ps1'
+        Set-Content -Encoding Ascii -LiteralPath $legacyScript -Value "'LEGACY-RELEASE'"
+        $legacyDigest = (Get-FileHash -LiteralPath $legacyScript).Hash
+        $ResumeOptions = Join-Path $State 'resume.json'
+        $Pending = Join-Path $State 'restart-pending'
+        $ResumeRegistry = 'HKCU:\Software\dotfiles'
+        $Resume = $false
+        $Part = 'linux'
+        $request = $NativeScript.Find({
+            param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Request-Restart'
+        }, $false).Body.GetScriptBlock()
+        $formatCommand = $NativeScript.Find({
+            param($node)
+            $node -is [Management.Automation.Language.FunctionDefinitionAst] -and $node.Name -ceq 'Get-ResumeCommand'
+        }, $false).Body.GetScriptBlock()
+        function Stop-Setup($Message) { throw $Message }
+        function Get-BootTime { 'fixture' }
+        function New-Item($Path) {
+            if ($Path -notmatch '^HKCU:\\Software\\(Microsoft\\Windows\\CurrentVersion\\RunOnce|dotfiles)$') { throw "Unexpected registry path: $Path" }
+        }
+        function Set-ItemProperty {
+            param($LiteralPath, $Name, $Value)
+            if ($Name -eq 'dotfiles-start') { throw 'RunOnce registered' }
+            if ($Name -ne 'resume-sha256' -or $Value -cne $ResumeDigest) { throw 'Incorrect restart digest' }
+        }
+        $releaseDigests = @()
+        foreach ($version in @('FIRST', 'NEXT')) {
+            $TrustedResume = Join-Path $sandbox "$version.ps1"
+            Set-Content -Encoding Ascii -LiteralPath $TrustedResume -Value "'$version-RELEASE'"
+            $ResumeDigest = (Get-FileHash -LiteralPath $TrustedResume).Hash
+            $ResumeCommand = & $formatCommand $ResumeDigest
+            $registered = $false
+            try { & $request } catch {
+                if ("$_" -cne 'RunOnce registered') { throw }
+                $registered = $true
+            }
+            if (-not $registered -or -not (Test-Path -LiteralPath $Pending)) { throw "Release $version did not reach RunOnce" }
+            $releaseDigests += $ResumeDigest
+            if ($env:OS -eq 'Windows_NT') {
+                $result = Invoke-FixtureRunOnce $ResumeCommand $appData
+                if ($result.Code -ne 0 -or $result.Output.Trim() -cne "$version-RELEASE") {
+                    throw "RunOnce did not invoke release ${version}: $($result.Errors)"
+                }
+            }
+            # Successful resume clears pending state. Keep the original verified script in place.
+            Remove-Item -LiteralPath $Pending, $ResumeOptions
+        }
+        foreach ($digest in $releaseDigests) {
+            if ((Get-FileHash -LiteralPath (Join-Path $State "$digest.ps1")).Hash -cne $digest) {
+                throw 'Setup modified another release script'
+            }
+        }
+        if ((Get-FileHash -LiteralPath $legacyScript).Hash -cne $legacyDigest) { throw 'Setup modified the legacy resume script' }
+    }
+
     & $launch
     if ($fixture.Launched -ne 1) { throw 'The README did not launch the checked installer' }
     $fixture.Resuming = $true
     New-Item -ItemType Directory -Path $resumeState | Out-Null
     Set-Content -LiteralPath (Join-Path $resumeState 'restart-pending') -Value 'fixture'
     $resumeDigest = (Get-FileHash -LiteralPath $savedFixture).Hash
+    $savedResume = Join-Path $resumeState "$resumeDigest.ps1"
     # A tampered entry would emit this marker if interpreted or executed.
     Set-Content -Encoding Ascii -LiteralPath $savedResume -Value "'TAMPERED-RESUME-EXECUTED'"
     @{ ResumeSha256 = (Get-FileHash -LiteralPath $savedResume).Hash } |
@@ -147,23 +229,9 @@ await Bun.write(portFile, String(server.port));
         throw 'The RunOnce command must fit Windows and pin the saved entry bytes'
     }
     if ($env:OS -eq 'Windows_NT') {
-        # Pass the registry arguments to Windows PowerShell without a cmd.exe quoting round trip.
-        $info = New-Object Diagnostics.ProcessStartInfo
-        $info.FileName = Join-Path $PSHOME 'powershell.exe'
-        $info.Arguments = $fixture.RunOnce -replace '^powershell ', '' -replace ' -NoE ', ' '
-        $info.UseShellExecute = $false
-        $info.RedirectStandardOutput = $true
-        $info.RedirectStandardError = $true
-        $process = [Diagnostics.Process]::Start($info)
-        try {
-            $output = $process.StandardOutput.ReadToEndAsync()
-            $errors = $process.StandardError.ReadToEndAsync()
-            $process.WaitForExit()
-            if ($process.ExitCode -eq 0 -or $output.Result -match 'TAMPERED-RESUME-EXECUTED' -or $errors.Result -notmatch 'SHA-256') {
-                throw "The RunOnce command did not reject the modified resume script: $($errors.Result)"
-            }
-        } finally {
-            $process.Dispose()
+        $result = Invoke-FixtureRunOnce $fixture.RunOnce $env:LOCALAPPDATA
+        if ($result.Code -eq 0 -or $result.Output -match 'TAMPERED-RESUME-EXECUTED' -or $result.Errors -notmatch '\bSHA\b') {
+            throw "The RunOnce command did not reject the modified resume script: $($result.Errors)"
         }
     }
     Copy-Item -LiteralPath $savedFixture -Destination $savedResume -Force
@@ -171,6 +239,7 @@ await Bun.write(portFile, String(server.port));
     if ($fixture.Launched -ne 2 -or $fixture.Fetched -ne 3) { throw 'Resume did not keep the original release pins' }
     if ((Get-FileHash -LiteralPath $savedFixture).Hash -cne $resumeDigest) { throw 'Resume regenerated different launcher bytes' }
     Remove-Item -LiteralPath (Join-Path $resumeState 'restart-pending')
+    Test-NextReleaseRestart $fixture.NativeScript
     $fixture.Resuming = $false
     foreach ($name in @('install-windows.ps1', 'install-unix.sh', 'windows.winget', 'unreachable')) {
         $fixture.Tampered = $name

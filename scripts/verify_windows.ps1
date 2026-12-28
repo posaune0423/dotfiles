@@ -123,8 +123,9 @@ exit $LASTEXITCODE
     powershell.exe -NoProfile -ExecutionPolicy Bypass -File $shim -Entry $Start -LinuxFolder $longFolder
     Assert 'it asks for the restart' ($LASTEXITCODE -eq 3010) $LASTEXITCODE
     $command = Get-Value $RunOnce dotfiles-start
-    $launcher = Join-Path $State 'resume.ps1'
-    $digest = (Get-FileHash -LiteralPath $launcher).Hash
+    $digest = Get-Value 'HKCU:\Software\dotfiles' resume-sha256
+    $launcher = Join-Path $State "$digest.ps1"
+    Assert 'the saved launcher has its registered SHA-256' ((Get-FileHash -LiteralPath $launcher).Hash -ceq $digest)
     Assert 'RunOnce pins the launcher in a short resume command' ($command.Length -le 260 -and $command -cmatch $digest) $command
     $saved = Get-Content -Raw (Join-Path $State 'resume.json') | ConvertFrom-Json
     Assert 'it saved the revisions, hashes, part, and full folder' ($saved.Part -eq 'linux' -and

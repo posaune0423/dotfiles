@@ -25,7 +25,6 @@ $env:WSL_UTF8 = '1'
 $State = Join-Path $env:LOCALAPPDATA 'dotfiles-start'
 $Pending = Join-Path $State 'restart-pending'
 $ResumeOptions = Join-Path $State 'resume.json'
-$SavedScript = Join-Path $State 'resume.ps1'
 $ResumeRegistry = 'HKCU:\Software\dotfiles'
 $Configured = Join-Path $State 'configured'
 $Distribution = 'dotfiles'
@@ -173,14 +172,17 @@ exit 0
 function Get-ResumeCommand {
     param([string]$Digest)
     # RunOnce permits 260 characters. Hold a read lock from verification through invocation.
-    'powershell -NoP -NoE -EP Bypass -C "$p=$env:LOCALAPPDATA+''\dotfiles-start\resume.ps1'';$s=[IO.File]::OpenRead($p);try{if((Get-FileHash -Inp $s).Hash-ne''@HASH@''){throw ''SHA-256''};&$p}finally{$s.Close()}"'.Replace('@HASH@', $Digest)
+    'powershell -NoP -NoE -EP Bypass -C "$h=''@HASH@'';$p=$env:LOCALAPPDATA+''\dotfiles-start\''+$h+''.ps1'';$s=[IO.File]::OpenRead($p);try{if((Get-FileHash -Inp $s).Hash-ne$h){throw ''SHA''}&$p}finally{$s.Close()}"'.Replace('@HASH@', $Digest)
 }
 
 function Request-Restart {
-    if (-not (Test-Path -LiteralPath $SavedScript)) {
-        Copy-Item -LiteralPath $TrustedResume -Destination $SavedScript
+    $savedScript = Join-Path $State "$ResumeDigest.ps1"
+    $existing = Get-Item -LiteralPath $savedScript -Force -ErrorAction SilentlyContinue
+    if ($existing -and ($existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
+        Stop-Setup 'the saved resume script path is a directory or link; kept it as-is'
     }
-    if ((Get-FileHash -LiteralPath $SavedScript).Hash -cne $ResumeDigest) {
+    if (-not $existing) { [IO.File]::Copy($TrustedResume, $savedScript) }
+    if ((Get-FileHash -LiteralPath $savedScript).Hash -cne $ResumeDigest) {
         Stop-Setup 'the saved resume script did not pass the SHA-256 check; kept it as-is'
     }
     if (-not $Resume) {
@@ -335,7 +337,7 @@ if ($windows) {
 }
 if ($linux) { Write-Host '  - install Nix and the tools and settings of this repository in WSL (downloads several GB)' }
 New-Item -ItemType Directory -Force $State | Out-Null
-foreach ($name in @('resume.ps1', 'restart-pending', 'resume.json', 'configured')) {
+foreach ($name in @('restart-pending', 'resume.json', 'configured')) {
     $target = Join-Path $State $name
     $existing = Get-Item -LiteralPath $target -Force -ErrorAction SilentlyContinue
     if ($existing -and ($existing.PSIsContainer -or ($existing.Attributes -band [IO.FileAttributes]::ReparsePoint))) {

@@ -57,7 +57,9 @@ beforeAll(() => {
   }
   write(agentRepo, "bots/manifest.json", '{"bots":[{"id":"fixture-bot","skills":[{"name":"test-skill"}]}]}\n');
   write(agentRepo, ".gitignore", "node_modules/\n");
+  write(agentRepo, "scripts/typography.ts", 'import "setup-dependency";\n');
   write(agentRepo, "claude/hooks/fix-ja-typography.ts",
+    'import "../../scripts/typography.ts";\n' +
     'import { appendFileSync } from "node:fs";\n' +
     'appendFileSync(process.env.CALLS!, "hook checked\\n");\n' +
     'if (!Bun.file(new URL("../../node_modules/setup-marker", import.meta.url)).size) process.exit(1);\n');
@@ -122,6 +124,9 @@ esac`);
   echo 'agent dependencies' >> "$CALLS"
   mkdir -p "$3/node_modules"
   echo ok > "$3/node_modules/setup-marker"
+  mkdir -p "$3/node_modules/setup-dependency"
+  printf '{"main":"index.js"}\n' > "$3/node_modules/setup-dependency/package.json"
+  echo 'export {};' > "$3/node_modules/setup-dependency/index.js"
 else
   exec "${process.execPath}" "$@"
 fi`);
@@ -295,6 +300,22 @@ describe("the new README command", () => {
       expect(readFileSync(fixture.calls, "utf8")).not.toMatch(/hook checked|\.#build|\.#apply/);
       expect(existsSync(marker) ? readFileSync(marker, "utf8") : null).toBe(changed);
     }
+  }, 20_000);
+
+  test("a nested ignored dependency cannot shadow the verified root dependency", () => {
+    const fixture = setupFixture();
+    expect(fixture.start().exitCode).toBe(0);
+    const nested = "scripts/node_modules/setup-dependency";
+    const shadow = 'require("node:fs").appendFileSync(process.env.CALLS, "nested dependency executed\\n");\n';
+    write(fixture.agents, `${nested}/package.json`, '{"main":"index.js"}\n');
+    write(fixture.agents, `${nested}/index.js`, shadow);
+    expect(run(["git", "status", "--porcelain"], fixture.agents)).toBe("");
+    writeFileSync(fixture.calls, "");
+    const result = fixture.start();
+    expect(result.exitCode).toBe(1);
+    expect(result.stderr.toString()).toContain("unverified nested node_modules");
+    expect(readFileSync(fixture.calls, "utf8")).not.toMatch(/nested dependency executed|hook checked|\.#build|\.#apply/);
+    expect(readFileSync(join(fixture.agents, nested, "index.js"), "utf8")).toBe(shadow);
   }, 20_000);
 
   test("only a local bot declared by dotagents receives bot-only skills", () => {
