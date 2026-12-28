@@ -14,7 +14,6 @@ let
     root = ../..;
     fileset = lib.fileset.unions [
       (lib.fileset.fromSource (lib.sources.cleanSource ../../.config))
-      ../../.vscode
       ../../.gitconfig
       ../../.commit_template
       ../../.bash_profile
@@ -77,6 +76,9 @@ testers.runNixOSTest {
         for link in (".bash_profile", ".zshrc", ".gitconfig", ".config/fish", ".config/nvim", ".config/starship.toml"):
             target = machine.succeed(f"readlink -e ${homeDirectory}/{link}").strip()
             assert target == f"${checkout}/{link}", target
+        for name in ("settings.json", "keybindings.json"):
+            target = machine.succeed(f"readlink -e ${homeDirectory}/.config/Cursor/User/{name}").strip()
+            assert target == f"${checkout}/.config/cursor/{name}", target
         # `.nix-*` are Nix's own links to a user profile that nothing has filled.
         broken = machine.succeed("find ${homeDirectory} -xtype l -not -path '*/ghq/*' -not -path '*/.nix-*'").split()
         assert broken == [], broken

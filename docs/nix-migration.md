@@ -67,6 +67,20 @@ Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公
 
 `npm install -g`はNix storeに書き込めないため失敗します。ツールは`nix/tools.nix`か`nix/packages`に足してください。
 
+### Cursor
+
+Cursor設定の保存先を`.vscode/`から`.config/cursor/`へ移しました。移行前のHome Manager世代を使っている場合はCursorを閉じ、dotfilesのcloneで次のコマンドを実行してください。
+
+```sh
+git pull --ff-only && bun --no-env-file --no-install scripts/prepare-cursor-links.ts
+```
+
+pull直後は旧世代のリンク先が一時的に消えます。コマンドは新しい設定を指すローカルの互換リンク2本を作り、旧世代からも同じ設定を読めるようにします。既存のファイルや別のリンクと競合した場合は、変更せずに停止します。`--dry-run`で作成先を確認できます。すでにpullした場合も同じcloneでBunコマンドを単独で実行できます。
+
+続けて`just build`と`just apply`を実行すると、新世代は`.config/cursor/`を直接参照します。`just rollback`は移行前の世代が行き先の場合に互換リンクを準備してから切り替えます。旧世代が参照するcloneと現在地が異なる場合は、表示されたcloneへ移動して再実行してください。復旧によりCursorに直接リンクを作った場合は、先に`just build`と`just apply`で現在の世代のHome Managerリンクに戻してください。
+
+移行前の世代が管理していた`Code/User`などにファイルや別のリンクがある場合、`just rollback`はprofileを切り替える前に停止します。競合したファイルを残したまま、旧世代に戻る必要があるか確認してください。
+
 ### 入手元の選び方
 
 1. nixpkgs。公式のバイナリキャッシュ`cache.nixos.org`が使えます。
@@ -294,7 +308,7 @@ done
 - miseのグローバルツールと、どのプロジェクトも指定していないランタイム: `~/.local/share/mise/installs`(全体で16GB)の一部。プロジェクトが指定しているRuby、Node.js、Pythonの版と、mise自体は残します。
 - Homebrewのformula: 下の表で移行先がNix、または「不要」のもの。
 - Homebrewのtap: `antoniorodr/memo`、`microsoft/apm`、`steipete/tap`、`streamingfast/tap`。
-- Homebrewのcask: 手順5で外したもの、記録だけ残っている`arc`と`spark-app`、使わなくなった`aside`、`audacity`、`beekeeper-studio`、`raspberry-pi-imager`、`comfy`、`loom`、`visual-studio-code`、`termius`、`android-commandlinetools`。
+- Homebrewのcask: 手順5で外したもの、記録だけ残っている`arc`と`spark-app`、使わなくなった`aside`、`audacity`、`beekeeper-studio`、`raspberry-pi-imager`、`comfy`、`loom`、`termius`、`android-commandlinetools`。
 - `nix profile`に入れた`comma`。`nix/tools.nix`に移りました。
 - PostgreSQLのデータフォルダは消しません。
 

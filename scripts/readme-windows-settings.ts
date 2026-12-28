@@ -11,7 +11,7 @@ function matches(name: string, actual: string, expected: string) {
   if (actual !== expected) throw new Error(`README inventory found conflicting Windows ${name} declarations`);
 }
 
-const onOff = (value: boolean) => value ? "オン" : "オフ";
+const onOff = (value: boolean) => value ? "On" : "Off";
 const scriptText = (script: string) => script.split("\n")
   .map((line) => line.trimEnd())
   .filter((line) => line && !line.trimStart().startsWith("#"))
@@ -51,15 +51,9 @@ export function windowsSettings(resources: WindowsScript[]) {
   const explorerPath = String.raw`Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced`;
   const showHidden = registryValue(explorerPath, "Hidden", "DWORD", "[12]") === "1";
   const showExtension = registryValue(explorerPath, "HideFileExt", "DWORD", "[01]") === "0";
-  const explorer = showHidden === showExtension
-    ? `隠しファイルと拡張子の表示は両方${onOff(showHidden)}`
-    : `隠しファイルの表示は${onOff(showHidden)}、拡張子の表示は${onOff(showExtension)}`;
   const themePath = String.raw`Software\Microsoft\Windows\CurrentVersion\Themes\Personalize`;
   const appsDark = registryValue(themePath, "AppsUseLightTheme", "DWORD", "[01]") === "0";
   const systemDark = registryValue(themePath, "SystemUsesLightTheme", "DWORD", "[01]") === "0";
-  const theme = appsDark === systemDark
-    ? `ダークモードはアプリとシステムの両方で${onOff(appsDark)}`
-    : `ダークモードはアプリでは${onOff(appsDark)}、システムでは${onOff(systemDark)}`;
   const keyboardPath = String.raw`Control Panel\Keyboard`;
   const delay = registryValue(keyboardPath, "KeyboardDelay", "SZ", "[0-3]");
   const speed = registryValue(keyboardPath, "KeyboardSpeed", "SZ", "[0-9]|[12][0-9]|3[01]");
@@ -67,7 +61,6 @@ export function windowsSettings(resources: WindowsScript[]) {
     matches(script.name, script.setScript.split("\n").sort().join("\n"), lines.set.sort().join("\n"));
     matches(script.name, script.testScript.split("\n").sort().join("\n"), lines.test.sort().join("\n"));
   }
-  const repeat = `キーリピートは${delay === "0" ? "待ち時間が最短" : `待ち時間の設定値が${delay}`}、${speed === "31" ? "速度は最速" : `速度の設定値は${speed}`}`;
 
   const firewall = scriptFor("NetFirewallProfile");
   const firewallFlag = literal("firewall", firewall.setScript, /^Set-NetFirewallProfile -All -Enabled (True|False)$/);
@@ -77,7 +70,7 @@ export function windowsSettings(resources: WindowsScript[]) {
   const capsMap = literal("Caps Lock", caps.setScript, /^reg\.exe add 'HKLM\\SYSTEM\\CurrentControlSet\\Control\\Keyboard Layout' \/v 'Scancode Map' \/t REG_BINARY \/d ([\da-f]{40}) \/f$/i).toUpperCase();
   // A single mapping: zero header, count including terminator, target, source, terminator.
   const scanCode = literal("Caps Lock scancode map", capsMap, /^000000000000000002000000([\dA-F]{4})3A0000000000$/);
-  const key = new Map([["1D00", "左Control"], ["1DE0", "右Control"], ["0000", "無効"]]).get(scanCode);
+  const key = new Map([["1D00", "Left Control"], ["1DE0", "Right Control"], ["0000", "Disabled"]]).get(scanCode);
   if (!key) throw new Error(`README inventory has no name for Windows Caps Lock target ${scanCode}`);
   const testBytes = capsMap.replace(/(..)(?=.)/g, "$1-");
   matches("Caps Lock", caps.testScript, String.raw`$map = [Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SYSTEM\CurrentControlSet\Control\Keyboard Layout', 'Scancode Map', $null)
@@ -124,18 +117,24 @@ Set-ItemProperty $key ScreenSaveActive '1'`);
 $seconds = [int]$desktop.ScreenSaveTimeOut
 $desktop.ScreenSaveActive -eq '1' -and $desktop.ScreenSaverIsSecure -eq '1' -and $seconds -gt 0 -and $seconds -le ${lockSeconds} -and
   ${saverExists}`);
-  const lockDuration = lockSeconds % 60 === 0 ? `${lockSeconds / 60}分` : `${lockSeconds}秒`;
+  const lockDuration = lockSeconds % 60 === 0 ? `${lockSeconds / 60} min` : `${lockSeconds} sec`;
 
   if (unused.size) {
     const names = [...unused].map(({ name }) => name).join(", ");
     throw new Error(`README inventory has undocumented Windows DSC resources: ${names}`);
   }
 
-  return {
-    explorer,
-    lines: [
-      `- Windows · ${explorer}。${theme}。${repeat}。全ネットワークのファイアウォールは${onOff(firewallFlag === "True")}。`,
-      `- Windows · Caps Lockは${key}。タスクバーの自動非表示は${onOff(autoHide === 1)}。画面オフまで最長${displayMinutes}分、スクリーンセーバーによるロックまで最長${lockDuration}。`,
-    ],
-  };
+  return [
+    ["Explorer hidden files", onOff(showHidden)],
+    ["Explorer file extensions", onOff(showExtension)],
+    ["App dark mode", onOff(appsDark)],
+    ["System dark mode", onOff(systemDark)],
+    ["Key repeat delay", delay === "0" ? "Shortest" : delay],
+    ["Key repeat rate", speed === "31" ? "Fastest" : speed],
+    ["Firewall (all networks)", onOff(firewallFlag === "True")],
+    ["Caps Lock", key],
+    ["Taskbar auto-hide", onOff(autoHide === 1)],
+    ["Display sleep", `Up to ${displayMinutes} min`],
+    ["Screen saver lock", `Up to ${lockDuration}`],
+  ];
 }

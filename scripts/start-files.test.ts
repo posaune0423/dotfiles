@@ -11,12 +11,12 @@ const readme = read("README.md");
 const readmeUnix = [...readme.matchAll(/^```sh\n([\s\S]*?)^```/mg)].map((match) => match[1]);
 
 test("each README setup section tells users how to resume with their existing clone", () => {
-  for (const summary of ["Mac(Apple Silicon)", "Linux(x86_64・aarch64)", "Windows 11"]) {
+  for (const summary of ["Mac (Apple silicon)", "Linux (x86_64 and aarch64)", "Windows 11"]) {
     const section = readme.split(`<summary>${summary}</summary>`)[1]?.split("</details>")[0];
-    expect(section).toContain("clone内で`--revision`を付けずに`sh start/unix.sh`を実行");
+    expect(section).toContain("without `--revision` to resume");
     if (summary === "Windows 11") {
-      expect(section).toContain("WSLの`dotfiles`ディストリビューション");
-      expect(section).toContain("WSL側のセットアップを再開");
+      expect(section).toContain("WSL `dotfiles` distribution");
+      expect(section).toContain("resume WSL setup");
     }
   }
 });

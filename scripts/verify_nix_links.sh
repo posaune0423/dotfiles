@@ -18,10 +18,15 @@ fail() {
 GENERATION="$(nix-store --query --requisites "$SYSTEM" | grep -e '-home-manager-generation$')"
 FILES="$(readlink "$GENERATION/home-files")"
 # The check and its arguments, as the activation runs them.
-CHECK="$(grep -oE '/nix/store/[^ ]*check-links\.sh .*dotfiles-links\.tsv' "$GENERATION/activate")"
+CHECK="$(grep -oE '/nix/store/[^ ]*check-links\.sh .*dotfiles-links\.tsv /nix/store/[^ ]*-previous-link-sources\.tsv' "$GENERATION/activate")"
 SCRIPT="${CHECK%% *}"
-TABLE="${CHECK##* }"
-CLONE="$(printf '%s\n' "$CHECK" | awk '{ print $2 }' | tr -d "'")"
+PREVIOUS="${CHECK##* }"
+ARGS="${CHECK% *}"
+TABLE="${ARGS##* }"
+CLONE="${ARGS#* }"
+CLONE="${CLONE% *}"
+CLONE="${CLONE#\'}"
+CLONE="${CLONE%\'}"
 
 # Home Manager's own link step, with the tools the activation gives it.
 LINK="$(grep -oE '/nix/store/[a-z0-9]+-link ' "$GENERATION/activate" | head -n 1 | tr -d ' ')"
@@ -55,26 +60,26 @@ snapshot() {
 }
 snapshot > "$TEST_ROOT/before"
 
-sh "$SCRIPT" "$CLONE" "$TABLE" || fail "the direct checkout links were refused"
+sh "$SCRIPT" "$CLONE" "$TABLE" "$PREVIOUS" || fail "the direct checkout links were refused"
 
 # An app replaced its link with a real file: refuse, and change nothing.
 rm "$HOME/.zshrc"
 echo mine > "$HOME/.zshrc"
-if sh "$SCRIPT" "$CLONE" "$TABLE" 2> /dev/null; then fail "a real file was accepted"; fi
+if sh "$SCRIPT" "$CLONE" "$TABLE" "$PREVIOUS" 2> /dev/null; then fail "a real file was accepted"; fi
 [ "$(cat "$HOME/.zshrc")" = mine ] || fail "a real file was changed"
 rm "$HOME/.zshrc"
 ln -s /somewhere/else "$HOME/.zshrc"
-if sh "$SCRIPT" "$CLONE" "$TABLE" 2> /dev/null; then fail "someone else's link was accepted"; fi
+if sh "$SCRIPT" "$CLONE" "$TABLE" "$PREVIOUS" 2> /dev/null; then fail "someone else's link was accepted"; fi
 rm "$HOME/.zshrc"
 ln -s "$CLONE/.zshrc" "$HOME/.zshrc"
 
 # The old Bash login profile also needs to be moved away by the owner.
 rm "$HOME/.bash_profile"
 echo legacy > "$HOME/.bash_profile"
-if sh "$SCRIPT" "$CLONE" "$TABLE" 2> /dev/null; then fail "a legacy Bash profile was accepted"; fi
+if sh "$SCRIPT" "$CLONE" "$TABLE" "$PREVIOUS" 2> /dev/null; then fail "a legacy Bash profile was accepted"; fi
 [ ! -L "$HOME/.bash_profile" ] && [ "$(cat "$HOME/.bash_profile")" = legacy ] || fail "the legacy Bash profile was changed"
 mv "$HOME/.bash_profile" "$TEST_ROOT/bash_profile.before-dotfiles"
-sh "$SCRIPT" "$CLONE" "$TABLE" || fail "the link check rejected the backed-up Bash profile"
+sh "$SCRIPT" "$CLONE" "$TABLE" "$PREVIOUS" || fail "the link check rejected the backed-up Bash profile"
 ln -s "$CLONE/.bash_profile" "$HOME/.bash_profile"
 
 # A switch that stops half way leaves every link in one of the two forms.
@@ -85,8 +90,12 @@ snapshot | grep -vcE " -> ($CLONE/|/nix/store/.*-home-manager-files/)" > "$TEST_
 [ "$(cat "$TEST_ROOT/other")" -eq 0 ] && [ "$(snapshot | grep -c .)" -ge "$count" ] ||
   fail "a failed link step lost links"
 
+CURSOR="$(cut -f 1 "$TABLE" | grep '/Cursor/User/settings\.json$')"
+ln -sfn "$CLONE/.vscode/settings.json" "$HOME/$CURSOR"
+sh "$SCRIPT" "$CLONE" "$TABLE" "$PREVIOUS" || fail "the previous Cursor checkout link was refused"
 link_generation || fail "the link step failed"
-sh "$SCRIPT" "$CLONE" "$TABLE" || fail "Home Manager's own links were refused"
+expect_link "$CURSOR" "$FILES/$CURSOR" "after adopting the previous Cursor link"
+sh "$SCRIPT" "$CLONE" "$TABLE" "$PREVIOUS" || fail "Home Manager's own links were refused"
 expect_link .zshenv "$FILES/.zshenv" "after linking"
 expect_link .bash_profile "$FILES/.bash_profile" "after linking"
 echo keep > "$HOME/unrelated"
@@ -108,8 +117,7 @@ rm "$HOME/unrelated-link"
 snapshot | diff "$TEST_ROOT/before" - || fail "the restored links differ from the original direct links"
 
 # Only links that nobody would think of first are left in the store.
-VSCODE="$(cut -f 1 "$TABLE" | grep '/Code/User/settings\.json$')"
-for name in .config/starship.toml "$VSCODE"; do
+for name in .config/starship.toml "$CURSOR"; do
   ln -sfn "$FILES/$name" "$HOME/$name"
 done
 restore || fail "the last few links could not be restored"

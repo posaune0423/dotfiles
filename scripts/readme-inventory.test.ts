@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { appName } from "./readme-catalog";
 
 const root = new URL("../", import.meta.url);
 const fixture = mkdtempSync(join(tmpdir(), "readme-inventory-"));
@@ -20,7 +21,7 @@ beforeAll(() => {
     ".config/mise/config.toml",
     ".config/nvim/lua/config/options.lua",
     ".config/raycast/defaults.conf",
-    ".vscode/settings.json",
+    ".config/cursor/settings.json",
     "nix/apps.nix",
     "nix/linux-tools.nix",
     "nix/login-apps.nix",
@@ -30,13 +31,14 @@ beforeAll(() => {
     "nix/modules/darwin/idle.nix",
     "nix/modules/darwin/system.nix",
     "nix/modules/home/darwin/chrome.nix",
-    "nix/modules/home/programs/vscode.nix",
+    "nix/modules/home/programs/cursor.nix",
     "nix/modules/home/programs/wezterm.nix",
     "nix/modules/nixos/default.nix",
     "nix/packages/apps.json",
     "nix/packages/seeds.json",
     "nix/tools.nix",
     "scripts/macos-app-shortcut-workflow.ts",
+    "scripts/readme-catalog.ts",
     "scripts/readme-inventory.ts",
     "scripts/readme-nix-settings.ts",
     "scripts/readme-windows-settings.ts",
@@ -56,6 +58,111 @@ const run = (...args: string[]) => Bun.spawnSync([
   process.execPath, "--no-env-file", "--no-install", "scripts/readme-inventory.ts", ...args,
 ], { cwd: fixture });
 const fixtureReadme = () => readFileSync(join(fixture, "README.md"), "utf8");
+
+test("a Mac-only tool needs a nonblank purpose before README generation", () => {
+  const path = "nix/linux-tools.nix";
+  const source = read(path);
+  try {
+    for (const purpose of [" ", ""]) {
+      write(path, source.replace(/mas = "[^"]+";/, `mas = "${purpose}";`));
+      for (const result of [run("--write"), run()]) {
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr.toString()).toContain("missing a tool purpose for mas");
+        expect(result.stderr.toString()).not.toContain("TypeError");
+      }
+      expect(fixtureReadme()).toBe(read("README.md"));
+    }
+  } finally {
+    write(path, source);
+    write("README.md", read("README.md"));
+  }
+  expect(run("--write").exitCode).toBe(0);
+  expect(fixtureReadme()).toContain("| `mas` (Mac) | Installs from the Mac App Store |");
+});
+
+test("Brewfile literal options and comments may contain if and unless", () => {
+  const path = ".config/homebrew/Brewfile";
+  const source = read(path);
+  write(path, source.replace('cask "firefox"\n', 'cask "firefox", args: ["if", \'unless\'], greedy: false # if that changes\n'));
+  try {
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(path, source);
+  }
+});
+
+for (const clause of ["if OS.linux?", "unless OS.mac?"]) {
+  test(`Brewfile rejects ${clause} after options`, () => {
+    const path = ".config/homebrew/Brewfile";
+    const source = read(path);
+    write(path, source.replace('cask "firefox"\n', `cask "firefox", greedy: false ${clause}\n`));
+    try {
+      const check = run();
+      const regenerate = run("--write");
+      expect(check.exitCode).toBe(1);
+      expect(regenerate.exitCode).toBe(1);
+      expect(regenerate.stderr.toString()).toContain(clause);
+      expect(fixtureReadme()).toBe(read("README.md"));
+    } finally {
+      write(path, source);
+    }
+  });
+}
+
+test("an unsupported escape in a Mac App Store name cannot silently disappear", () => {
+  const path = ".config/homebrew/Brewfile";
+  const source = read(path);
+  write(path, source + '\nmas "Example \\"Quoted\\" App", id: 123456\n');
+  try {
+    expect(run().stderr.toString()).toContain("cannot read Brewfile declarations");
+    expect(run("--write").exitCode).toBe(1);
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, source);
+  }
+});
+
+for (const comment of ["# ];\n", "/* ]; */"]) {
+  test(`Chrome list ignores ${comment.trim()} and requires the real closing bracket`, () => {
+    const path = "nix/modules/home/darwin/chrome.nix";
+    const source = read(path);
+    const id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const sourceWithEntry = source.replace("extensions = [ ];", `extensions = [ ${comment} { id = "${id}"; } ];`);
+    const checks = Bun.which("nix-instantiate") ? [[], ["--verify-nix"]] : [[]];
+    try {
+      write(path, sourceWithEntry);
+      for (const args of checks) expect(run(...args).exitCode).toBe(1);
+      expect(run("--write").exitCode).toBe(0);
+      expect(fixtureReadme()).toContain("| Chrome extension | `" + id + "` |");
+      for (const args of checks) expect(run(...args).exitCode).toBe(0);
+
+      write(path, sourceWithEntry.replace('"; } ];', '"; } ;'));
+      for (const args of checks) expect(run(...args).exitCode).toBe(1);
+      expect(run("--write").exitCode).toBe(1);
+    } finally {
+      write(path, source);
+      write("README.md", read("README.md"));
+    }
+  });
+}
+
+test("Chrome list reads the configured extensions, even with a same-named local binding", () => {
+  const path = "nix/modules/home/darwin/chrome.nix";
+  const source = read(path);
+  const id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+  write(path, "let extensions = [ ]; in\n" +
+    source.replace("extensions = [ ];", `extensions = [ { id = "${id}"; } ];`));
+  const checks = Bun.which("nix-instantiate") ? [[], ["--verify-nix"]] : [[]];
+  try {
+    expect(checks.map((args) => run(...args).exitCode)).toEqual(checks.map(() => 1));
+    expect(run("--write").exitCode).toBe(0);
+    expect(fixtureReadme()).toContain("| Chrome extension | `" + id + "` |");
+    for (const args of checks) expect(run(...args).exitCode).toBe(0);
+  } finally {
+    write(path, source);
+    write("README.md", read("README.md"));
+  }
+});
 
 test("the unmodified declarations match the checked-in README", () => {
   const check = run();
@@ -100,7 +207,7 @@ test("both documented Nix settings on the same line appear in the README", () =>
   try {
     expect(run().exitCode).toBe(1);
     expect(run("--write").exitCode).toBe(0);
-    expect(fixtureReadme()).toContain("ファイアウォールはオフ、SSH受け付けの既定値はオン");
+    expect(fixtureReadme()).toContain("| Firewall | Off |\n| SSH server | On |");
     expect(run().exitCode).toBe(0);
   } finally {
     write(nixosPath, source);
@@ -118,7 +225,7 @@ test("comment markers and apparent bindings inside Nix strings remain literal", 
   try {
     expect(run().exitCode).toBe(1);
     expect(run("--write").exitCode).toBe(0);
-    expect(fixtureReadme()).toContain(`新規ウィンドウは\`${value}\``);
+    expect(fixtureReadme()).toContain(`| Finder new window | \`${value}\` |`);
     expect(run().exitCode).toBe(0);
   } finally {
     write(path, source);
@@ -127,7 +234,8 @@ test("comment markers and apparent bindings inside Nix strings remain literal", 
 });
 
 test("the Apple Silicon CLI list includes its driver and local Colima command", () => {
-  expect(fixtureReadme()).toContain("- Apple Silicon専用 · `krunkit`、`colima-local`");
+  expect(fixtureReadme()).toContain("| **Apple silicon only** |  |\n| `krunkit` |");
+  expect(fixtureReadme()).toMatch(/\| `colima-local` \| [^\n]*\]\(docs\/colima\.md\)/);
   expect(run().exitCode).toBe(0);
 });
 
@@ -155,12 +263,13 @@ function evaluateAppleSiliconTools(nix: string): string[] {
 
 for (const { name, anchor, change, output } of [
   { name: "after krunkit on Apple Silicon", anchor: "  krunkit\n", change: "  krunkit\n  wget\n",
-    output: "- Apple Silicon専用 · `krunkit`、`wget`、`colima-local`" },
+    output: "| `wget` |" },
   { name: "on the same line as ctx7", anchor: "  ctx7\n", change: "  ctx7 wget\n",
-    output: "`ctx7`、`wget`" },
+    output: "| `wget` |" },
 ]) {
   test(`wget ${name} makes the inventory stale and is listed after regeneration`, () => {
     const path = "nix/tools.nix";
+    const catalog = "scripts/readme-catalog.ts";
     const original = read(path);
     const nix = Bun.which("nix-instantiate");
     const baseline = nix ? evaluateAppleSiliconTools(nix) : [];
@@ -173,6 +282,10 @@ for (const { name, anchor, change, output } of [
         expect(tools).toContain("wget");
       }
       const before = fixtureReadme();
+      const missing = run();
+      expect(missing.exitCode).toBe(1);
+      expect(missing.stderr.toString()).toContain("missing a tool purpose for wget");
+      write(catalog, read(catalog).replace("  zsh:", '  wget: "Download files",\n  zsh:'));
       const check = run();
       const regenerate = run("--write");
       expect({ check: check.exitCode, regenerate: regenerate.exitCode, updated: fixtureReadme() !== before })
@@ -181,6 +294,7 @@ for (const { name, anchor, change, output } of [
       expect(run().exitCode).toBe(0);
     } finally {
       write(path, original);
+      write(catalog, read(catalog));
       write("README.md", read("README.md"));
     }
   });
@@ -190,27 +304,239 @@ test("a login app after a bracketed comment appears in the README inventory", ()
   const path = "nix/login-apps.nix";
   const original = read(path);
   const anchor = '  "Raycast"\n';
-  const readmeLoginApps = () => {
-    const line = fixtureReadme().match(/^.*\(docs\/login-apps\.md\).*$/m)?.[0] ?? "";
-    return [...line.matchAll(/`([^`]+)`/g)].map(([, name]) => name);
-  };
-  const expected = [...readmeLoginApps(), "Slack"];
+  const readmeLoginApps = () => [...fixtureReadme().matchAll(/^\| ([^|]+?) \| [^|]*Start at login \|$/gm)]
+    .map(([, name]) => name);
+  const expected = [...readmeLoginApps(), "Slack", "Zoom"].sort();
   expect(original).toContain(anchor);
-  write(path, original.replace(anchor, `${anchor}  # [Messaging]\n  "Slack"\n`));
+  write(path, original.replace(anchor, `${anchor}  # [Messaging]\n  "Slack"\n  "Zoom"\n  "zoom.us"\n`));
   try {
     // The Bun-only CI job runs before installing Nix. Cross-check with Nix when available.
     const nix = Bun.which("nix-instantiate");
     if (nix) {
       const evaluated = Bun.spawnSync([nix, "--eval", "--strict", "--json", path], { cwd: fixture });
       expect(evaluated.exitCode).toBe(0);
-      expect(JSON.parse(evaluated.stdout.toString())).toEqual(expected);
+      const names = JSON.parse(evaluated.stdout.toString()) as string[];
+      expect([...new Set(names.map(appName))].sort()).toEqual(expected);
     }
     expect(run().exitCode).toBe(1);
     expect(run("--write").exitCode).toBe(0);
-    expect(readmeLoginApps()).toEqual(expected);
+    expect(readmeLoginApps().sort()).toEqual(expected);
     expect(run().exitCode).toBe(0);
   } finally {
     write(path, original);
+    write("README.md", read("README.md"));
+  }
+});
+
+test("Grok Build aliases share Cursor's app row", () => {
+  const brew = ".config/homebrew/Brewfile";
+  const login = "nix/login-apps.nix";
+  write(brew, read(brew).replace(/^cask "grok-build-app".*$/m, '$&\ncask "grok-build"'));
+  write(login, read(login).replace('  "Raycast"\n', '  "Raycast"\n  "Cursor"\n  "Grok Build"\n'));
+  try {
+    expect(run("--write").exitCode).toBe(0);
+    expect(fixtureReadme().match(/^\| Cursor \| AI code editor \|$/gm)).toHaveLength(1);
+    expect(fixtureReadme().match(/^\| Cursor \| Seed on first install, Start at login \|$/gm)).toHaveLength(1);
+    expect(fixtureReadme()).not.toContain("| Grok Build |");
+  } finally {
+    write(brew, read(brew));
+    write(login, read(login));
+    write("README.md", read("README.md"));
+  }
+});
+
+test("a catalog app moved to nixpkgs keeps its purpose and name", () => {
+  const path = "nix/apps.nix";
+  const source = read(path);
+  write(path, source.replace(/^    blender #.*\n/m, "").replace("    appcleaner\n", "    appcleaner\n    blender\n"));
+  try {
+    expect(run().exitCode).toBe(1);
+    expect(run("--write").exitCode).toBe(0);
+    const nixApps = fixtureReadme().split("**Mac via Nix**")[1].split("**Mac via Homebrew**")[0];
+    expect(nixApps.match(/^\| Blender \| 3D modeling and animation \|$/gm)).toHaveLength(1);
+    expect(nixApps).toContain("| `android-tools` | Debug Android devices |");
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(path, source);
+    write("README.md", read("README.md"));
+  }
+});
+
+test("Mac-only tool reasons survive indentation and comments even with a tool catalog entry", () => {
+  const path = "nix/linux-tools.nix";
+  const catalog = "scripts/readme-catalog.ts";
+  const source = read(path);
+  write(path, source.replace(/^    (mas = .*;)$/m, "     $1 # \"}\" is inside a comment"));
+  write(catalog, read(catalog).replace("  zsh:", '  mas: "Fallback purpose",\n  zsh:'));
+  try {
+    expect(run().exitCode).toBe(0);
+    expect(run("--write").exitCode).toBe(0);
+    expect(fixtureReadme()).toContain("| `mas` (Mac) | Installs from the Mac App Store |");
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, source);
+    write(catalog, read(catalog));
+    write("README.md", read("README.md"));
+  }
+});
+
+test("an unsupported Mac-only reason reports the source line", () => {
+  const path = "nix/linux-tools.nix";
+  const source = read(path);
+  const line = source.slice(0, source.indexOf("    mas = ")).split("\n").length;
+  write(path, source.replace(/^    mas = ".*";$/m, "    mas = builtins.toString 1;"));
+  try {
+    for (const result of [run(), run("--write")]) {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain(`${path}:${line}`);
+      expect(result.stderr.toString()).toContain("macOnly.mas");
+    }
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, source);
+    write("README.md", read("README.md"));
+  }
+});
+
+test("vendor stems and login aliases share a canonical app name", () => {
+  const apps = "nix/apps.nix";
+  const login = "nix/login-apps.nix";
+  write(apps, read(apps).replace("  user = [ ];", "  user = [\n    zoom\n  ];")
+    .replace("vendor = with pkgs.dotfilesApps; [\n", "vendor = with pkgs.dotfilesApps; [\n    zoom\n"));
+  write(login, read(login).replace('  "Raycast"\n', '  "Raycast"\n  "zoom.us"\n'));
+  try {
+    expect(run().exitCode).toBe(1);
+    expect(run("--write").exitCode).toBe(0);
+    const nixApps = fixtureReadme().split("**Mac via Nix**")[1].split("**Mac via Homebrew**")[0];
+    const optIns = fixtureReadme().split("**Mac opt-ins**")[1].split("</details>")[0];
+    expect(nixApps).toContain("| Zoom | Video meetings |");
+    expect(optIns).toContain("| Zoom | Update with Nix, Start at login |");
+    expect(nixApps + optIns).not.toContain("zoom.us");
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(apps, read(apps));
+    write(login, read(login));
+    write("README.md", read("README.md"));
+  }
+});
+
+for (const { name, change, output, diagnostic } of [
+  {
+    name: "a changed stage helper default",
+    change: (source: string) => source.replace("default = false;", "default = true;"),
+    output: "| `appUpdates` | On by default |",
+  },
+  {
+    name: "differently indented stage options with hyphenated names",
+    change: (source: string) => source.replace("stages = {", `stages = {
+   extra-stage = stage "Test the shared default.";
+     inline-stage = lib.mkOption { type = lib.types.bool; default = true; description = "Manual option."; };`),
+    output: "| `extra-stage` | Opt-in |\n| `inline-stage` | On by default |",
+  },
+  {
+    name: "a stage with quoted attributes and a dotted declaration",
+    change: (source: string) => source.replace("  config.dotfiles.homeDirectory", `  options."dotfiles"."stages"."extra-stage" =
+    lib.mkOption { "type" = lib.types.bool; "default" = true; description = "Manual option."; };
+  config.dotfiles.homeDirectory`),
+    output: "| `extra-stage` | On by default |",
+  },
+  {
+    name: "an unrecognized stage option",
+    change: (source: string) => source.replace("stages = {", 'stages = {\n   extra-stage = anotherHelper "Unrecognized";'),
+    diagnostic: "extra-stage",
+  },
+  {
+    name: "a stage option with a computed default",
+    change: (source: string) => source.replace("default = false;", "default = cfg.someValue;"),
+    diagnostic: "boolean default",
+  },
+  {
+    name: "a stage default transformed by apply",
+    change: (source: string) => source.replace("default = false;", "default = false; apply = value: !value;"),
+    diagnostic: "let.stage.apply",
+  },
+  {
+    name: "a directly declared stage transformed by apply",
+    change: (source: string) => source.replace(/appUpdates = stage "([^"]+)";/,
+      'appUpdates = lib.mkOption { type = lib.types.bool; default = false; apply = value: !value; description = "$1"; };'),
+    diagnostic: "options.dotfiles.stages.appUpdates.apply",
+  },
+]) {
+  test(`${name} must be reflected in README or rejected`, () => {
+    const path = "nix/modules/darwin/default.nix";
+    write(path, change(read(path)));
+    try {
+      expect(run().exitCode).toBe(1);
+      const generated = run("--write");
+      if (output) {
+        expect(generated.exitCode).toBe(0);
+        expect(fixtureReadme()).toContain(output);
+        expect(run().exitCode).toBe(0);
+      } else {
+        expect(generated.exitCode).toBe(1);
+        expect(generated.stderr.toString()).toContain(diagnostic!);
+        expect(fixtureReadme()).toBe(read("README.md"));
+      }
+    } finally {
+      write(path, read(path));
+      write("README.md", read("README.md"));
+    }
+  });
+}
+
+test("Linux and WSL list all extra package attributes despite layout and comments", () => {
+  const path = "nix/linux-tools.nix";
+  const catalog = "scripts/readme-catalog.ts";
+  write(path, read(path).replace("pkgs.zsh\n", `pkgs.zsh
+   pkgs.rubyPackages.rouge /* ] */ # Syntax highlighter
+     pkgs.tree pkgs.hello # Two tools on the same line
+`));
+  try {
+    const missingPurpose = run("--write");
+    expect(missingPurpose.exitCode).toBe(1);
+    expect(missingPurpose.stderr.toString()).toContain("missing a tool purpose for rubyPackages.rouge");
+    expect(fixtureReadme()).toBe(read("README.md"));
+    write(catalog, read(catalog).replace('  zsh:', '  "rubyPackages.rouge": "Highlight syntax",\n  hello: "Print a greeting",\n  zsh:'));
+    expect(run().exitCode).toBe(1);
+    expect(run("--write").exitCode).toBe(0);
+    const linuxRows = fixtureReadme().split("**Linux and WSL only**")[1].split("| Setting | Value |")[0];
+    expect(linuxRows).toContain("| `rubyPackages.rouge` | Highlight syntax |\n| `tree` | Show directory trees |\n| `hello` | Print a greeting |");
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(path, read(path));
+    write(catalog, read(catalog));
+    write("README.md", read("README.md"));
+  }
+});
+
+test("an unrecognized contribution to Linux and WSL packages is rejected", () => {
+  const path = "nix/linux-tools.nix";
+  write(path, read(path).replace("++ import ./modules/agent-launchers.nix pkgs;", "++ import ./modules/agent-launchers.nix pkgs ++ [ pkgs.hello ];"));
+  try {
+    for (const result of [run(), run("--write")]) {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain("nix/linux-tools.nix");
+    }
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, read(path));
+    write("README.md", read("README.md"));
+  }
+});
+
+test("packages injected into the shared Linux and WSL input cannot go undocumented", () => {
+  const path = "nix/linux-tools.nix";
+  const source = read(path);
+  write(path, source.replace("(import ./tools.nix pkgs)", "(import ./tools.nix pkgs ++ [ pkgs.hello ])"));
+  try {
+    for (const result of [run(), run("--write")]) {
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain(path);
+      expect(result.stderr.toString()).toContain("tools.right");
+    }
+    expect(fixtureReadme()).toBe(read("README.md"));
+  } finally {
+    write(path, source);
     write("README.md", read("README.md"));
   }
 });
@@ -301,11 +627,11 @@ for (const { name, path, anchor, extra, diagnostic, output } of [
   },
   {
     name: "an additional Nix Mac app", path: "nix/apps.nix", anchor: "  vendor = with pkgs.dotfilesApps; [\n",
-    extra: "    zoom\n", output: "`zoom.us`",
+    extra: "    zoom\n", output: "| Zoom | Video meetings |",
   },
   {
     name: "an additional login app with a comment", path: "nix/login-apps.nix", anchor: '  "Raycast"\n',
-    extra: '  "Example Login App" # starts at login\n', output: "`Example Login App`",
+    extra: '  "Example Login App" # starts at login\n', output: "| Example Login App | Start at login |",
   },
   {
     name: "an additional NixOS setting", path: "nix/modules/nixos/default.nix",
@@ -314,7 +640,7 @@ for (const { name, path, anchor, extra, diagnostic, output } of [
   },
   {
     name: "an additional Homebrew cask", path: ".config/homebrew/Brewfile", anchor: 'cask "firefox"\n',
-    extra: 'cask "rectangle"\n', output: "`rectangle`",
+    extra: 'cask "rectangle"\n', diagnostic: "missing an app purpose for rectangle",
   },
   {
     name: "an indented Homebrew cask", path: ".config/homebrew/Brewfile", anchor: 'cask "firefox"\n',
@@ -323,7 +649,7 @@ for (const { name, path, anchor, extra, diagnostic, output } of [
   {
     name: "an additional winget package", path: "start/windows.winget", anchor: "resources:\n",
     extra: "  - name: Example.Editor\n    type: Microsoft.WinGet/Package\n    properties: { id: Example.Editor, source: winget }\n",
-    output: "`Example.Editor`",
+    diagnostic: "missing an app purpose for Example.Editor",
   },
   {
     name: "an additional unknown AI launcher", path: "nix/modules/agent-launchers.nix", anchor: '    "codex"\n',
@@ -331,7 +657,7 @@ for (const { name, path, anchor, extra, diagnostic, output } of [
   },
   {
     name: "an additional agent tool after a blank line", path: "nix/tools.nix", anchor: "  ctx7\n",
-    extra: "\n  dotfiles.example-agent\n", output: "`example-agent`",
+    extra: "\n  dotfiles.example-agent\n", diagnostic: "missing a tool purpose for example-agent",
   },
   {
     name: "an additional Chrome extension ID", path: "nix/modules/home/darwin/chrome.nix", anchor: "extensions = [",
@@ -391,7 +717,7 @@ const cases = [
     line: "      AppleShowAllFiles = true;",
     changed: "      AppleShowAllFiles = false;",
     unreadable: "      AppleShowAllFiles = lib.mkIf config.programs.fish.enable true;",
-    output: "Finderの隠しファイル表示はオフ",
+    output: "| Finder hidden files | Off |",
   },
   {
     name: "winget source",
@@ -399,7 +725,7 @@ const cases = [
     line: "    properties: { id: Google.Chrome, source: winget }",
     changed: "    properties: { id: Google.Chrome, source: msstore }",
     unreadable: "    properties: { id: Google.Chrome, source: { name: winget } }",
-    output: "WindowsパッケージID(配布元`msstore`) · `Google.Chrome`",
+    output: "**Windows via `msstore`**",
   },
   {
     name: "Windows firewall",
@@ -408,7 +734,7 @@ const cases = [
     changed: "        Set-NetFirewallProfile -All -Enabled False",
     unreadable: "        Set-NetFirewallProfile -All -Enabled $Enabled",
     adjustTest: (text: string) => text.replace(".Enabled -ne 'True'", ".Enabled -ne 'False'"),
-    output: "全ネットワークのファイアウォールはオフ",
+    output: "| Firewall (all networks) | Off |",
   },
   {
     name: "NixOS SSH",
@@ -416,7 +742,7 @@ const cases = [
     line: "  services.openssh.enable = lib.mkDefault false;",
     changed: "  services.openssh.enable = lib.mkDefault true;",
     unreadable: "  services.openssh.enable = lib.mkIf cfg.hasDesktop true;",
-    output: "SSH受け付けの既定値はオン",
+    output: "| SSH server | On |",
   },
   {
     name: "selected Karabiner rule",
@@ -424,7 +750,7 @@ const cases = [
     line: '"description": "Tap CMD to toggle Kana/Eisuu",',
     changed: '"description": "Toggle Kana/Eisuu with Command",',
     unreadable: '"description": ["Tap CMD to toggle Kana/Eisuu"],',
-    output: "Karabiner · `Toggle Kana/Eisuu with Command`",
+    output: "| Karabiner | Toggle Kana/Eisuu with Command |",
   },
   {
     name: "Windows Caps Lock mapping",
@@ -433,7 +759,7 @@ const cases = [
     changed: "/d 0000000000000000020000001DE03A0000000000 /f",
     unreadable: "/d $CapsLockMapping /f",
     adjustTest: (text: string) => text.replace("-1D-00-3A-00-", "-1D-E0-3A-00-"),
-    output: "Caps Lockは右Control",
+    output: "| Caps Lock | Right Control |",
   },
   {
     name: "Windows taskbar auto-hide",
@@ -442,7 +768,7 @@ const cases = [
     changed: "        $data.param = [IntPtr]0",
     unreadable: "        $data.param = [IntPtr]$AutoHide",
     adjustTest: (text: string) => text.replace(".ToUInt64() -band 1) -eq 1", ".ToUInt64() -band 1) -eq 0"),
-    output: "タスクバーの自動非表示はオフ",
+    output: "| Taskbar auto-hide | Off |",
   },
   {
     name: "Windows display timeout",
@@ -451,7 +777,7 @@ const cases = [
     changed: "        if ($values[0] -eq 0 -or $values[0] -gt 2400) { powercfg /change monitor-timeout-ac 40 }",
     unreadable: "        if ($values[0] -eq 0 -or $values[0] -gt 1800) { powercfg /change monitor-timeout-ac $Minutes }",
     adjustTest: (text: string) => text.replaceAll("-gt 1800", "-gt 2400").replace("monitor-timeout-dc 30", "monitor-timeout-dc 40"),
-    output: "画面オフまで最長40分",
+    output: "| Display sleep | Up to 40 min |",
   },
   {
     name: "Windows lock timeout",
@@ -460,7 +786,7 @@ const cases = [
     changed: "        if ($seconds -le 0 -or $seconds -gt 900) { Set-ItemProperty $key ScreenSaveTimeOut '900' }",
     unreadable: "        if ($seconds -le 0 -or $seconds -gt 1200) { Set-ItemProperty $key ScreenSaveTimeOut $Seconds }",
     adjustTest: (text: string) => text.replace("$seconds -le 1200 -and", "$seconds -le 900 -and"),
-    output: "ロックまで最長15分",
+    output: "| Screen saver lock | Up to 15 min |",
   },
   {
     name: "Windows dark mode",
@@ -469,7 +795,7 @@ const cases = [
     changed: "'AppsUseLightTheme' /t REG_DWORD /d 1 /f",
     unreadable: "'AppsUseLightTheme' /t REG_DWORD /d $LightTheme /f",
     adjustTest: (text: string) => text.replace("'AppsUseLightTheme', $null) -eq 0", "'AppsUseLightTheme', $null) -eq 1"),
-    output: "ダークモードはアプリではオフ、システムではオン",
+    output: "| App dark mode | Off |\n| System dark mode | On |",
   },
   {
     name: "Windows keyboard repeat",
@@ -481,7 +807,7 @@ const cases = [
       .replace("'KeyboardDelay', $null) -eq '0'", "'KeyboardDelay', $null) -eq '1'")
       .replace("'KeyboardSpeed', $null) -eq '31'", "'KeyboardSpeed', $null) -eq '24'")
       .replace("'KeyboardSpeed' /t REG_SZ /d 31 /f", "'KeyboardSpeed' /t REG_SZ /d 24 /f"),
-    output: "キーリピートは待ち時間の設定値が1、速度の設定値は24",
+    output: "| Key repeat delay | 1 |\n| Key repeat rate | 24 |",
   },
 ];
 
@@ -553,7 +879,7 @@ test("Karabiner output follows the selected profile and ignores other profiles",
   write(path, JSON.stringify(data));
   try {
     expect(run("--write").exitCode).toBe(0);
-    expect(fixtureReadme()).toContain("Karabiner · `Rule from newly selected profile`");
+    expect(fixtureReadme()).toContain("| Karabiner | Rule from newly selected profile |");
     expect(fixtureReadme()).not.toContain("Tap CMD to toggle Kana/Eisuu");
   } finally {
     write(path, original);
@@ -562,13 +888,14 @@ test("Karabiner output follows the selected profile and ignores other profiles",
 });
 
 test("the AI inventory uses product names for declared launchers", () => {
-  expect(fixtureReadme()).toContain("| AI連携 | Claude Code、Codex、");
+  expect(fixtureReadme()).toContain("| Claude Code | AI coding agent |\n| Codex | AI coding agent |");
   const path = "nix/modules/agent-launchers.nix";
   const original = read(path);
   write(path, original.replace('    "claude"\n', ""));
   try {
     expect(run("--write").exitCode).toBe(0);
-    expect(fixtureReadme()).toContain("| AI連携 | Codex、");
+    expect(fixtureReadme()).toContain("| Codex | AI coding agent |");
+    expect(fixtureReadme()).not.toContain("| Claude Code | AI coding agent |");
   } finally {
     write(path, original);
     write("README.md", read("README.md"));
