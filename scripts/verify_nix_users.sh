@@ -1,14 +1,20 @@
 #!/bin/sh
 # Exercise only the user check and user setup from a generated Darwin activate.
-#   sh scripts/verify_nix_users.sh <generated activate>
+#   sh scripts/verify_nix_users.sh [generated activate]
 set -eu
 
-ACTIVATE="$1"
 TEST_ROOT="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-nix-users.XXXXXX")"
 trap 'rm -rf "$TEST_ROOT"' EXIT HUP INT TERM
 fail() {
   printf >&2 '[fail] %s\n' "$*"; exit 1
 }
+
+if [ "$#" -eq 0 ]; then
+  ACTIVATE="$TEST_ROOT/darwin-activate"
+  nix eval --raw '.#darwinConfigurations.ci.config.system.activationScripts.script.text' > "$ACTIVATE"
+else
+  ACTIVATE="$1"
+fi
 
 if grep -En 'SystemPolicyAppBundles|SystemPolicySysAdminFiles|\.DS_Store' "$ACTIVATE"; then
   fail "generated activate contains an old TCC reset or an app metadata write"

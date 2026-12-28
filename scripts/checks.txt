@@ -17,6 +17,7 @@ bun --no-env-file --no-install scripts/start-files.ts
 bun --no-env-file --no-install scripts/readme-inventory.ts
 sh scripts/verify_login_apps.sh
 sh scripts/verify_macos_defaults.sh
+sh scripts/verify_nix_users.sh
 sh scripts/verify_raycast_defaults.sh
 sh scripts/verify_run_checks.sh
 sh scripts/verify_seed_apps.sh

@@ -25,6 +25,21 @@ in
           assert lib.assertMsg (macOnly == [ ]) "macOS paths in nix/modules/home: ${toString macOnly}";
           builtins.deepSeq drvPaths pkgs.emptyFile;
 
+        home-app-management =
+          let
+            activation = self.darwinConfigurations.ci.config.home-manager.users.runner.home.activation;
+            check = activation.checkAppManagementPermission.data or "";
+          in
+          assert lib.assertMsg (
+            lib.hasInfix "check-app-management" check
+            && !lib.any (token: lib.hasInfix token check) [
+              "tccutil"
+              "SystemPolicyAppBundles"
+              ".DS_Store"
+            ]
+          ) "Home Manager's App Management check must use check-app-management without resetting TCC or writing .DS_Store.";
+          pkgs.emptyFile;
+
         # Building a command also lints its script.
         commands = pkgs.writeText "commands" (
           lib.concatMapStringsSep "\n" (app: app.program) (lib.attrValues config.apps)
