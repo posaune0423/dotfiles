@@ -133,7 +133,7 @@ const toolGroups = [...tools.matchAll(toolGroup)].map(([, group, entries]) => ({
 const appleSiliconTools = toolNames(appleSilicon);
 const linux = read("nix/linux-tools.nix");
 const macOnly = new Map([...linux.matchAll(/^    ([\w-]+) = "([^"]*)";$/gm)]
-  .map(([, name, purpose]) => [name, purpose[0].toUpperCase() + purpose.slice(1)]));
+  .map(([, name, purpose]) => [name, purpose.trim()]));
 const linuxExtra = captures(linux, /^      pkgs\.([\w-]+)$/gm);
 const mise = Bun.TOML.parse(read(".config/mise/config.toml")) as {
   settings: { auto_install: boolean; disable_backends: string[]; idiomatic_version_file_enable_tools: string[] };
@@ -346,9 +346,11 @@ const appRows = (ids: string[]) => ids.map((id) => {
   return [name, purpose];
 });
 const toolRows = (names: string[]) => names.map((name) => {
-  const purpose = (macOnly.get(name) ?? toolPurpose(name)).trim();
+  const macPurpose = macOnly.get(name);
+  const purpose = (macPurpose ?? toolPurpose(name)).trim();
   if (!purpose) throw new Error(`README inventory missing a tool purpose for ${name}`);
-  return [quoted(name) + (macOnly.has(name) ? " (Mac)" : ""), purpose];
+  if (macPurpose === undefined) return [quoted(name), purpose];
+  return [quoted(name) + " (Mac)", purpose[0].toUpperCase() + purpose.slice(1)];
 });
 const macNixApps = new Set(["appcleaner", "ghostty-bin"]);
 const userApps = nixList(appNix, "user").map((id) => appDetails(vendor[id].app.replace(/\.app$/, "")).name);

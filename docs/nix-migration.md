@@ -79,6 +79,8 @@ pull直後は旧世代のリンク先が一時的に消えます。コマンド�
 
 続けて`just build`と`just apply`を実行すると、新世代は`.config/cursor/`を直接参照します。`just rollback`は移行前の世代が行き先の場合に互換リンクを準備してから切り替えます。旧世代が参照するcloneと現在地が異なる場合は、表示されたcloneへ移動して再実行してください。復旧によりCursorに直接リンクを作った場合は、先に`just build`と`just apply`で現在の世代のHome Managerリンクに戻してください。
 
+移行前の世代が管理していた`Code/User`などにファイルや別のリンクがある場合、`just rollback`はprofileを切り替える前に停止します。競合したファイルを残したまま、旧世代に戻る必要があるか確認してください。
+
 ### 入手元の選び方
 
 1. nixpkgs。公式のバイナリキャッシュ`cache.nixos.org`が使えます。

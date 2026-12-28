@@ -143,25 +143,26 @@ EOF
 chmod +x "$WORK/bin/nix-env"
 TABLE="$WORK/old-dotfiles-links.tsv"
 printf '.config/Cursor/User/%s\t.vscode/%s\n' settings.json settings.json keybindings.json keybindings.json > "$TABLE"
+printf '.config/Code/User/%s\t.vscode/%s\n' settings.json settings.json keybindings.json keybindings.json >> "$TABLE"
 HOME_FILES="$WORK/old-home-manager-files"
 export HOME_FILES
-mkdir -p "$HOME_FILES/.config/Cursor/User"
-for name in settings.json keybindings.json; do
-  ln -s "$CHECKOUT/.vscode/$name" "$HOME_FILES/.config/Cursor/User/$name"
+for editor in Cursor Code; do
+  mkdir -p "$HOME_FILES/.config/$editor/User"
+  for name in settings.json keybindings.json; do
+    ln -s "$CHECKOUT/.vscode/$name" "$HOME_FILES/.config/$editor/User/$name"
+  done
 done
 
 CURSOR_DIR="$HOME/.config/Cursor/User"
-export CURSOR_DIR CHECKOUT
-mkdir -p "$CURSOR_DIR"
+CODE_DIR="$HOME/.config/Code/User"
+export CHECKOUT CHECK_LINKS
+mkdir -p "$CURSOR_DIR" "$CODE_DIR"
 cat > "$WORK/result/activate" << 'EOF'
 #!/bin/sh
 # The previous generation checks the literal home link before activation.
 set -eu
+sh "$CHECK_LINKS" "$CHECKOUT" "$TABLE"
 for name in settings.json keybindings.json; do
-  link="$CURSOR_DIR/$name"
-  if [ -L "$link" ] && [ "$(readlink "$link")" != "$CHECKOUT/.vscode/$name" ]; then
-    exit 65
-  fi
   if [ -f "$CHECKOUT/.vscode/$name" ]; then
     test "$(cat "$CHECKOUT/.vscode/$name")" = "$name"
   fi
@@ -204,6 +205,31 @@ grep -Fq "Run just build and just apply" "$WORK/out"
 rm "$CURSOR_DIR/settings.json"
 echo "[ok] rollback refuses a recovered direct Cursor link before changing the profile"
 
+printf 'keep Code settings\n' > "$CODE_DIR/settings.json"
+if rollback > "$WORK/out" 2>&1; then
+  echo "[fail] rollback accepted a file at an old Code link"
+  exit 1
+fi
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-2-link" ] || {
+  echo "[fail] profile moved before activation rejected the Code settings file"
+  exit 1
+}
+grep -Fq "$CODE_DIR/settings.json" "$WORK/out"
+[ "$(cat "$CODE_DIR/settings.json")" = "keep Code settings" ]
+[ ! -e "$CHECKOUT/.vscode" ]
+rm "$CODE_DIR/settings.json"
+ln -s "$WORK/unrelated-code" "$CODE_DIR/keybindings.json"
+if rollback > "$WORK/out" 2>&1; then
+  echo "[fail] rollback accepted a foreign Code symlink"
+  exit 1
+fi
+grep -Fq "$CODE_DIR/keybindings.json" "$WORK/out"
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-2-link" ]
+[ "$(readlink "$CODE_DIR/keybindings.json")" = "$WORK/unrelated-code" ]
+[ ! -e "$CHECKOUT/.vscode" ]
+rm "$CODE_DIR/keybindings.json"
+echo "[ok] rollback protects files and foreign links at old Code paths before changing the profile"
+
 ln -s "$WORK/unrelated" "$CURSOR_DIR/settings.json"
 if rollback > "$WORK/out" 2>&1; then
   echo "[fail] rollback accepted a foreign home link"
@@ -242,13 +268,66 @@ rm "$CHECKOUT/.vscode/keybindings.json"
 rmdir "$CHECKOUT/.vscode"
 echo "[ok] rollback prepares legacy sources before activation and preserves conflicts"
 
-# Simulate a concurrent rollback from 3 to 2 while this invocation inspects 2.
+# An independent Nix operation that completes while sudo waits for approval.
+cat > "$WORK/bin/sudo" << 'EOF'
+#!/bin/sh
+set -eu
+if [ "${MOVE_WHILE_AUTHENTICATING:-}" = 1 ] || { [ "${MOVE_BEFORE_SWITCH:-}" = 1 ] && [ "$1" = -n ]; }; then
+  ln -sfn "${PROFILE##*/}-3-link" "$PROFILE"
+fi
+if [ "$1" = -v ]; then exit 0; fi
+if [ "$1" = -n ]; then shift; fi
+exec "$@"
+EOF
+chmod +x "$WORK/bin/sudo"
 rm "$PROFILE.activated"
+if (
+  export MOVE_WHILE_AUTHENTICATING=1
+  bridge --rollback "$PROFILE" darwin
+) > "$WORK/out" 2>&1; then
+  echo "[fail] rollback replaced a profile that changed while sudo waited"
+  exit 1
+fi
+grep -Fq "profile changed" "$WORK/out"
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-3-link" ]
+[ ! -e "$PROFILE.activated" ]
+[ ! -e "$CHECKOUT/.vscode" ]
+echo "[ok] rollback stops after authentication when the profile changed"
+
+select_generation 2
+if (
+  export MOVE_BEFORE_SWITCH=1
+  bridge --rollback "$PROFILE" darwin
+) > "$WORK/out" 2>&1; then
+  echo "[fail] rollback replaced a profile that changed before the privileged switch"
+  exit 1
+fi
+grep -Fq "profile changed" "$WORK/out"
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-3-link" ]
+[ ! -e "$PROFILE.activated" ]
+[ ! -d "$PROFILE.dotfiles-rollback-lock" ]
+for name in settings.json keybindings.json; do
+  [ "$(cat "$CHECKOUT/.vscode/$name")" = "$name" ]
+  rm "$CHECKOUT/.vscode/$name"
+done
+rmdir "$CHECKOUT/.vscode"
+echo "[ok] the privileged switch rechecks the profile and leaves valid source links"
+
+# Simulate a concurrent rollback from 3 to 2 while this invocation inspects 2.
 select_generation 3
 printf '#!/bin/sh\n' > "$WORK/bin/nix-store"
+mkdir "$PROFILE.dotfiles-rollback-lock"
+if rollback > "$WORK/out" 2>&1; then
+  echo "[fail] rollback ran through another rollback's lock"
+  exit 1
+fi
+[ "$(readlink "$PROFILE")" = "${PROFILE##*/}-3-link" ]
+[ ! -e "$PROFILE.activated" ]
+rmdir "$PROFILE.dotfiles-rollback-lock"
 rollback
 [ "$(readlink "$PROFILE")" = "${PROFILE##*/}-2-link" ]
 [ "$(cat "$PROFILE.activated")" = new ]
+[ ! -d "$PROFILE.dotfiles-rollback-lock" ]
 [ ! -e "$CHECKOUT/.vscode" ]
 rm "$PROFILE.activated"
 select_generation 3

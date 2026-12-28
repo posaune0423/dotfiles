@@ -61,15 +61,16 @@ const fixtureReadme = () => readFileSync(join(fixture, "README.md"), "utf8");
 test("a Mac-only tool needs a nonblank purpose before README generation", () => {
   const path = "nix/linux-tools.nix";
   const source = read(path);
-  write(path, source.replace(/mas = "[^"]+";/, 'mas = " ";'));
   try {
-    const regenerate = run("--write");
-    const check = run();
-    for (const result of [regenerate, check]) {
-      expect(result.exitCode).toBe(1);
-      expect(result.stderr.toString()).toContain("missing a tool purpose for mas");
+    for (const purpose of [" ", ""]) {
+      write(path, source.replace(/mas = "[^"]+";/, `mas = "${purpose}";`));
+      for (const result of [run("--write"), run()]) {
+        expect(result.exitCode).toBe(1);
+        expect(result.stderr.toString()).toContain("missing a tool purpose for mas");
+        expect(result.stderr.toString()).not.toContain("TypeError");
+      }
+      expect(fixtureReadme()).toBe(read("README.md"));
     }
-    expect(fixtureReadme()).toBe(read("README.md"));
   } finally {
     write(path, source);
     write("README.md", read("README.md"));
