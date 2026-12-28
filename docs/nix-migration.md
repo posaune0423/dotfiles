@@ -61,7 +61,7 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
-`nix/packages`のものは、ツールも12個のアプリも(うち6個は定義だけで、入れるのはまだHomebrew)すべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.json`、システムごと)も固定します。インストールスクリプトは実行しません。
+`nix/packages`のものは、ツールも11個のアプリも(うち6個は定義だけで、入れるのはまだHomebrew)すべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.json`、システムごと)も固定します。インストールスクリプトは実行しません。
 
 Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公式インストールに切り替える)を使います。
 
@@ -329,7 +329,7 @@ done
 | 入手元 | CLIツールとフォント | Macアプリ |
 |---|---|---|
 | nixpkgs | 100 | 2 |
-| `nix/packages` | 18 | 6 |
+| `nix/packages` | 18 | 5 |
 | CLIの公式インストール | 2 | 0 |
 | llm-agents.nix | 0 | 0 |
 | Homebrew | 1(`tailscale`) | 25 |

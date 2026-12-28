@@ -1,10 +1,11 @@
-type WindowsScript = { setScript: string; testScript: string };
+type WindowsScript = { name: string; setScript: string; testScript: string };
 
-function literal(name: string, script: string, pattern: RegExp): string {
-  const value = pattern.exec(script)?.[1];
-  if (value === undefined) throw new Error(`README inventory cannot read the Windows ${name} declaration`);
-  return value;
+function declaration(name: string, script: string, pattern: RegExp): RegExpExecArray {
+  const match = pattern.exec(script);
+  if (match?.[1] === undefined) throw new Error(`README inventory cannot read the Windows ${name} declaration`);
+  return match;
 }
+const literal = (name: string, script: string, pattern: RegExp) => declaration(name, script, pattern)[1];
 
 function matches(name: string, actual: string, expected: string) {
   if (actual !== expected) throw new Error(`README inventory found conflicting Windows ${name} declarations`);
@@ -16,24 +17,34 @@ const scriptText = (script: string) => script.split("\n")
   .filter((line) => line && !line.trimStart().startsWith("#"))
   .join("\n");
 
-export function windowsSettings(scripts: WindowsScript[]) {
+export function windowsSettings(resources: WindowsScript[]) {
+  const scripts = resources.map(({ name, setScript, testScript }) => ({
+    name, setScript: scriptText(setScript), testScript: scriptText(testScript),
+  }));
+  const unused = new Set(scripts);
   function scriptFor(marker: string): WindowsScript {
     const found = scripts.filter(({ setScript, testScript }) => setScript.includes(marker) || testScript.includes(marker));
     if (found.length !== 1) throw new Error(`README inventory expected one Windows resource for ${marker}`);
-    return { setScript: scriptText(found[0].setScript), testScript: scriptText(found[0].testScript) };
+    unused.delete(found[0]);
+    return found[0];
   }
 
   // These HKCU settings use simple reg.exe assignments and equality tests.
+  const registryLines = new Map<WindowsScript, { set: string[]; test: string[] }>();
   function registryValue(path: string, name: string, type: "DWORD" | "SZ", digits: string): string {
-    const { setScript, testScript } = scriptFor(`'${name}'`);
-    const setValue = literal(name, setScript, new RegExp(
+    const script = scriptFor(`'${name}'`);
+    const [setLine, setValue] = declaration(name, script.setScript, new RegExp(
       `^reg\\.exe add 'HKCU\\\\${RegExp.escape(path)}' /v '${name}' /t REG_${type} /d (${digits}) /f$`, "m",
     ));
     const quote = type === "SZ" ? "'" : "";
-    const testValue = literal(name, testScript, new RegExp(
+    const [testLine, testValue] = declaration(name, script.testScript, new RegExp(
       `^\\[Microsoft\\.Win32\\.Registry\\]::GetValue\\('HKEY_CURRENT_USER\\\\${RegExp.escape(path)}', '${name}', \\$null\\) -eq ${quote}(${digits})${quote}(?: -and)?$`, "m",
     ));
     matches(name, setValue, testValue);
+    const lines = registryLines.get(script) ?? { set: [], test: [] };
+    lines.set.push(setLine);
+    lines.test.push(testLine);
+    registryLines.set(script, lines);
     return setValue;
   }
 
@@ -52,6 +63,10 @@ export function windowsSettings(scripts: WindowsScript[]) {
   const keyboardPath = String.raw`Control Panel\Keyboard`;
   const delay = registryValue(keyboardPath, "KeyboardDelay", "SZ", "[0-3]");
   const speed = registryValue(keyboardPath, "KeyboardSpeed", "SZ", "[0-9]|[12][0-9]|3[01]");
+  for (const [script, lines] of registryLines) {
+    matches(script.name, script.setScript.split("\n").sort().join("\n"), lines.set.sort().join("\n"));
+    matches(script.name, script.testScript.split("\n").sort().join("\n"), lines.test.sort().join("\n"));
+  }
   const repeat = `キーリピートは${delay === "0" ? "待ち時間が最短" : `待ち時間の設定値が${delay}`}、${speed === "31" ? "速度は最速" : `速度の設定値は${speed}`}`;
 
   const firewall = scriptFor("NetFirewallProfile");
@@ -110,6 +125,11 @@ $seconds = [int]$desktop.ScreenSaveTimeOut
 $desktop.ScreenSaveActive -eq '1' -and $desktop.ScreenSaverIsSecure -eq '1' -and $seconds -gt 0 -and $seconds -le ${lockSeconds} -and
   ${saverExists}`);
   const lockDuration = lockSeconds % 60 === 0 ? `${lockSeconds / 60}分` : `${lockSeconds}秒`;
+
+  if (unused.size) {
+    const names = [...unused].map(({ name }) => name).join(", ");
+    throw new Error(`README inventory has undocumented Windows DSC resources: ${names}`);
+  }
 
   return {
     explorer,

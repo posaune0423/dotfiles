@@ -62,6 +62,130 @@ test("the unmodified declarations match the checked-in README", () => {
   expect(check.exitCode).toBe(0);
 });
 
+for (const { name, path, anchor, extra, diagnostic, output } of [
+  {
+    name: "an additional Windows DSC script", path: "start/windows.winget", anchor: "resources:\n",
+    extra: `  - name: Show the full path in the Explorer title bar
+    type: Microsoft.DSC.Transitional/WindowsPowerShellScript
+    properties:
+      setScript: Set-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CabinetState' -Name FullPath -Value 1
+      testScript: (Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\CabinetState').FullPath -eq 1
+`,
+    diagnostic: "Show the full path in the Explorer title bar",
+  },
+  {
+    name: "an additional Windows DSC resource type", path: "start/windows.winget", anchor: "resources:\n",
+    extra: "  - name: Another registry setting\n    type: Microsoft.Windows/Registry\n    properties: { keyPath: HKCU/Software/Example }\n",
+    diagnostic: "Microsoft.Windows/Registry",
+  },
+  {
+    name: "an additional command in a known Windows DSC script", path: "start/windows.winget",
+    anchor: " /v 'HideFileExt' /t REG_DWORD /d 0 /f\n",
+    extra: "        Set-ItemProperty -Path 'HKCU:\\Software\\Example' -Name FullPath -Value 1\n",
+    diagnostic: "Show hidden files and file extensions",
+  },
+  {
+    name: "an additional Mac Finder setting", path: "nix/modules/darwin/defaults.nix", anchor: "    finder = {\n",
+    extra: "      QuitMenuItem = true;\n", diagnostic: "QuitMenuItem",
+  },
+  {
+    name: "an additional Mac defaults key", path: ".config/macos/defaults.conf", anchor: "bool  false\n",
+    extra: "NSGlobalDomain  NSAutomaticSpellingCorrectionEnabled  bool  false\n",
+    diagnostic: "NSAutomaticSpellingCorrectionEnabled",
+  },
+  {
+    name: "an additional Mac idle setting", path: "nix/modules/darwin/idle.nix", anchor: "displaysleep 30\n",
+    extra: "    /usr/bin/pmset -a sleep 60\n", diagnostic: "pmset -a sleep 60",
+  },
+  {
+    name: "an additional Raycast defaults key", path: ".config/raycast/defaults.conf", anchor: "string  Bash\n",
+    extra: "raycastShowInMenuBar  bool  true\n", diagnostic: "raycastShowInMenuBar",
+  },
+  {
+    name: "an additional Nix Mac app", path: "nix/apps.nix", anchor: "  vendor = with pkgs.dotfilesApps; [\n",
+    extra: "    zoom\n", output: "`zoom.us`",
+  },
+  {
+    name: "an additional login app with a comment", path: "nix/login-apps.nix", anchor: '  "Raycast"\n',
+    extra: '  "Example Login App" # starts at login\n', output: "`Example Login App`",
+  },
+  {
+    name: "an additional NixOS setting", path: "nix/modules/nixos/default.nix",
+    anchor: "  networking.firewall.enable = true;\n", extra: "  networking.nftables.enable = true;\n",
+    diagnostic: "networking.nftables.enable",
+  },
+  {
+    name: "an additional Homebrew cask", path: ".config/homebrew/Brewfile", anchor: 'cask "firefox"\n',
+    extra: 'cask "rectangle"\n', output: "`rectangle`",
+  },
+  {
+    name: "an indented Homebrew cask", path: ".config/homebrew/Brewfile", anchor: 'cask "firefox"\n',
+    extra: '  cask "rectangle"\n', diagnostic: "rectangle",
+  },
+  {
+    name: "an additional winget package", path: "start/windows.winget", anchor: "resources:\n",
+    extra: "  - name: Example.Editor\n    type: Microsoft.WinGet/Package\n    properties: { id: Example.Editor, source: winget }\n",
+    output: "`Example.Editor`",
+  },
+  {
+    name: "an additional unknown AI launcher", path: "nix/modules/agent-launchers.nix", anchor: '    "codex"\n',
+    extra: '    "unknown-agent"\n', diagnostic: "unknown-agent",
+  },
+  {
+    name: "an additional agent tool after a blank line", path: "nix/tools.nix", anchor: "  ctx7\n",
+    extra: "\n  dotfiles.example-agent\n", output: "`example-agent`",
+  },
+  {
+    name: "an additional Chrome extension ID", path: "nix/modules/home/darwin/chrome.nix", anchor: "extensions = [",
+    extra: ' "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"', output: "`aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa`",
+  },
+  {
+    name: "an unsupported Chrome entry alongside a valid ID", path: "nix/modules/home/darwin/chrome.nix", anchor: "extensions = [",
+    extra: ' { id = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"; } chromeExtension', diagnostic: "Chrome extension",
+  },
+]) {
+  test(`${name} must be reflected in README or rejected`, () => {
+    const original = read(path);
+    expect(original).toContain(anchor);
+    write(path, original.replace(anchor, anchor + extra));
+    try {
+      expect(run().exitCode).toBe(1);
+      const regenerate = run("--write");
+      if (output) {
+        expect(regenerate.exitCode).toBe(0);
+        expect(fixtureReadme()).toContain(output);
+        expect(run().exitCode).toBe(0);
+      } else {
+        expect(regenerate.exitCode).toBe(1);
+        expect(regenerate.stderr.toString()).toContain(diagnostic!);
+        expect(fixtureReadme()).toBe(read("README.md"));
+      }
+    } finally {
+      write(path, original);
+      write("README.md", read("README.md"));
+    }
+  });
+}
+
+test("an additional simple mapping in the selected Karabiner profile cannot be ignored", () => {
+  const path = ".config/karabiner/karabiner.json";
+  const original = read(path);
+  const data = JSON.parse(original);
+  const selected = data.profiles.find((profile: { selected?: boolean }) => profile.selected);
+  selected.simple_modifications.push({ from: { key_code: "f1" }, to: [{ key_code: "f2" }] });
+  write(path, JSON.stringify(data));
+  try {
+    expect(run().exitCode).toBe(1);
+    const regenerate = run("--write");
+    expect(regenerate.exitCode).toBe(0);
+    expect(fixtureReadme()).toContain("`f1` → `f2`");
+    expect(run().exitCode).toBe(0);
+  } finally {
+    write(path, original);
+    write("README.md", read("README.md"));
+  }
+});
+
 const cases = [
   {
     name: "Finder hidden files",

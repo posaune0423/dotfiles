@@ -21,6 +21,21 @@ const assignment = (text: string, name: string) =>
 const onOff = (value: boolean) => value ? "オン" : "オフ";
 const nixToggle = (text: string, name: string, prefix?: string) =>
   onOff(nixLiteral(text, name, "true|false", prefix) === "true");
+const declarationLines = (text: string) => text.split("\n").map((line) => line.trim())
+  .filter((line) => line && !line.startsWith("#"));
+function checkSettings(source: string, names: string[], known: string) {
+  const allowed = new Set(known.trim().split(/\s+/));
+  const unlisted = names.filter((name) => !allowed.has(name));
+  if (unlisted.length) throw new Error(`README inventory has undocumented settings in ${source}: ${unlisted.join(", ")}`);
+}
+function readNixSettings(path: string, known: string) {
+  const text = read(path);
+  const attribute = String.raw`(?:[\w'-]+|"[^"]+"|\$\{[^}]+\})`;
+  const assignmentKey = new RegExp(`^[ \\t]*(${attribute}(?:\\.${attribute})*)[ \\t]*=(?!=)`, "gm");
+  const names = captures(text, assignmentKey).map((name) => name.replace(/\$\{[^}]+\}/g, (part) => part.replaceAll(" ", "")));
+  checkSettings(path, names, known);
+  return text;
+}
 const details = (title: string, lines: string[]) => `<details>
 <summary>${title}</summary>
 
@@ -34,6 +49,9 @@ const nixList = (text: string, field: string) =>
     .split("\n").map((line) => line.split("#")[0].trim().replace(/^"|"$/g, "")).filter(Boolean);
 const vendor: Record<string, { app: string }> = JSON.parse(read("nix/packages/apps.json"));
 const brew = read(".config/homebrew/Brewfile");
+// Match the declaration format enforced by verify_brewfile.sh.
+const unsupportedBrew = brew.split("\n").filter((line) => !/^\s*(?:#|$)|^(?:tap|brew|cask) "[^"]+"|^mas "[^"]+", id: \d+/.test(line));
+if (unsupportedBrew.length) throw new Error(`README inventory cannot read Brewfile declarations: ${unsupportedBrew.join(", ")}`);
 const nixApps = nixList(appNix, "nixpkgs");
 const nixGuiNames: Record<string, string> = { appcleaner: "AppCleaner", "ghostty-bin": "Ghostty" };
 const vendorGui = nixList(appNix, "vendor").map((id) => vendor[id].app.replace(/\.app$/, ""));
@@ -60,10 +78,13 @@ const brewApps = captures(brew, /^cask "([^"]+)"/gm).map((id) => brewNames[id] ?
 const storeApps = captures(brew, /^mas "([^"]+)",/gm);
 const seeds = Object.keys(JSON.parse(read("nix/packages/seeds.json")))
   .map((id) => brewNames[id === "orca" ? "stablyai/orca/orca" : id] ?? id);
-const loginApps = captures(read("nix/login-apps.nix"), /^\s+"([^"]+)"$/gm);
+const loginList = required(read("nix/login-apps.nix"), /^\[([\s\S]*?)\][ \t]*$/m);
+const loginEntry = /"([^"\\$\n]+)"|#[^\n]*/g;
+const loginApps = captures(loginList, loginEntry).filter(Boolean);
+if (loginList.replace(loginEntry, "").trim()) throw new Error("README inventory cannot read a login app declaration");
 
 const tools = read("nix/tools.nix");
-const toolGroups = [...tools.matchAll(/^  # (.+)\n((?:  (?!# ).+\n)+)/gm)];
+const toolGroups = [...tools.matchAll(/^  # (.+)\n((?:^  (?!# ).+\n|^\n)+)/gm)];
 const toolLabels: Record<string, string> = {
   Files: "ファイル",
   "Text and data": "テキスト・データ",
@@ -80,10 +101,10 @@ const toolLabels: Record<string, string> = {
   Network: "ネットワーク",
   "Apple apps": "Appleのアプリ連携",
 };
-const toolNames = (group: string) => group.trim().split("\n").map((line) => {
+const toolNames = (group: string) => declarationLines(group).map((line) => {
   if (line.includes("then dotfiles.mise else mise")) return "mise";
   if (line.includes("python3.withPackages")) return "python3 + pip";
-  return line.trim().replace(/^(?:\(lib\.lowPrio |dotfiles\.|_)/, "").split(/[\s)]/, 1)[0];
+  return line.replace(/^(?:\(lib\.lowPrio |dotfiles\.|_)/, "").split(/[\s)]/, 1)[0];
 });
 const groups = toolGroups.filter(([, group]) => group !== "Languages")
   .map(([, group, entries]) => `- ${toolLabels[group] ?? group} · ${list(toolNames(entries))}`);
@@ -98,10 +119,17 @@ if (typeof mise.settings.auto_install !== "boolean") {
   throw new Error("README inventory expected a boolean for mise auto_install");
 }
 
-type WindowsResource = { type: string; properties?: Record<string, unknown> };
+type WindowsResource = { name: string; type: string; properties?: Record<string, unknown> };
 const { resources: windowsResources } = Bun.YAML.parse(read("start/windows.winget")) as { resources: WindowsResource[] };
+const windowsPackageType = "Microsoft.WinGet/Package";
+const windowsScriptType = "Microsoft.DSC.Transitional/WindowsPowerShellScript";
+for (const { name, type } of windowsResources) {
+  if (type !== windowsPackageType && type !== windowsScriptType) {
+    throw new Error(`README inventory cannot document Windows resource ${name} of type ${type}`);
+  }
+}
 const windowsPackages = new Map<string, string[]>();
-for (const { properties } of windowsResources.filter(({ type }) => type === "Microsoft.WinGet/Package")) {
+for (const { properties } of windowsResources.filter(({ type }) => type === windowsPackageType)) {
   const { id, source } = properties ?? {};
   if (typeof id !== "string" || !/^[\w.-]+$/.test(id) || typeof source !== "string" || !/^[\w.-]+$/.test(source)) {
     throw new Error("README inventory expected literal Windows package id and source");
@@ -113,27 +141,64 @@ for (const { properties } of windowsResources.filter(({ type }) => type === "Mic
 if (!windowsPackages.size) throw new Error("README inventory found no Windows package declarations");
 
 const windowsScripts = windowsResources
-  .filter(({ type }) => type === "Microsoft.DSC.Transitional/WindowsPowerShellScript")
-  .map(({ properties }) => {
+  .filter(({ type }) => type === windowsScriptType)
+  .map(({ name, properties }) => {
     const { setScript, testScript } = properties ?? {};
-    if (typeof setScript !== "string" || typeof testScript !== "string") {
-      throw new Error("README inventory expected Windows DSC setScript and testScript");
+    if (typeof name !== "string" || typeof setScript !== "string" || typeof testScript !== "string") {
+      throw new Error("README inventory expected a Windows DSC name, setScript and testScript");
     }
-    return { setScript: setScript.trimEnd(), testScript: testScript.trimEnd() };
+    return { name, setScript, testScript };
   });
 const windows = windowsSettings(windowsScripts);
 const windowsVersions = read("start/windows.ps1");
 const wslVersion = required(windowsVersions, /^\$WslVersion = \[version\]'([\d.]+)'/m);
 const ubuntuVersion = required(windowsVersions, /\/ubuntu-([\d.]+)-wsl-arm64\.wsl'/);
-const mac = read("nix/modules/darwin/defaults.nix");
+// README describes selected defaults. Existing keys outside that summary are explicit so
+// a new declaration in these modules needs an inventory decision before it can pass.
+const mac = readNixSettings("nix/modules/darwin/defaults.nix", `
+  parse typed int bool "true" "false" string setting field \${field0}.\${field1}
+  macos raycast disabledShortcut enabled value type parameters
+  custom declaredTwice imports assertions assertion message
+  NSGlobalDomain AppleLanguages AppleLocale NSPreferredWebServices.NSWebServicesProviderWebSearch
+  NSDefaultDisplayName NSProviderIdentifier SLSMenuBarUseBlurredAppearance "com.apple.finder".FXPreferredGroupBy
+  "com.apple.Terminal".SecureKeyboardEntry dotfiles.defaultEntries."com.apple.symbolichotkeys".AppleSymbolicHotKeys "64" "65"
+  system.defaults AppleInterfaceStyle AppleIconAppearanceTheme AppleReduceDesktopTinting AppleKeyboardUIMode
+  "com.apple.keyboard.fnState" "com.apple.mouse.tapBehavior" "com.apple.trackpad.scaling" AppleShowAllExtensions
+  "com.apple.sound.beep.volume" ".GlobalPreferences"."com.apple.mouse.scaling" trackpad Clicking TrackpadRightClick
+  TrackpadThreeFingerDrag finder AppleShowAllFiles ShowPathbar ShowStatusBar FXPreferredViewStyle NewWindowTarget
+  ShowMountedServersOnDesktop FXRemoveOldTrashItems dock autohide magnification tilesize largesize orientation
+  WindowManager.EnableTiledWindowMargins screencapture.type CustomUserPreferences
+`);
 const finder = required(mac, /^    finder = \{\n([\s\S]*?)^    \};$/m);
-const keyRepeat = (key: string) => required(read(".config/macos/defaults.conf"), new RegExp(`^NSGlobalDomain +${key} +int +([0-9]+)$`, "m"));
+const macDefaults = read(".config/macos/defaults.conf");
+checkSettings("macOS defaults", declarationLines(macDefaults).map((line) => line.split(/\s+/, 2).join(".")),
+  "NSGlobalDomain.KeyRepeat NSGlobalDomain.InitialKeyRepeat NSGlobalDomain.ApplePressAndHoldEnabled");
+const keyRepeat = (key: string) => required(macDefaults, new RegExp(`^NSGlobalDomain +${key} +int +([0-9]+)$`, "m"));
 const idle = read("nix/modules/darwin/idle.nix");
-const display = required(idle, /displaysleep (\d+)/);
-const saver = Number(required(idle, /idleTime -int (\d+)/)) / 60;
-const macSystem = read("nix/modules/darwin/system.nix");
+const idleCommands = declarationLines(required(idle, /postActivation\.text = ''\n([\s\S]*?)^  '';/m));
+const displayCommand = /^\/usr\/bin\/pmset -a displaysleep (\d+)$/m;
+const saverCommand = /^launchctl asuser "\$\(id -u -- \$\{user\}\)" sudo --user=\$\{user\} -- defaults -currentHost write com\.apple\.screensaver idleTime -int (\d+)$/m;
+const otherIdleCommands = idleCommands.filter((line) => !displayCommand.test(line) && !saverCommand.test(line));
+if (otherIdleCommands.length || idleCommands.length !== 2) {
+  throw new Error(`README inventory expected the display and screensaver settings in idle.nix: ${otherIdleCommands.join(", ")}`);
+}
+const display = required(idleCommands.join("\n"), displayCommand);
+const saver = Number(required(idleCommands.join("\n"), saverCommand)) / 60;
+const macSystem = readNixSettings("nix/modules/darwin/system.nix", `
+  system.stateVersion system.primaryUser users.users.\${username}.home networking.hostName networking.computerName
+  nix.settings experimental-features max-jobs cores nix.gc automatic interval Weekday Hour Minute options
+  programs.zsh.enable programs.bash.enable environment.shells networking.applicationFirewall.enable
+  security.pam.services.sudo_local.touchIdAuth services.openssh.hostKeys
+`);
 const gc = required(macSystem, /nix\.gc = \{([\s\S]*?)\n  \};/);
-const nixos = read("nix/modules/nixos/default.nix");
+const nixos = readNixSettings("nix/modules/nixos/default.nix", `
+  cfg imports dotfiles.homeDirectory system.stateVersion networking.hostName users.users.\${cfg.username}
+  isNormalUser home extraGroups shell programs.fish.enable networking.firewall.enable services.openssh.enable
+  services.openssh.settings PasswordAuthentication KbdInteractiveAuthentication PermitRootLogin
+  programs._1password-gui enable polkitPolicyOwners programs._1password.enable programs.nix-ld.enable
+  i18n.defaultLocale nix.settings.experimental-features environment.systemPackages home-manager
+  useGlobalPkgs useUserPackages users.\${cfg.username}.imports extraSpecialArgs.host
+`);
 const nixosUser = required(nixos, /^  users\.users\.\$\{cfg\.username\} = \{\n([\s\S]*?)^  \};$/m);
 const nixosShell = required(nixosUser, /^    shell = pkgs\.([\w-]+);$/m);
 const nixosSsh = nixToggle(nixos, "services.openssh.enable", "(?:lib\\.mkDefault )?");
@@ -151,13 +216,18 @@ const vsSetting = (name: string) => {
 const nvim = read(".config/nvim/lua/config/options.lua");
 const nvimValue = (name: string) => required(nvim, new RegExp(`^vim\\.opt\\.${name} = ([0-9]+)$`, "m"));
 const wezterm = assignment(read("nix/modules/home/programs/wezterm.nix"), 'dotfiles.links.".config/wezterm"');
-const chrome = required(read("nix/modules/home/darwin/chrome.nix"), /extensions = \[([\s\S]*?)\];/);
-const extensionIds = captures(chrome, /\bid\s*=\s*"([a-p]{32})"/g);
-if (chrome.trim() && extensionIds.length === 0) throw new Error("Unrecognized Chrome extension declaration");
+const chrome = required(read("nix/modules/home/darwin/chrome.nix"), /extensions = \[([\s\S]*?)\];/).replace(/#[^\n]*/g, "");
+const chromeEntry = /"([a-p]{32})"|\{\s*id\s*=\s*"([a-p]{32})"\s*;\s*\}/g;
+const extensionIds = [...chrome.matchAll(chromeEntry)].map(([, id, attributeId]) => id ?? attributeId);
+if (chrome.replace(chromeEntry, "").trim()) throw new Error("README inventory has an unsupported Chrome extension declaration");
 const shortcut = Bun.TOML.parse(read(".config/macos/app-shortcuts.toml")) as {
   apps: { name: string; key: string }[];
 };
 const raycast = read(".config/raycast/defaults.conf");
+checkSettings("Raycast defaults", declarationLines(raycast).map((line) => line.split(/\s+/, 1)[0]), `
+  raycastGlobalHotkey raycastPreferredWindowMode raycastShouldFollowSystemAppearance enforcedInputSourceIDOnOpen
+  navigationCommandStyleIdentifierKey useHyperKeyIcon emojiPicker_skinTone script-command-mode script-command-template
+`);
 const raycastKey = required(raycast, /^raycastGlobalHotkey +string +(\S+)/m);
 const { profiles } = JSON.parse(read(".config/karabiner/karabiner.json")) as { profiles: {
   selected?: boolean;
@@ -174,7 +244,13 @@ const karabinerRules = (selectedProfile.complex_modifications?.rules ?? []).map(
   return description;
 });
 const simpleKeys = selectedProfile.simple_modifications ?? [];
-const capsLock = simpleKeys.find(({ from }) => from.key_code === "caps_lock")?.to.map(({ key_code }) => key_code) ?? [];
+const keyCode = (key: { key_code: string }) => {
+  if (typeof key?.key_code !== "string") throw new Error("README inventory cannot read a selected Karabiner simple key mapping");
+  return key.key_code;
+};
+const capsLock = simpleKeys.filter(({ from }) => keyCode(from) === "caps_lock").flatMap(({ to }) => to.map(keyCode));
+const otherSimpleKeys = simpleKeys.filter(({ from }) => keyCode(from) !== "caps_lock")
+  .map(({ from, to }) => `${quoted(keyCode(from))} → ${list(to.map(keyCode))}`);
 const ghostty = read(".config/ghostty/config");
 const ghosttyFonts = captures(ghostty, /^font-family = (\S.*)$/gm);
 const agentGroup = groups.find((line) => line.startsWith("- エージェント ·"));
@@ -246,6 +322,7 @@ ${details("OS設定の詳細", [
 
 ${details("ショートカット・フォント・Chrome拡張の設定", [
   `- Karabiner · ${list(karabinerRules)}`,
+  ...otherSimpleKeys.map((mapping) => `- Karabiner · ${mapping}`),
   `- [任意のMacアプリ切り替え](docs/orca-shortcuts.md) · ${shortcutModifiers}+割り当てキー(${shortcut.apps.map(({ name, key }) => `${quoted(key)} ${name}`).join(" · ")})`,
   `- Ghosttyのフォント指定 · ${list(ghosttyFonts)}`,
   `- [Chrome拡張の設定](docs/chrome-extensions.md) · ${list(extensionIds)}`,
