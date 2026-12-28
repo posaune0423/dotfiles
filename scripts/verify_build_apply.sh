@@ -17,7 +17,7 @@ mkdir -p "$TEST_ROOT/bin" "$TEST_ROOT/repo/scripts" "$TEST_ROOT/one" "$TEST_ROOT
 export HOME="$TEST_ROOT/home"
 unset MISE_DATA_DIR
 for build in one two; do
-  printf '#!/bin/sh\n' > "$TEST_ROOT/$build/activate"
+  printf '#!/bin/sh\nexit "${ACTIVATE_STATUS:-0}"\n' > "$TEST_ROOT/$build/activate"
   chmod +x "$TEST_ROOT/$build/activate"
 done
 cp "$REPO_ROOT/scripts/build.sh" "$REPO_ROOT/scripts/apply.sh" "$REPO_ROOT/scripts/run-checks.sh" \
@@ -35,6 +35,9 @@ STUB
 cat > "$TEST_ROOT/bin/sudo" << 'STUB'
 #!/bin/sh
 echo "$*" >> "$TEST_ROOT/sudo"
+case "$1" in
+  */activate) exec "$@" ;;
+esac
 STUB
 chmod +x "$TEST_ROOT/bin/nix" "$TEST_ROOT/bin/sudo"
 PATH="$TEST_ROOT/bin:/usr/bin:/bin:/usr/sbin:/sbin"
@@ -79,7 +82,12 @@ mv "$HOME/.local/share/mise/shims/codex" "$TEST_ROOT/saved-shim"
 : > "$TEST_ROOT/sudo"
 sh scripts/apply.sh > /dev/null || fail "a tested build was refused"
 one="$(readlink -f "$TEST_ROOT/one")"
-[ "$(tail -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "the tested build was not activated"
+[ "$(head -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "the tested build was not activated first"
+[ "$(tail -n 1 "$TEST_ROOT/sudo")" = "nix-env -p /nix/var/nix/profiles/system --set $one" ] || fail "the activated build was not recorded"
+
+: > "$TEST_ROOT/sudo"
+if ACTIVATE_STATUS=9 sh scripts/apply.sh > /dev/null 2>&1; then fail "a failed activation succeeded"; fi
+[ "$(cat "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "a failed activation changed the system profile"
 
 mv "$HOME/.local/bin/codex" "$TEST_ROOT/saved-codex"
 mkdir "$TEST_ROOT/one/bin"
@@ -109,7 +117,7 @@ STUB
 chmod +x "$TEST_ROOT/bin/moves-result"
 sh scripts/apply.sh moves-result --host x > /dev/null || fail "refused although the drift check passed"
 [ "$(cat "$TEST_ROOT/checked")" = "--host x --before-apply $one" ] || fail "the drift check read another build"
-[ "$(tail -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "activated another build than the checked one"
+[ "$(head -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "activated another build than the checked one"
 
 for check in build shell_env links apps; do
   echo "$check" > "$TEST_ROOT/broken"

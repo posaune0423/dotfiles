@@ -29,7 +29,10 @@ if [ -n "$DRY_RUN" ]; then
   exit 0
 fi
 mkdir -p "$TARGET"
-rsync "$@" "$SOURCE/" "$TARGET"
+if ! rsync "$@" "$SOURCE/" "$TARGET"; then
+  echo "[fail] app synchronization failed; check the rsync error before retrying activation" >&2
+  exit 1
+fi
 
 # rsync leaves the old time on unchanged files that nix-darwin's own step
 # copied. A code signature does not cover timestamps.

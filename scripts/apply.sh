@@ -21,10 +21,13 @@ if [ -e "$build/home-path" ]; then
   exec "$build/activate"
 fi
 if [ -x "$build/bin/switch-to-configuration" ]; then
-  set -- "$build/bin/switch-to-configuration" switch # NixOS
-else
-  sh scripts/agent-clis.sh --check
-  set -- "$build/activate"
+  sudo nix-env -p /nix/var/nix/profiles/system --set "$build"
+  exec sudo "$build/bin/switch-to-configuration" switch
 fi
-sudo nix-env -p /nix/var/nix/profiles/system --set "$build"
-sudo "$@"
+
+sh scripts/agent-clis.sh --check
+sudo "$build/activate"
+if ! sudo nix-env -p /nix/var/nix/profiles/system --set "$build"; then
+  echo "[fail] activation succeeded but recording the system generation failed; rerun just apply" >&2
+  exit 1
+fi

@@ -29,6 +29,14 @@ fi
 if grep -q 'rsyncFlags' "$SYSTEM/activate"; then
   fail "nix-darwin's own copy step still runs"
 fi
+if grep -Eq 'SystemPolicyAppBundles|\.DS_Store' "$SYSTEM/activate"; then
+  fail "the app permission check still resets TCC or writes .DS_Store"
+fi
+APP_CHECK="$(sed -n "s|^\(/nix/store/[^ ]*-check-app-management\) '/Applications/Nix Apps'\$|\1|p" "$SYSTEM/activate")"
+if [ ! -x "$APP_CHECK" ]; then
+  fail "cannot find the generated app permission check"
+  exit 1
+fi
 STEP_PATH="$(echo "$STEP" | cut -d ' ' -f 1 | cut -d = -f 2)"
 STEP_SHELL="$(echo "$STEP" | cut -d ' ' -f 2)"
 STEP_SCRIPT="$(echo "$STEP" | cut -d ' ' -f 3)"
@@ -80,6 +88,57 @@ signed() {
       fail "$1: $(head -n 1 "$TEST_ROOT/out")"
   done
 }
+
+# Run the permission check referenced by the generated activate, against a
+# disposable pair of app bundles. The first is always writable.
+PROBE="$TEST_ROOT/probe"
+CHECK_APPS="$PROBE/Applications"
+mkdir -p "$CHECK_APPS/A.app/Contents" "$CHECK_APPS/B.app/Contents"
+printf 'existing Finder metadata\n' > "$CHECK_APPS/A.app/.DS_Store"
+printf 'dummy bundle metadata\n' > "$CHECK_APPS/A.app/Contents/Info.plist"
+cp "$CHECK_APPS/A.app/Contents/Info.plist" "$CHECK_APPS/B.app/Contents/Info.plist"
+/usr/bin/xattr -w local.dotfiles.test retained "$CHECK_APPS/A.app/Contents/Info.plist"
+set_old "$CHECK_APPS"
+
+probe_snapshot() {
+  (
+    cd "$CHECK_APPS"
+    /usr/bin/find . -exec /usr/bin/stat -f '%i %Sp %z %a %m %c %N' {} + | sort
+    /usr/bin/find . -type f -exec /usr/bin/cksum {} + | sort
+    /usr/bin/xattr -p local.dotfiles.test A.app/Contents/Info.plist
+  )
+}
+check_probe() {
+  probe_snapshot > "$PROBE/after"
+  diff "$PROBE/before" "$PROBE/after" || fail "the permission check changed the apps"
+}
+
+probe_snapshot > "$PROBE/before"
+"$APP_CHECK" "$CHECK_APPS"
+"$APP_CHECK" "$CHECK_APPS"
+check_probe
+
+BLOCKED="$CHECK_APPS/B.app/Contents/Info.plist"
+if [ "$(id -u)" -eq 0 ]; then
+  # Root can bypass a Unix mode restriction, so use a missing file instead.
+  mv "$BLOCKED" "$PROBE/blocked"
+else
+  chmod a-w "$BLOCKED"
+fi
+probe_snapshot > "$PROBE/before"
+if "$APP_CHECK" "$CHECK_APPS" > "$PROBE/error" 2>&1; then
+  fail "the permission check continued after the second app was refused"
+fi
+grep -q 'B.app, aborting activation' "$PROBE/error" || fail "no actionable app permission error"
+check_probe
+if [ "$(id -u)" -eq 0 ]; then
+  mv "$PROBE/blocked" "$BLOCKED"
+else
+  chmod u+w "$BLOCKED"
+fi
+probe_snapshot > "$PROBE/before"
+"$APP_CHECK" "$CHECK_APPS"
+check_probe
 
 # Three small signed apps of the system. Each has nested bundles.
 mkdir "$SOURCE"
@@ -149,5 +208,5 @@ for file in "$APP/MacOS/example" "$HELPER/MacOS/helper"; do
   [ "$(mtime "$file")" -gt "$before" ] || fail "an upgraded executable kept its time: $file"
 done
 
-[ "$FAIL" -ne 0 ] || echo "[ok] copied apps get current timestamps, keep their signatures, and are not copied twice"
+[ "$FAIL" -ne 0 ] || echo "[ok] app checks leave no writes on success, refusal or retry; copies keep their signatures and update idempotently"
 exit "$FAIL"
