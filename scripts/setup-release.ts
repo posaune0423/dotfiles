@@ -55,47 +55,27 @@ export function pinnedFile(revision: string, file: string): Buffer {
 }
 
 function setupSection(): string {
-  const retry = "Setup uses the release's commit. If an older or modified checkout already exists, setup stops and shows its path.";
-  return `<details>
-<summary>Mac (Apple silicon)</summary>
-
-Open the App Store, sign in, and install macOS updates. [Mac setup](docs/new-mac.md)
+  return `macOS / Linux
 
 \`\`\`sh
 ${unixCommand}
 \`\`\`
 
-${retry}
-
-</details>
-
-<details>
-<summary>Linux (x86_64 and aarch64)</summary>
-
-Requires \`curl\` and a user who can install packages with sudo. [Linux and NixOS setup](docs/new-linux.md)
-
-\`\`\`sh
-${unixCommand}
-\`\`\`
-
-${retry}
-
-</details>
-
-<details>
-<summary>Windows 11</summary>
-
-Run Windows Update, open the Microsoft Store once, and make sure you have at least 35 GB free. Open Windows PowerShell as a regular user. [Windows and WSL setup](docs/new-windows.md)
+Windows
 
 \`\`\`powershell
 ${windowsCommand}
-\`\`\`
+\`\`\``;
+}
 
-If setup requires a restart, it resumes with the same release when you sign in. ${retry}
-
-</details>
-
-[How setup verifies a release](docs/setup-release.md)`;
+export function readSetupCommand(readme: string, shell: "sh" | "powershell"): string {
+  const sections = readme.replace(/\r\n/g, "\n").split(/^## /m).filter((section) => section.startsWith("Setup\n"));
+  const setup = sections[0]?.trimEnd();
+  const expected = `Setup\n\n<!-- BEGIN GENERATED SETUP -->\n\n${setupSection()}\n\n<!-- END GENERATED SETUP -->`;
+  if (sections.length !== 1 || setup !== expected) {
+    throw new Error("README Setup must contain only the macOS / Linux and Windows labels and their release commands");
+  }
+  return setup.split(`\n\`\`\`${shell}\n`)[1]!.split("\n")[0]!;
 }
 
 export function verifiedRevision(run: Run): string {
@@ -157,12 +137,15 @@ if (import.meta.main) {
       ]).toString());
       generate(verifiedRevision(run), output, value);
     }
+  } else if (mode === "--command" && (value === "sh" || value === "powershell") && !output) {
+    console.log(readSetupCommand(read("README.md"), value));
   } else if ((!mode || mode === "--write") && !value) {
     const body = read("README.md");
     const expected = generatedSection(body, "SETUP", setupSection());
+    readSetupCommand(expected, "sh");
     if (mode === "--write") writeFileSync(join(root, "README.md"), expected);
     else if (body !== expected) throw new Error("README setup section is stale. Run bun scripts/setup-release.ts --write");
   } else {
-    throw new Error("Usage: bun scripts/setup-release.ts [--write | --candidate <commit> <output> | --release <System run ID> <output>]");
+    throw new Error("Usage: bun scripts/setup-release.ts [--write | --command sh|powershell | --candidate <commit> <output> | --release <System run ID> <output>]");
   }
 }

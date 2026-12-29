@@ -6,54 +6,21 @@ Development tools, apps, shells, and OS settings for Mac, Linux, and Windows 11.
 
 ## Setup
 
-Open your OS below and run its command once. It verifies the downloads and shows the planned changes before applying them.
-
 <!-- BEGIN GENERATED SETUP -->
 
-<details>
-<summary>Mac (Apple silicon)</summary>
-
-Open the App Store, sign in, and install macOS updates. [Mac setup](docs/new-mac.md)
+macOS / Linux
 
 ```sh
 curl -fsSL https://github.com/posaune0423/dotfiles/releases/latest/download/install.sh | sh
 ```
 
-Setup uses the release's commit. If an older or modified checkout already exists, setup stops and shows its path.
-
-</details>
-
-<details>
-<summary>Linux (x86_64 and aarch64)</summary>
-
-Requires `curl` and a user who can install packages with sudo. [Linux and NixOS setup](docs/new-linux.md)
-
-```sh
-curl -fsSL https://github.com/posaune0423/dotfiles/releases/latest/download/install.sh | sh
-```
-
-Setup uses the release's commit. If an older or modified checkout already exists, setup stops and shows its path.
-
-</details>
-
-<details>
-<summary>Windows 11</summary>
-
-Run Windows Update, open the Microsoft Store once, and make sure you have at least 35 GB free. Open Windows PowerShell as a regular user. [Windows and WSL setup](docs/new-windows.md)
+Windows
 
 ```powershell
 irm https://github.com/posaune0423/dotfiles/releases/latest/download/install.ps1 | iex
 ```
 
-If setup requires a restart, it resumes with the same release when you sign in. Setup uses the release's commit. If an older or modified checkout already exists, setup stops and shows its path.
-
-</details>
-
-[How setup verifies a release](docs/setup-release.md)
-
 <!-- END GENERATED SETUP -->
-
-[Manual steps after setup](docs/manual-steps.md)
 
 ## Development environment
 
@@ -487,3 +454,5 @@ If Cursor was already managed by Nix, see [how to update and roll back across th
 | `just check-drift` | Compare the current machine with the declarations |
 
 [Migration guide](docs/nix-migration.md) · [Machine-specific Git settings and keys](docs/secrets.md)
+
+[macOS setup](docs/new-mac.md) · [Linux and NixOS setup](docs/new-linux.md) · [Windows and WSL setup](docs/new-windows.md) · [Release verification](docs/setup-release.md) · [Manual steps after setup](docs/manual-steps.md)

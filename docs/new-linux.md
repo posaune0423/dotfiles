@@ -17,7 +17,7 @@ x86_64とaarch64で使えます。NixOSではシステム全体を、それ以�
 
 ## NixOS以外
 
-curlを備えない最小Linuxイメージは対象外です。
+`curl`がある環境で、`sudo`でパッケージを入れられるユーザーを使います。curlを備えない最小Linuxイメージは対象外です。
 
 [README](../README.md#setup)のLinux用のコマンドを実行し、[手で行うこと](manual-steps.md#linux)を済ませます。
 

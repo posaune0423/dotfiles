@@ -15,6 +15,9 @@ $env:WSL_UTF8 = '1'
 if ($env:GITHUB_ACTIONS -ne 'true') { throw 'this changes the machine; run it only on a GitHub runner' }
 
 $Root = Split-Path $PSScriptRoot
+# The System matrix uses the same asset as README, with each part on a separate runner.
+bun --no-env-file --no-install (Join-Path $PSScriptRoot 'setup-release.ts') --command powershell | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Could not extract the PowerShell command from README Setup' }
 $Assets = Join-Path $env:RUNNER_TEMP ('setup-assets-' + [Guid]::NewGuid())
 bun --no-env-file --no-install scripts/setup-release.ts --candidate $Revision $Assets
 if ($LASTEXITCODE -ne 0) { throw 'Could not generate fixture assets' }

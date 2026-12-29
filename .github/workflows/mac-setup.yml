@@ -48,8 +48,7 @@ jobs:
           mkdir "$RUNNER_TEMP/setup-bin"
           cp scripts/setup-fixture-curl.sh "$RUNNER_TEMP/setup-bin/curl"
           chmod +x "$RUNNER_TEMP/setup-bin/curl"
-          sed -n '/^curl .*\/releases\/latest\/download\/install\.sh | sh$/p' README.md | head -n 1 > "$RUNNER_TEMP/setup-command"
-          test -s "$RUNNER_TEMP/setup-command"
+          bun --no-env-file --no-install scripts/setup-release.ts --command sh > "$RUNNER_TEMP/setup-command"
 
       # Hosted runners ship an edited /etc/shells. Keep the original at
       # nix-darwin's backup path so the test can exercise first activation.

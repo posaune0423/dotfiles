@@ -5,10 +5,9 @@ if ($PSVersionTable.PSVersion.Major -ne 5 -or $PSVersionTable.PSVersion.Minor -n
     throw 'Run this fixture in Windows PowerShell 5.1.'
 }
 $root = Split-Path -Parent $PSScriptRoot
-$readme = Get-Content -Raw -LiteralPath (Join-Path $root 'README.md')
-$match = [regex]::Match($readme, '(?m)^```powershell\r?\n([^\r\n]+)\r?\n^```')
-if (-not $match.Success) { throw 'No one-line PowerShell command in README' }
-$launch = [scriptblock]::Create($match.Groups[1].Value)
+$command = bun --no-env-file --no-install (Join-Path $PSScriptRoot 'setup-release.ts') --command powershell
+if ($LASTEXITCODE -ne 0) { throw 'Could not extract the PowerShell command from README Setup' }
+$launch = [scriptblock]::Create($command)
 # A runner can expose multiple copies of git.exe. Use one executable path for both calls.
 $gitPath = (Get-Command git.exe -CommandType Application | Select-Object -First 1).Path
 $revision = (& $gitPath -C $root rev-parse HEAD).Trim()

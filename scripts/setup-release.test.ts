@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { sha256, unixCommand, verifiedRevision, windowsCommand } from "./setup-release";
+import { readSetupCommand, sha256, verifiedRevision } from "./setup-release";
 
 const root = join(import.meta.dir, "..");
 const work = mkdtempSync(join(tmpdir(), "dotfiles-release-test."));
@@ -13,7 +13,7 @@ const agentRepo = join(work, "dotagents");
 const release = join(work, "release");
 const nextRelease = join(work, "next-release");
 const readme = readFileSync(join(root, "README.md"), "utf8");
-const shellLaunch = /^\x60\x60\x60sh\n([^\n]+)\n\x60\x60\x60/m.exec(readme)?.[1] ?? "";
+const shellLaunch = readSetupCommand(readme, "sh");
 let revision: string;
 let oldRevision: string;
 let agentsRevision: string;
@@ -200,9 +200,15 @@ esac`);
 }
 
 test("README shows the release commands with no local prerequisites beyond the shell and downloader", () => {
-  expect(readme.split(unixCommand)).toHaveLength(3);
-  expect(readme.split(windowsCommand)).toHaveLength(2);
-  expect(shellLaunch).toBe(unixCommand);
+  expect(shellLaunch).toBe("curl -fsSL https://github.com/posaune0423/dotfiles/releases/latest/download/install.sh | sh");
+  expect(readSetupCommand(readme, "powershell")).toBe("irm https://github.com/posaune0423/dotfiles/releases/latest/download/install.ps1 | iex");
+  const setup = readme.split(/^## /m).find((chapter) => chapter.startsWith("Setup\n"))!;
+  expect(setup.replace(/<!-- .* -->\n/g, "").split("\n").filter(Boolean)).toEqual([
+    "Setup", "macOS / Linux", "\x60\x60\x60sh", shellLaunch, "\x60\x60\x60",
+    "Windows", "\x60\x60\x60powershell", readSetupCommand(readme, "powershell"), "\x60\x60\x60",
+  ]);
+  expect(() => readSetupCommand(readme.replace(shellLaunch, `${shellLaunch}\n${shellLaunch}`), "sh")).toThrow();
+  expect(() => readSetupCommand(readme.replace("## Setup\n", "## Setup\nTemporary instructions\n"), "sh")).toThrow();
   expect(readFileSync(join(release, "install.ps1"), "utf8")).toMatch(/^[\x20-\x7e\n]*$/);
 });
 
