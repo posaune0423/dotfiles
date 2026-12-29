@@ -210,7 +210,9 @@ export function manage(command: string, target: Target, options: Options): strin
       probe.ssl !== layout.ssl || probe.sitePackages !== layout.sitePackages) {
     throw new Error("Interpreter does not match the selected macOS mise CPython layout.");
   }
-  if (!probe.bundle) throw new Error("The fixed Nix CA bundle is missing, untrusted or unusable.");
+  if (command === "apply" && !probe.bundle) {
+    throw new Error("The fixed Nix CA bundle is missing, untrusted or unusable.");
+  }
 
   const files = startupFiles(layout);
   const missing = files.filter((file) => !installed(file));

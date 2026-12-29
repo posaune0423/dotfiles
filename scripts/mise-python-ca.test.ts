@@ -129,7 +129,7 @@ test("a venv target is independent of base and other venvs, with its existing st
   });
 });
 
-test("untrusted targets and CA bundles stop before writes", () => {
+test("untrusted targets stop before writes", () => {
   withInstall((f) => {
     for (const invalid of ["", "latest", "/tmp/3.15.2", "../3.15.2", "3.15"]) {
       expect(() => manage("apply", invalid, f.options)).toThrow("Usage");
@@ -149,9 +149,6 @@ test("untrusted targets and CA bundles stop before writes", () => {
     ]) {
       expect(() => manage("apply", version, { ...f.options, probe: () => metadata })).toThrow("Interpreter does not match");
     }
-    expect(() => manage("apply", version, {
-      ...f.options, probe: () => ({ ...f.metadata, bundle: false }),
-    })).toThrow("fixed Nix CA bundle");
     symlinkSync(f.base, join(f.installs, "3.15.4"));
     expect(() => manage("apply", "3.15.4", f.options)).toThrow("Expected a real directory");
     const outside = join(f.root, "foreign-python");
@@ -169,6 +166,18 @@ test("untrusted targets and CA bundles stop before writes", () => {
     expect(() => manage("apply", version, f.options)).toThrow("regular stdlib ssl.py");
     expect(readFileSync(outside, "utf8")).toBe("do not run");
     expect(lstatSync(f.hook, { throwIfNoEntry: false })).toBeUndefined();
+  });
+});
+
+test("a missing or untrusted CA bundle blocks apply but allows status and removal", () => {
+  withInstall((f) => {
+    const unavailable = { ...f.options, probe: () => ({ ...f.metadata, bundle: false }) };
+    expect(() => manage("apply", version, unavailable)).toThrow("fixed Nix CA bundle");
+    expect(manage("status", version, unavailable)).toContain("absent");
+    expect(manage("apply", version, f.options)).toContain("installed");
+    expect(manage("status", version, unavailable)).toContain("installed");
+    expect(manage("remove", version, unavailable)).toContain("removed");
+    expect(manage("status", version, unavailable)).toContain("absent");
   });
 });
 
@@ -244,17 +253,23 @@ test("the .pth activates the absolute module path without hiding existing startu
     const script = `
 import builtins
 import os
+import re
 import site
 import sys
+from importlib.machinery import PathFinder
+from pathlib import Path
 
 project, base, prefix, packages, module_path, matching = sys.argv[1:]
+ssl_path = os.path.realpath(PathFinder.find_spec("ssl").origin)
 # Keep project decoys first and the fixture startup hooks ahead of system ones.
 sys.path[:0] = [project, packages, os.path.dirname(packages)]
+original = sys.platform, sys.base_prefix, sys.prefix
 sys.platform = "darwin"
 sys.base_prefix = base
 sys.prefix = prefix if matching == "yes" else base
 before = dict(os.environ)
 site.addsitedir(packages)
+sys.platform, sys.base_prefix, sys.prefix = original
 name = "_dotfiles_mise_python_ca"
 if matching == "yes":
     assert sys.modules[name].__file__ == module_path
@@ -267,6 +282,31 @@ site.execusercustomize()
 assert sys.modules["sitecustomize"].__file__ == os.path.join(packages, "sitecustomize.py")
 assert sys.modules["usercustomize"].__file__ == os.path.join(packages, "usercustomize.py")
 assert builtins.site_count == builtins.user_count == 1
+
+if matching == "yes":
+    # Use this interpreter's stdlib and a single CA in the temporary fixture.
+    sys.path.remove(project)
+    hook = sys.modules[name]
+    hook._STDLIB = os.path.dirname(ssl_path)
+    import ssl
+    assert os.path.realpath(ssl.__file__) == ssl_path
+    default_path = ssl.get_default_verify_paths().openssl_cafile
+    pem = re.search(rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", Path(default_path).read_bytes(), re.S).group()
+    fixed = Path(prefix, "fixture-ca.pem")
+    fixed.write_bytes(pem + bytes([10]))
+    hook._nix_bundle = lambda: str(fixed)
+    expected = {ssl.PEM_cert_to_DER_cert(pem.decode("ascii"))}
+    for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+        os.environ.pop(key, None)
+    clean = dict(os.environ)
+    assert set(ssl.create_default_context().get_ca_certs(binary_form=True)) == expected
+    assert dict(os.environ) == clean
+
+    os.environ["SSL_CERT_FILE"] = default_path
+    explicit = set(ssl.create_default_context(cafile=default_path).get_ca_certs(binary_form=True))
+    assert explicit != expected
+    assert set(ssl.create_default_context().get_ca_certs(binary_form=True)) == explicit
+    assert os.environ["SSL_CERT_FILE"] == default_path
 `;
     for (const matching of ["yes", "no"]) {
       const result = Bun.spawnSync([
