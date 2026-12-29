@@ -61,6 +61,16 @@ jobs:
           test ! -L /etc/shells.before-nix-darwin
           sudo mv /etc/shells /etc/shells.before-nix-darwin
 
+      - name: Back up conflicting runner configuration
+        run: |
+          mkdir "$RUNNER_TEMP/runner-home-backup"
+          for name in .bash_profile .gitconfig .config/karabiner; do
+            if [ -e "$HOME/$name" ] || [ -L "$HOME/$name" ]; then
+              mkdir -p "$RUNNER_TEMP/runner-home-backup/$(dirname "$name")"
+              mv "$HOME/$name" "$RUNNER_TEMP/runner-home-backup/$name"
+            fi
+          done
+
       - name: Run the README command
         run: |
           PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \

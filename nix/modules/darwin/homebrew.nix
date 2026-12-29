@@ -1,9 +1,10 @@
 # Homebrew installs only what .config/homebrew/Brewfile declares: App Store apps
 # and what cannot come from nix/tools.nix or nix/apps.nix.
-{ config, lib, ... }:
+{ config, lib, pkgs, ... }:
 let
   brewfile = builtins.readFile ../../../.config/homebrew/Brewfile;
-  inherit (config.dotfiles) stages;
+  inherit (config.dotfiles) checkout homeDirectory stages username;
+  karabiner = config.home-manager.users.${username}.dotfiles.links.".config/karabiner";
   # What Nix installs instead once a stage is on. Homebrew must not install a second one.
   seeds = lib.importJSON ../../packages/seeds.json;
   replaced =
@@ -17,6 +18,13 @@ let
   );
 in
 {
+  system.activationScripts.homebrew.text = lib.mkBefore ''
+    /usr/bin/sudo -u ${lib.escapeShellArg username} \
+      ${pkgs.runtimeShell} ${../../../scripts/prepare-karabiner-link.sh} \
+      ${lib.escapeShellArg "${homeDirectory}/.config"} ${lib.escapeShellArg "${checkout}/${karabiner}"} \
+      ${pkgs.coreutils}/bin/ln
+  '';
+
   homebrew = {
     enable = true;
     onActivation = {
