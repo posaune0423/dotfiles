@@ -30,7 +30,10 @@ const setupEnv = {
   GIT_CONFIG_NOSYSTEM: "1",
 };
 const payloads = ["install.sh", "install.ps1", "scripts/setup-release.ts", "scripts/setup-dotagents.ts",
-  "scripts/install-unix.sh", "scripts/install-windows.ps1", "scripts/windows.winget"];
+  "scripts/install-unix.sh", "scripts/install-windows.ps1", "scripts/windows.winget",
+  "scripts/check-drift.ts", "scripts/check-drift/clone.ts", "scripts/check-drift/commands.ts",
+  "scripts/check-drift/host.ts", "scripts/check-drift/inventory.ts", "scripts/check-drift/plist.ts",
+  "scripts/check-drift/settings.ts"];
 
 function run(argv: string[], cwd: string): string {
   const result = Bun.spawnSync(argv, { cwd, env: { ...process.env, ...setupEnv } });
@@ -70,6 +73,8 @@ beforeAll(() => {
     'appendFileSync(process.env.CALLS!, "hook checked\\n");\n' +
     'if (!Bun.file(new URL("../../node_modules/setup-marker", import.meta.url)).size) process.exit(1);\n');
   write(agentRepo, "package.json", '{"name":"dotagents-fixture"}\n');
+  write(agentRepo, "bunfig.toml", 'preload = ["./setup-preload.ts"]\n');
+  write(agentRepo, "setup-preload.ts", 'import { appendFileSync } from "node:fs"; appendFileSync(process.env.CALLS!, "preload ran\\n");\n');
   write(agentRepo, "bun.lock", '{"lockfileVersion":1,"workspaces":{"":{"name":"dotagents-fixture"}},"packages":{}}\n');
   agentsRevision = commit(agentRepo, "test: create synthetic dotagents");
   const tree = Bun.spawnSync(["git", "ls-tree", "-rz", "--full-tree", agentsRevision], { cwd: agentRepo }).stdout;
@@ -86,6 +91,14 @@ beforeAll(() => {
     }
   }
   write(repo, "scripts/agent-clis.sh", '#!/bin/sh\nprintf "agents %s\\n" "$*" >> "$CALLS"\n');
+  write(repo, "scripts/test-overwrite.ts", `import * as drift from "./check-drift";
+const decision = drift.confirmSetupOverwrite({
+  findings: [{ area: "settings", state: "drift", overwritten: true, text: "KeyRepeat differs" }],
+  scope: "fixture",
+});
+if (decision.text) console.error(decision.text);
+process.exit(decision.go ? 0 : 1);
+`);
   revision = commit(repo, "test: create the candidate setup release");
   run([process.execPath, "scripts/setup-release.ts", "--candidate", revision, release], repo);
   write(repo, "fixture", "new release\n");
@@ -138,6 +151,16 @@ esac`);
   command("sha256sum", `case "$1" in */Homebrew.pkg.unchecked) printf '%s  %s\\n' '${brewHash}' "$1";; *) exec ${shaProgram} "$@";; esac`);
   command("bun", `if [ "$1" = install ]; then
   echo 'agent dependencies' >> "$CALLS"
+  if [ "\${CHECK_BUN_CONFIG:-}" = 1 ]; then
+    (
+      shift 3
+      probe=$(mktemp -d)
+      printf '{"name":"setup-probe","scripts":{"postinstall":"echo unexpected lifecycle"}}\\n' > "$probe/package.json"
+      printf 'invalid =\\n' > "$probe/bunfig.toml"
+      "${process.execPath}" install --cwd "$probe" "$@" > "$probe/install.log"
+      if grep -q 'unexpected lifecycle' "$probe/install.log"; then exit 1; fi
+    )
+  fi
   mkdir -p "$3/node_modules"
   echo ok > "$3/node_modules/setup-marker"
   mkdir -p "$3/node_modules/setup-dependency"
@@ -154,16 +177,25 @@ fi`);
     case "$2" in
       .#build) if [ "\${FAIL_BUILD:-}" = 1 ]; then exit 99; fi ;;
       .#apply)
+        if [ "\${EXISTING_MAC_SETTINGS:-}" = 1 ] && [ "\${4:-}" = --confirm-overwrite ]; then
+          "${process.execPath}" --config=/dev/null scripts/test-overwrite.ts
+        fi
         if [ "\${FAIL_APPLY:-}" = 1 ]; then exit 98; fi
+        echo activated >> "$CALLS"
         test -f "$PWD/scripts/install-unix.sh" ;;
     esac ;;
 esac`);
-  const env = { ...setupEnv, HOME: home, TMPDIR: temp, PATH: `${bin}:/usr/bin:/bin`, USER: "fixture",
+  const env = { ...setupEnv, HOME: home, XDG_CONFIG_HOME: join(testRoot, "config"), TMPDIR: temp,
+    PATH: `${bin}:/usr/bin:/bin`, USER: "fixture",
     TEST_SYSTEM_GENERATION: join(testRoot, "system-generation"),
     REPO: repo, RELEASE: release, CALLS: calls, DOTFILES_REPOSITORY: repo, DOTFILES_AGENTS_REPOSITORY: agentRepo };
-  const start = (extra: Record<string, string> = {}, entry = shellLaunch) => Bun.spawnSync(["/bin/sh", "-c", entry], {
-    env: { ...env, ...extra }, stdin: "ignore",
-  });
+  const start = (extra: Record<string, string> = {}, entry = shellLaunch, answer?: string) => {
+    const command = ["/bin/sh", "-c", entry];
+    return Bun.spawnSync(answer === undefined ? command :
+      ["/usr/bin/python3", join(root, "scripts/setup-test-terminal.py"), answer, ...command], {
+      cwd: testRoot, env: { ...env, ...extra }, stdin: "ignore", timeout: 15_000,
+    });
+  };
   return { start, home, env, calls, dotfiles, agents };
 }
 
@@ -294,10 +326,40 @@ describe("the new README command", () => {
       const result = fixture.start();
       expect(result.exitCode).toBe(0);
       const overwrite = system === "Darwin" && !alreadyApplied;
-      expect(readFileSync(fixture.calls, "utf8").includes(".#apply -- --overwrite")).toBe(overwrite);
+      expect(readFileSync(fixture.calls, "utf8").includes(".#apply -- --confirm-overwrite")).toBe(overwrite);
       expect(result.stdout.toString().includes("overwrite settings you changed by hand")).toBe(overwrite);
     }
   }, 20_000);
+
+  for (const answer of ["yes", "no", "", undefined]) {
+    test(`first Mac apply with existing settings and consent ${JSON.stringify(answer)}`, () => {
+      const fixture = setupFixture("Darwin");
+      const result = fixture.start({ EXISTING_MAC_SETTINGS: "1" }, shellLaunch, answer);
+      const output = result.stdout.toString() + result.stderr.toString();
+      expect(result.exitCode).toBe(answer === "yes" ? 0 : 1);
+      expect(readFileSync(fixture.calls, "utf8").includes("activated")).toBe(answer === "yes");
+      expect(output.includes("Go on? [y/N]")).toBe(answer !== undefined);
+      if (answer === undefined) expect(output).toContain("run setup from a terminal");
+    }, 20_000);
+  }
+
+  test("setup never runs the caller's or dotagents' Bun preload", () => {
+    const fixture = setupFixture();
+    write(dirname(fixture.home), "bunfig.toml", 'preload = ["./setup-preload.ts"]\n');
+    copyFileSync(join(agentRepo, "setup-preload.ts"), join(dirname(fixture.home), "setup-preload.ts"));
+    expect(fixture.start().exitCode).toBe(0);
+    const calls = readFileSync(fixture.calls, "utf8");
+    expect(calls).toContain("hook checked");
+    expect(calls).not.toContain("preload ran");
+  });
+
+  test("dependency installs do not read a user Bun configuration", () => {
+    const fixture = setupFixture();
+    write(fixture.home, ".bunfig.toml", "invalid =\n");
+    write(fixture.env.XDG_CONFIG_HOME, ".bunfig.toml", "invalid =\n");
+    const result = fixture.start({ CHECK_BUN_CONFIG: "1" });
+    expect({ code: result.exitCode, error: result.stderr.toString() }).toEqual({ code: 0, error: "" });
+  });
 
   test("Claude preferences and extra hooks survive a repeat, while missing or changed hooks stop it", () => {
     const fixture = setupFixture();

@@ -150,7 +150,7 @@ if (mode === "--check") {
       (source !== dependencies && !sameDependencies(modules, join(dependencies!, "node_modules")))) {
     throw new Error("dotagents dependencies differ from a clean install. Move node_modules aside, run bun install --frozen-lockfile --ignore-scripts in that checkout, and retry.");
   }
-  const result = Bun.spawnSync([process.execPath, "--no-env-file", "--no-install", join(source, "claude/hooks/fix-ja-typography.ts"), "codex"], {
+  const result = Bun.spawnSync([process.execPath, "--config=/dev/null", "--no-env-file", "--no-install", join(source, "claude/hooks/fix-ja-typography.ts"), "codex"], {
     cwd: source,
     stdin: "ignore",
     stderr: "inherit",

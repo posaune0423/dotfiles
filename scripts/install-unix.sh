@@ -260,7 +260,7 @@ main() {
   export NIX_CONFIG="experimental-features = nix-command flakes"
   bun="$(nix shell --inputs-from "$dotfiles_source" nixpkgs#bun --command sh -c 'command -v bun')"
   export PATH="$(dirname "$bun"):$PATH"
-  "$bun" --no-env-file --no-install "$dotfiles_source/scripts/setup-dotagents.ts" --check-targets "$AGENTS" "$agents_source"
+  "$bun" --config=/dev/null --no-env-file --no-install "$dotfiles_source/scripts/setup-dotagents.ts" --check-targets "$AGENTS" "$agents_source"
   dependency_source="$agents_source"
   if [ -z "$AGENTS_PARTIAL" ]; then
     # Reproduce the locked install without reading the existing clone's ignored dependencies.
@@ -268,9 +268,13 @@ main() {
     mkdir "$dependency_source"
     cp "$agents_source/package.json" "$agents_source/bun.lock" "$dependency_source/"
   fi
-  BUN_INSTALL_CACHE_DIR="$WORK/bun-cache" step "dotagents dependencies" \
-    "$bun" install --cwd "$dependency_source" --frozen-lockfile --ignore-scripts
-  "$bun" --no-env-file --no-install "$dotfiles_source/scripts/setup-dotagents.ts" --check "$AGENTS" "$agents_source" "$dependency_source"
+  # An explicit config replaces bunfig.toml in the checkout. Isolate HOME and
+  # XDG_CONFIG_HOME too, because Bun install loads the global config separately.
+  mkdir "$WORK/bun-home"
+  step "dotagents dependencies" env HOME="$WORK/bun-home" XDG_CONFIG_HOME="$WORK/bun-home" \
+    BUN_INSTALL_CACHE_DIR="$WORK/bun-cache" "$bun" install --cwd "$dependency_source" \
+    --config=/dev/null --no-env-file --frozen-lockfile --ignore-scripts
+  "$bun" --config=/dev/null --no-env-file --no-install "$dotfiles_source/scripts/setup-dotagents.ts" --check "$AGENTS" "$agents_source" "$dependency_source"
 
   if [ -n "$PARTIAL" ]; then
     publish_clone "$PARTIAL" "$CLONE"
@@ -286,11 +290,11 @@ main() {
   step "build" nix run '.#build'
   if [ "$SYSTEM" = Darwin ] || [ -e /etc/NIXOS ]; then need_sudo; fi
   if [ "$overwrite" = 1 ]; then
-    step "apply" nix run '.#apply' -- --overwrite
+    step "apply" nix run '.#apply' -- --confirm-overwrite
   else
     step "apply" nix run '.#apply'
   fi
-  step "agent links and hooks" "$bun" --no-env-file --no-install scripts/setup-dotagents.ts --link "$AGENTS"
+  step "agent links and hooks" "$bun" --config=/dev/null --no-env-file --no-install scripts/setup-dotagents.ts --link "$AGENTS"
   step "agent CLI check" sh scripts/agent-clis.sh --check
   echo "[ok] done. Open a new terminal. Manual steps: $CLONE/docs/manual-steps.md"
 }

@@ -24,7 +24,8 @@
 
 - `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、同じコマンドをもう一度実行します。
 - 既存ファイルとの競合で止まったら、表示されたファイルを別の場所に退避し、同じ版のセットアップを再実行します。必要な設定はセットアップ後に取り込みます。
-- Homebrewのアプリ取得が404で止まったら、`brew update`で配布先の情報を更新し、同じ版のセットアップを再実行します。
+- 初回の有効化で上書きする設定が見つかったら、表示された値を確認し、上書きしてよければターミナルで`y`を入力します。
+- Homebrewのアプリ取得が404で止まったら、`/opt/homebrew/bin/brew update`で配布先の情報を更新し、同じ版のセットアップを再実行します。
 - アプリの管理を許可するか聞かれたら、ターミナルに許可します。
 - `stages.seedApps`を有効にする場合は、clone先で `nix shell --inputs-from . nixpkgs#bun -c bun scripts/nix-bump.ts seeds` を実行してからビルドして切り替えます。`[fail] ... was not placed`と出たアプリは、`just update seed/<名前>`で版を上げてからやり直します([詳しく](seed-apps.md))。
 - 次からは`just build`と`just apply`が使えます。
