@@ -235,6 +235,7 @@ test("the .pth activates the absolute module path without hiding existing startu
     for (const filename of [moduleFilename, "ssl.py"]) {
       writeFileSync(join(project, filename), 'raise AssertionError("project code ran")\n');
     }
+    writeFileSync(join(selected.sitePackages, "..", "sitecustomize.py"), "# Ambient startup hook\n");
     writeFileSync(join(selected.sitePackages, "sitecustomize.py"),
       "import builtins\nbuiltins.site_count = getattr(builtins, 'site_count', 0) + 1\n");
     writeFileSync(join(selected.sitePackages, "usercustomize.py"),
@@ -247,7 +248,8 @@ import site
 import sys
 
 project, base, prefix, packages, module_path, matching = sys.argv[1:]
-sys.path.insert(0, project)
+# Keep project decoys first and the fixture startup hooks ahead of system ones.
+sys.path[:0] = [project, packages, os.path.dirname(packages)]
 sys.platform = "darwin"
 sys.base_prefix = base
 sys.prefix = prefix if matching == "yes" else base
@@ -262,6 +264,8 @@ assert "ssl" not in sys.modules
 assert dict(os.environ) == before
 site.execsitecustomize()
 site.execusercustomize()
+assert sys.modules["sitecustomize"].__file__ == os.path.join(packages, "sitecustomize.py")
+assert sys.modules["usercustomize"].__file__ == os.path.join(packages, "usercustomize.py")
 assert builtins.site_count == builtins.user_count == 1
 `;
     for (const matching of ["yes", "no"]) {
