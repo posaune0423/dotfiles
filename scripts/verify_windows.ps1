@@ -59,7 +59,11 @@ function Get-Settings {
     ) -join ', '
 }
 
-function Get-Links { (wsl.exe --distribution dotfiles -- bash -c "find ~ -path ~/ghq -prune -o -path ~/.cache -prune -o -type l -printf '%p %l\n' | sort | sha256sum") -join '' }
+function Get-Links {
+    $links = wsl.exe --distribution dotfiles -- bash -c "set -o pipefail; find ~ -path ~/ghq -prune -o -path ~/.cache -prune -o -type l -printf '%p %l\n' | sort"
+    if ($LASTEXITCODE -ne 0 -or -not $links) { throw 'could not list WSL links' }
+    return $links
+}
 function Show-Disk { Get-PSDrive -PSProvider FileSystem | ForEach-Object { Write-Host ('[disk] {0}: {1:n0} GB free' -f $_.Name, ($_.Free / 1GB)) } }
 
 Write-Host '== a machine that has nothing right'
@@ -182,12 +186,12 @@ if ($Part -eq 'windows') {
     Assert 'the installed clone is at the requested commit' ($LASTEXITCODE -eq 0 -and $head -ceq $Revision) $head
     wsl.exe --distribution dotfiles -- bash -lc 'cd ~/ghq/github.com/posaune0423/dotfiles && git status --short --branch && sh scripts/verify_https.sh' | Out-Host
     Assert 'python3, node, curl, and git reach HTTPS from every shell' ($LASTEXITCODE -eq 0) $LASTEXITCODE
-    $links = Get-Links
-
     $agentsHead = (wsl.exe --distribution dotfiles -- sh -c 'git -C ~/ghq/github.com/posaune0423/dotagents rev-parse HEAD') -join ''
     Assert 'the WSL agent checkout stayed on its release pin' ($LASTEXITCODE -eq 0 -and $agentsHead -ceq $Manifest.dotagents.revision) $agentsHead
     wsl.exe --distribution dotfiles -- bash -lc 'claude --version && codex --version && test -L ~/.codex/hooks.json && test -L ~/.claude/hooks'
     Assert 'the agent CLIs and hooks are available in WSL' ($LASTEXITCODE -eq 0) $LASTEXITCODE
+    # The login-shell CLI checks can create their own temporary links.
+    $links = @(Get-Links)
 }
 
 Write-Host '== a second time'
@@ -215,7 +219,8 @@ if ($Part -eq 'windows') {
     Assert 'the short lock timeout was kept' ($Code -eq 0 -and (Get-Value $Desktop ScreenSaveTimeOut) -eq '600') $Code
     Assert 'the existing saver was kept and secured' ((Get-Value $Desktop SCRNSAVE.EXE) -eq $customSaver -and (Get-Value $Desktop ScreenSaverIsSecure) -eq '1')
 } else {
-    Assert 'the links in Linux are the same' ((Get-Links) -eq $links)
+    $changedLinks = @(Compare-Object -ReferenceObject $links -DifferenceObject @(Get-Links) -CaseSensitive)
+    Assert 'the links in Linux are the same' ($changedLinks.Count -eq 0) ($changedLinks | Out-String)
     wsl.exe --distribution dotfiles -- sudo -n true
     Assert 'the Linux sudo policy was restored' ($LASTEXITCODE -eq 0) $LASTEXITCODE
 }

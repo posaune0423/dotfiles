@@ -22,6 +22,9 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
+      - name: Refresh the hosted runner's Homebrew metadata
+        run: brew update --force
+
       - name: Record the runner image's inventory
         run: bun --no-env-file scripts/check-drift.ts --snapshot-runner-inventory > "$RUNNER_TEMP/runner-inventory.json"
 
