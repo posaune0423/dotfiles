@@ -138,9 +138,12 @@ snapshot() {
 }
 
 start() {
+  local begin
+  begin="$(date +%s)"
   PATH="/setup/bin:$PATH" SETUP_FIXTURE_ASSETS=/setup/assets \
     SETUP_FIXTURE_REVISION="$(cat /setup/commit)" DOTFILES_REPOSITORY=file:///tmp/dotfiles.git \
-    sh /setup/command < /dev/null
+    sh /setup/command < /dev/null || return $?
+  printf '[time] whole setup: %s seconds\n' "$(($(date +%s) - begin))"
 }
 
 same_again() {

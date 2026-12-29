@@ -15,7 +15,7 @@ permissions:
 
 # One run at a time. A newer one takes the place of the one that waits.
 concurrency:
-  group: system
+  group: ${{ github.ref == 'refs/heads/main' && 'system' || format('system-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:

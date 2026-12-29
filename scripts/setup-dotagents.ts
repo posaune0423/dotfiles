@@ -1,5 +1,6 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 
 const [mode, checkout, source = checkout, dependencies] = process.argv.slice(2);
 if (!process.env.HOME || !checkout || !source || !["--check-targets", "--check", "--link"].includes(mode) ||
@@ -100,7 +101,9 @@ if (stat(botRoot)?.isDirectory()) {
 }
 
 const settings = homePath(".claude/settings.json");
-const template: { hooks?: Record<string, unknown> } = JSON.parse(readFileSync(join(source, "claude/settings.template.json"), "utf8"));
+type ClaudeHookGroup = { matcher?: string; hooks: { type: string; command?: string }[] };
+type ClaudeSettings = { hooks?: Record<string, ClaudeHookGroup[]> };
+const template: ClaudeSettings = JSON.parse(readFileSync(join(source, "claude/settings.template.json"), "utf8"));
 const codex: { hooks?: Record<string, unknown> } = JSON.parse(readFileSync(join(source, "codex/hooks.json"), "utf8"));
 for (const [tool, hooks] of [["Claude Code", template.hooks], ["Codex", codex.hooks]] as const) {
   if (!hooks || !Array.isArray(hooks.PreToolUse) || !hooks.PreToolUse.length) {
@@ -111,7 +114,26 @@ for (const [tool, hooks] of [["Claude Code", template.hooks], ["Codex", codex.ho
 const hookSettings = JSON.stringify({ hooks: template.hooks }, null, 2) + "\n";
 checkParent(settings);
 const settingsStat = stat(settings);
-if (settingsStat && (!settingsStat.isFile() || readFileSync(settings, "utf8") !== hookSettings)) conflict(settings);
+if (settingsStat) {
+  if (!settingsStat.isFile()) conflict(settings);
+  let current: ClaudeSettings | null;
+  try {
+    current = JSON.parse(readFileSync(settings, "utf8"));
+  } catch {
+    throw new Error(`Claude Code settings at ${settings} could not be read as JSON. Fix the file and retry. The file was left as-is.`);
+  }
+  for (const [event, groups] of Object.entries(template.hooks!)) {
+    const registered = current?.hooks?.[event];
+    for (const { matcher, hooks } of groups) {
+      const matching = Array.isArray(registered) ? registered.flatMap((group) =>
+        group && group.matcher === matcher && Array.isArray(group.hooks) ? group.hooks : []) : [];
+      for (const hook of hooks) {
+        if (matching.some((candidate) => isDeepStrictEqual(candidate, hook))) continue;
+        throw new Error(`Claude Code settings at ${settings} have a missing or changed ${event} hook (matcher ${JSON.stringify(matcher ?? "")}, ${hook.command ?? hook.type}). Restore that hook from claude/settings.template.json in the pinned dotagents commit shown in the setup plan and retry. The file was left as-is.`);
+      }
+    }
+  }
+}
 
 for (const [name, relative] of links) {
   const destination = homePath(name);

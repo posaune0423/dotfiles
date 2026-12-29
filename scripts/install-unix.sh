@@ -128,8 +128,20 @@ check_clone() {
     fail "cannot verify the existing checkout at $directory; kept it as-is"
   actual_revision="$(safe_git -C "$directory" rev-parse --verify 'HEAD^{commit}')" ||
     fail "cannot read the revision at $directory; kept it as-is"
-  [ "$actual_revision" = "$wanted" ] ||
-    fail "$directory is at $actual_revision; this release requires $wanted. The existing checkout was left as-is."
+  if [ "$actual_revision" != "$wanted" ]; then
+    printf '[fail] %s is at %s; this release requires %s. The existing checkout was left as-is.\n' \
+      "$directory" "$actual_revision" "$wanted" >&2
+    if [ "$directory" = "$CLONE" ]; then
+      release_url="https://github.com/posaune0423/dotfiles/releases/download/setup-$actual_revision"
+      printf 'To resume unfinished setup, run the release for this checkout if it was published:\n' >&2
+      printf '  curl -fsSL %s/install.sh | sh\n' "$release_url" >&2
+      printf '  Windows PowerShell: irm %s/install.ps1 | iex\n' "$release_url" >&2
+      printf 'If setup already finished, review your local changes, then run git pull --ff-only, just build, and just apply in the dotfiles checkout.\n' >&2
+    elif [ "$directory" = "$AGENTS" ]; then
+      printf 'Review and save any local changes, then restore the dotagents commit shown above and retry this release.\n' >&2
+    fi
+    exit 1
+  fi
   safe_git -C "$directory" ls-tree -rz --full-tree "$wanted" > "$WORK/tree"
   [ "$(checksum "$WORK/tree")" = "$expected_tree" ] || fail "unexpected Git tree at $directory"
   changes="$(safe_git -C "$directory" status --porcelain --untracked-files=all)"
@@ -167,8 +179,10 @@ plan() {
   printf '  - use dotagents at %s (%s), register agent hooks and link rules and skills\n' "$AGENTS_REVISION" "$AGENTS"
   echo "  - install the verified Claude Code and Codex CLI releases if missing"
   echo "  - build, check, and apply the Nix configuration (downloads several GB)"
-  if [ "$SYSTEM" = Darwin ]; then
-    echo "    On first setup this applies the repository's macOS defaults."
+  if [ "$overwrite" = 1 ]; then
+    echo "    This will overwrite settings you changed by hand when this repository declares a value."
+  elif [ "$SYSTEM" = Darwin ]; then
+    echo "    This activates the macOS system using sudo."
   elif [ -e /etc/NIXOS ]; then
     echo "    This activates the NixOS system using sudo."
   else
@@ -216,6 +230,8 @@ main() {
   if exists "$AGENTS"; then check_clone "$AGENTS" "$AGENTS_REVISION" "$AGENTS_TREE"; fi
   packages=
   if [ "$SYSTEM" = Linux ]; then packages="$(missing_packages | xargs)"; fi
+  overwrite=0
+  if [ "$SYSTEM" = Darwin ] && [ ! -e /run/current-system ]; then overwrite=1; fi
   plan
 
   if [ "$SYSTEM" = Darwin ] && ! xcode-select -p > /dev/null 2>&1; then
@@ -269,7 +285,7 @@ main() {
   export DOTFILES_BUILD_DIR="$WORK/build"
   step "build" nix run '.#build'
   if [ "$SYSTEM" = Darwin ] || [ -e /etc/NIXOS ]; then need_sudo; fi
-  if [ "$SYSTEM" = Darwin ] && [ ! -e /run/current-system ]; then
+  if [ "$overwrite" = 1 ]; then
     step "apply" nix run '.#apply' -- --overwrite
   else
     step "apply" nix run '.#apply'

@@ -11,11 +11,15 @@ const caseInsensitive = existsSync(join(work, "CASE-PROBE"));
 const repo = join(work, "dotfiles");
 const agentRepo = join(work, "dotagents");
 const release = join(work, "release");
+const nextRelease = join(work, "next-release");
 const readme = readFileSync(join(root, "README.md"), "utf8");
 const shellLaunch = /^\x60\x60\x60sh\n([^\n]+)\n\x60\x60\x60/m.exec(readme)?.[1] ?? "";
 let revision: string;
 let oldRevision: string;
 let agentsRevision: string;
+let nextRevision: string;
+const requiredHook = { type: "command", command: "echo required", timeout: 2 };
+const requiredGroup = { matcher: "^Bash$", hooks: [requiredHook] };
 const setupEnv = {
   HOME: work,
   XDG_CONFIG_HOME: join(work, "config"),
@@ -55,7 +59,7 @@ beforeAll(() => {
   }
   for (const name of ["claude/CLAUDE.md", "codex/AGENTS.md"]) write(agentRepo, name, "# Fixture\n");
   for (const name of ["claude/settings.template.json", "codex/hooks.json"]) {
-    write(agentRepo, name, '{"hooks":{"PreToolUse":[{}]}}\n');
+    write(agentRepo, name, JSON.stringify({ hooks: { PreToolUse: [requiredGroup] } }));
   }
   write(agentRepo, "bots/manifest.json", '{"bots":[{"id":"fixture-bot","skills":[{"name":"test-skill"}]}]}\n');
   write(agentRepo, ".gitignore", "node_modules/\n");
@@ -74,11 +78,19 @@ beforeAll(() => {
   write(repo, "scripts/setup-dotagents-pin.json", JSON.stringify({ revision: agentsRevision, treeSha256: sha256(tree) }));
   for (const name of payloads) {
     mkdirSync(dirname(join(repo, name)), { recursive: true });
-    copyFileSync(join(root, name), join(repo, name));
+    if (name === "scripts/install-unix.sh") {
+      // Select the macOS system state without reading the runner's real generation.
+      write(repo, name, readFileSync(join(root, name), "utf8").replaceAll("/run/current-system", '"$TEST_SYSTEM_GENERATION"'));
+    } else {
+      copyFileSync(join(root, name), join(repo, name));
+    }
   }
   write(repo, "scripts/agent-clis.sh", '#!/bin/sh\nprintf "agents %s\\n" "$*" >> "$CALLS"\n');
   revision = commit(repo, "test: create the candidate setup release");
   run([process.execPath, "scripts/setup-release.ts", "--candidate", revision, release], repo);
+  write(repo, "fixture", "new release\n");
+  nextRevision = commit(repo, "test: publish a newer setup release");
+  run([process.execPath, "scripts/setup-release.ts", "--candidate", nextRevision, nextRelease], repo);
 });
 afterAll(() => rmSync(work, { recursive: true, force: true }));
 
@@ -112,7 +124,9 @@ case "$url" in
   https://github.com/posaune0423/dotfiles/releases/latest/download/install.sh)
     if [ "\${FETCH_MODE:-}" = unreachable ]; then echo 'curl: (22) not found' >&2; exit 22; fi
     cat "$RELEASE/install.sh" ;;
-  https://raw.githubusercontent.com/posaune0423/dotfiles/${revision}/scripts/install-unix.sh)
+  https://github.com/posaune0423/dotfiles/releases/download/setup-${revision}/install.sh)
+    cat "${release}/install.sh" ;;
+  https://raw.githubusercontent.com/posaune0423/dotfiles/${revision}/scripts/install-unix.sh | https://raw.githubusercontent.com/posaune0423/dotfiles/${nextRevision}/scripts/install-unix.sh)
     cp "$REPO/scripts/install-unix.sh" "$target"
     if [ "\${FETCH_MODE:-}" = corrupt ]; then echo tampered >> "$target"; fi ;;
   https://github.com/Homebrew/brew/releases/download/*/Homebrew.pkg)
@@ -135,16 +149,19 @@ fi`);
   command("nix", `case "$1" in
   shell) command -v bun ;;
   run)
-    echo "$2" >> "$CALLS"
+    echo "$*" >> "$CALLS"
     test -d "$DOTFILES_BUILD_DIR" || mkdir -p "$DOTFILES_BUILD_DIR"
     case "$2" in
       .#build) if [ "\${FAIL_BUILD:-}" = 1 ]; then exit 99; fi ;;
-      .#apply) test -f "$PWD/scripts/install-unix.sh" ;;
+      .#apply)
+        if [ "\${FAIL_APPLY:-}" = 1 ]; then exit 98; fi
+        test -f "$PWD/scripts/install-unix.sh" ;;
     esac ;;
 esac`);
   const env = { ...setupEnv, HOME: home, TMPDIR: temp, PATH: `${bin}:/usr/bin:/bin`, USER: "fixture",
+    TEST_SYSTEM_GENERATION: join(testRoot, "system-generation"),
     REPO: repo, RELEASE: release, CALLS: calls, DOTFILES_REPOSITORY: repo, DOTFILES_AGENTS_REPOSITORY: agentRepo };
-  const start = (extra: Record<string, string> = {}) => Bun.spawnSync(["/bin/sh", "-c", shellLaunch], {
+  const start = (extra: Record<string, string> = {}, entry = shellLaunch) => Bun.spawnSync(["/bin/sh", "-c", entry], {
     env: { ...env, ...extra }, stdin: "ignore",
   });
   return { start, home, env, calls, dotfiles, agents };
@@ -243,6 +260,70 @@ describe("the new README command", () => {
     expect(result.stderr.toString()).toContain("Apple command line tools require approval; run setup from a terminal");
     expect(existsSync(fixture.dotfiles)).toBe(false);
   });
+
+  for (const stage of ["BUILD", "APPLY"] as const) {
+    test(`an interrupted ${stage.toLowerCase()} resumes from the same release after latest advances`, () => {
+      const fixture = setupFixture();
+      expect(fixture.start({ [`FAIL_${stage}`]: "1" }).exitCode).toBe(stage === "BUILD" ? 99 : 98);
+      expect(existsSync(join(fixture.home, ".claude/hooks"))).toBe(false);
+      write(fixture.agents, "user-work", "local changes\n");
+      const result = fixture.start({ RELEASE: nextRelease });
+      expect(result.exitCode).toBe(1);
+      const error = result.stderr.toString();
+      expect(error).toContain(nextRevision);
+      expect(error).toContain("just build");
+      const resume = error.split("\n").map((line) => line.trim()).find((line) => line.startsWith("curl "));
+      expect(resume).toContain(`/releases/download/setup-${revision}/install.sh | sh`);
+      expect(run(["git", "rev-parse", "HEAD"], fixture.dotfiles)).toBe(revision);
+      const blocked = fixture.start({ RELEASE: nextRelease }, resume!);
+      expect(blocked.exitCode).toBe(1);
+      expect(blocked.stderr.toString()).toContain("uncommitted files");
+      expect(readFileSync(join(fixture.agents, "user-work"), "utf8")).toBe("local changes\n");
+      rmSync(join(fixture.agents, "user-work"));
+      const resumed = fixture.start({ RELEASE: nextRelease }, resume!);
+      expect(resumed.stdout.toString()).toContain("[ok] done.");
+      expect(resumed.exitCode).toBe(0);
+      expect(readlinkSync(join(fixture.home, ".claude/hooks"))).toBe(join(fixture.agents, "claude/hooks"));
+    }, 20_000);
+  }
+
+  test("only the macOS overwrite plan warns that hand-edited values will be overwritten", () => {
+    for (const [system, alreadyApplied] of [["Darwin", false], ["Darwin", true], ["Linux", false]] as const) {
+      const fixture = setupFixture(system);
+      if (alreadyApplied) writeFileSync(fixture.env.TEST_SYSTEM_GENERATION, "");
+      const result = fixture.start();
+      expect(result.exitCode).toBe(0);
+      const overwrite = system === "Darwin" && !alreadyApplied;
+      expect(readFileSync(fixture.calls, "utf8").includes(".#apply -- --overwrite")).toBe(overwrite);
+      expect(result.stdout.toString().includes("overwrite settings you changed by hand")).toBe(overwrite);
+    }
+  }, 20_000);
+
+  test("Claude preferences and extra hooks survive a repeat, while missing or changed hooks stop it", () => {
+    const fixture = setupFixture();
+    expect(fixture.start().exitCode).toBe(0);
+    const file = ".claude/settings.json";
+    const extraHook = { type: "command", command: "echo extra" };
+    for (const [group, succeeds] of [
+      [{ ...requiredGroup, hooks: [{ timeout: 2, command: "echo required", type: "command" }, extraHook] }, true],
+      [{ ...requiredGroup, hooks: [extraHook] }, false],
+      [{ ...requiredGroup, hooks: [{ ...requiredHook, timeout: 1 }] }, false],
+    ] as const) {
+      const userSettings = JSON.stringify({
+        model: "fixture-model", permissions: { allow: ["Read"] },
+        hooks: { PreToolUse: [group], SessionStart: [{ hooks: [extraHook] }] },
+      });
+      write(fixture.home, file, userSettings);
+      const result = fixture.start();
+      expect(result.exitCode).toBe(succeeds ? 0 : 1);
+      if (!succeeds) {
+        expect(result.stderr.toString()).toContain("PreToolUse");
+        expect(result.stderr.toString()).toContain("echo required");
+        expect(result.stderr.toString()).toContain("claude/settings.template.json");
+      }
+      expect(readFileSync(join(fixture.home, file), "utf8")).toBe(userSettings);
+    }
+  }, 20_000);
   test("an old, dirty, or assume-unchanged checkout is left untouched", () => {
     const fixture = setupFixture();
     expect(fixture.start().exitCode).toBe(0);
