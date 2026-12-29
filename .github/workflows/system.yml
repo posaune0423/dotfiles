@@ -15,7 +15,7 @@ permissions:
 
 # One run at a time. A newer one takes the place of the one that waits.
 concurrency:
-  group: system
+  group: ${{ github.ref == 'refs/heads/main' && 'system' || format('system-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
@@ -180,10 +180,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: oven-sh/setup-bun@v2
+
       - name: Install, activate, activate again, and roll back in a container
         run: bash scripts/verify_linux_home.sh
 
-  # start/windows.ps1 on a machine that has nothing. WSL 2 needs a virtual machine
+  # Release setup on a machine that has nothing. WSL 2 needs a virtual machine
   # inside the runner, which now and then freezes; the time limit ends that.
   windows-setup:
     name: Set up a clean Windows (${{ matrix.part }})
@@ -198,6 +200,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
 
       - name: Set up, check, and set up again
         shell: powershell

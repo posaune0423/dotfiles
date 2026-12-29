@@ -23,7 +23,7 @@
           ../../scripts/check-drift
         ];
       };
-      checkDrift = "${lib.getExe pkgs.bun} --no-env-file --no-install ${driftScripts}/check-drift.ts";
+      checkDrift = "${lib.getExe pkgs.bun} --config=/dev/null --no-env-file --no-install ${driftScripts}/check-drift.ts";
       prepareCursorLinks = "${lib.getExe pkgs.bun} --no-env-file --no-install ${../../scripts/prepare-cursor-links.ts}";
       app = description: text: {
         type = "app";

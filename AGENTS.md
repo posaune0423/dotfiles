@@ -4,7 +4,7 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
 
 ## Worktree safety
 
-- Check `git status --short --branch`, `git diff`, and `git submodule status` before editing.
+- Check `git status --short --branch` and `git diff` before editing.
   Installed symlinks can make edits to tracked config take effect immediately. Keep unrelated
   changes out of cleanup, resets, formatting, and staging. Before committing, recheck status
   and the staged diff.
@@ -23,10 +23,6 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   If a new app or tool needs a display name or purpose, add it to `scripts/readme-catalog.ts`.
   The inventory check reads the declarations directly with Bun. `just check` and CI
   also compare the Chrome extension rows with `nix-instantiate --eval`.
-- Follow the submodule's own instructions for edits in `dotagents/`. Initialize missing content with
-  `git submodule update --init --recursive`. Commit and review changes in the submodule first.
-  Before an intentional pointer bump, run `git -C dotagents status --short --branch`,
-  `git submodule status`, and inspect `git diff --submodule=log`. Keep unrelated submodule changes out.
 
 ## Shell and app conventions
 
@@ -72,13 +68,10 @@ Edit `AGENTS.md` and keep `CLAUDE.md` symlinked to it so both tools read the sam
   command output. Fix a false alarm in `scripts/check-drift/`. List in `nix/unmanaged.toml` only what
   is deliberately not managed, with a reason, and keep private or work-related names in
   `~/.config/dotfiles-private/unmanaged.toml`. A value it cannot read is `not checked`, never no drift.
-- After changing a file in `start/`, run `bun scripts/start-files.ts --write`. This updates the
-  working-tree dependencies in `start/windows.ps1`. Every download needs a fixed version and a hash.
-  README setup commands use `scripts/start-pins.json` and the Git blobs at those commits. After the
-  new start files land on main and the matching System job succeeds, run
-  `bun scripts/start-files.ts --pin <mac|linux|windows> <System-run-ID>` in a topic branch.
-  The Windows pin requires both Windows and WSL jobs to have run and passed. See [pin maintenance](docs/setup-pins.md).
-- In `start/windows.winget`, add an app only after you compared its publisher and download host, and
+- Regenerate README setup commands with `bun scripts/setup-release.ts --write`. Release assets contain
+  the fixed commits and SHA-256 digests. Prepare release assets from a complete System run on main.
+  See [setup releases](docs/setup-release.md).
+- In `scripts/windows.winget`, add an app only after you compared its publisher and download host, and
   mark what installs for every user with `elevated`. A setting may only make security stricter.
 - Declare links in `nix/modules/home/`. Link recovery reads the same table from a system build.
 - Keep secrets, the macOS account name, and private services out of the flake. Every user can read
@@ -133,7 +126,7 @@ Run the checks that cover the change.
 | Fish completions | `sh scripts/verify_fish_completions.sh` |
 | Flake, tools, or packages | `just check`, `just build`. A pull request builds only the packages that changed; `system.yml` builds everything after the merge. |
 | Linux home, tools, or shells | `bash scripts/verify_linux_home.sh` (Docker, downloads several GB). `system.yml` runs it after the merge and boots NixOS in a VM. |
-| Start commands | `bun test scripts/start-files.test.ts`, then `bash scripts/verify_linux_home.sh` for Linux. PR CI runs `scripts/verify_windows_readme.ps1`. `system.yml` tests Windows and WSL setup after merge. `mac-setup.yml` runs only by hand. |
+| Setup commands | `bun test scripts/setup-release.test.ts scripts/setup-legacy.test.ts`, then `bash scripts/verify_linux_home.sh` for Linux. PR CI runs `scripts/verify_windows_readme.ps1`. `system.yml` tests Windows and WSL setup after merge. `mac-setup.yml` runs only by hand. |
 | HTTPS from every shell, on a machine that is set up | `sh scripts/verify_https.sh` |
 | Drift check | `bun test scripts/check-drift.test.ts`, then `just check-drift` on the Mac |
 | App update check, apply step, or workflow | `bun test scripts/app-update-check.test.ts scripts/app-apply.test.ts`, `sh scripts/verify_app_apply.sh` |
@@ -153,7 +146,6 @@ tests separately. State when a live check was skipped.
 ## Branches and pull requests
 
 - Branch from `main` using `feat/`, `fix/`, or `chore/` and name the branch for the change.
-  Push only topic branches. Scope each PR to one concern and keep submodule work separate unless
-  the PR is for a pointer bump.
+  Push only topic branches. Scope each PR to one concern.
 - Write PR bodies in Japanese with context, changes, user-visible effect, validation, and caveats.
   Preserve CodeRabbit-managed sections when editing a PR. Merge only on explicit request.

@@ -128,6 +128,8 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: oven-sh/setup-bun@v2
+
       - name: Run the README with verified and tampered downloads
         shell: powershell
         run: scripts\verify_windows_readme.ps1
@@ -156,11 +158,11 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Verify version selection, npm downloads, the drift check, and the result job
-        run: bun test scripts/nix-bump.test.ts scripts/npm-tarballs.test.ts scripts/check-drift.test.ts scripts/ci-result.test.ts scripts/start-files.test.ts
+        run: bun test scripts/nix-bump.test.ts scripts/npm-tarballs.test.ts scripts/check-drift.test.ts scripts/ci-result.test.ts scripts/setup-release.test.ts scripts/setup-legacy.test.ts
 
-      - name: Verify the README setup pins and inventory
+      - name: Verify the README setup commands and inventory
         run: |
-          bun scripts/start-files.ts
+          bun scripts/setup-release.ts
           bun scripts/readme-inventory.ts
           bun test scripts/readme-inventory.test.ts
 

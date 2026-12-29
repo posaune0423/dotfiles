@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { appDetails, appName, findApp, toolPurpose } from "./readme-catalog";
 import { nixSettings } from "./readme-nix-settings";
 import { windowsSettings } from "./readme-windows-settings";
-import { generatedSection } from "./start-files";
+import { generatedSection } from "./setup-release";
 
 const root = new URL("../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
@@ -182,7 +182,7 @@ if (typeof mise.settings.auto_install !== "boolean") {
 }
 
 type WindowsResource = { name: string; type: string; properties?: Record<string, unknown> };
-const { resources: windowsResources } = Bun.YAML.parse(read("start/windows.winget")) as { resources: WindowsResource[] };
+const { resources: windowsResources } = Bun.YAML.parse(read("scripts/windows.winget")) as { resources: WindowsResource[] };
 const windowsPackageType = "Microsoft.WinGet/Package";
 const windowsScriptType = "Microsoft.DSC.Transitional/WindowsPowerShellScript";
 for (const { name, type } of windowsResources) {
@@ -212,7 +212,7 @@ const windowsScripts = windowsResources
     return { name, setScript, testScript };
   });
 const windows = windowsSettings(windowsScripts);
-const windowsVersions = read("start/windows.ps1");
+const windowsVersions = read("scripts/install-windows.ps1");
 const wslVersion = required(windowsVersions, /^\$WslVersion = \[version\]'([\d.]+)'/m);
 const ubuntuVersion = required(windowsVersions, /\/ubuntu-([\d.]+)-wsl-arm64\.wsl'/);
 // README describes selected defaults. Existing keys outside that summary are explicit so

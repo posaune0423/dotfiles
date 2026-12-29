@@ -42,9 +42,9 @@ beforeAll(() => {
     "scripts/readme-inventory.ts",
     "scripts/readme-nix-settings.ts",
     "scripts/readme-windows-settings.ts",
-    "scripts/start-files.ts",
-    "start/windows.ps1",
-    "start/windows.winget",
+    "scripts/setup-release.ts",
+    "scripts/install-windows.ps1",
+    "scripts/windows.winget",
   ]) {
     const destination = join(fixture, path);
     mkdirSync(dirname(destination), { recursive: true });
@@ -588,7 +588,7 @@ for (const { name, path, anchor, extra, diagnostic, output } of [
     anchor: "  krunkit\n", extra: "  (builtins.head [ wget ])\n", diagnostic: "nix/tools.nix",
   },
   {
-    name: "an additional Windows DSC script", path: "start/windows.winget", anchor: "resources:\n",
+    name: "an additional Windows DSC script", path: "scripts/windows.winget", anchor: "resources:\n",
     extra: `  - name: Show the full path in the Explorer title bar
     type: Microsoft.DSC.Transitional/WindowsPowerShellScript
     properties:
@@ -598,12 +598,12 @@ for (const { name, path, anchor, extra, diagnostic, output } of [
     diagnostic: "Show the full path in the Explorer title bar",
   },
   {
-    name: "an additional Windows DSC resource type", path: "start/windows.winget", anchor: "resources:\n",
+    name: "an additional Windows DSC resource type", path: "scripts/windows.winget", anchor: "resources:\n",
     extra: "  - name: Another registry setting\n    type: Microsoft.Windows/Registry\n    properties: { keyPath: HKCU/Software/Example }\n",
     diagnostic: "Microsoft.Windows/Registry",
   },
   {
-    name: "an additional command in a known Windows DSC script", path: "start/windows.winget",
+    name: "an additional command in a known Windows DSC script", path: "scripts/windows.winget",
     anchor: " /v 'HideFileExt' /t REG_DWORD /d 0 /f\n",
     extra: "        Set-ItemProperty -Path 'HKCU:\\Software\\Example' -Name FullPath -Value 1\n",
     diagnostic: "Show hidden files and file extensions",
@@ -647,7 +647,7 @@ for (const { name, path, anchor, extra, diagnostic, output } of [
     extra: '  cask "rectangle"\n', diagnostic: "rectangle",
   },
   {
-    name: "an additional winget package", path: "start/windows.winget", anchor: "resources:\n",
+    name: "an additional winget package", path: "scripts/windows.winget", anchor: "resources:\n",
     extra: "  - name: Example.Editor\n    type: Microsoft.WinGet/Package\n    properties: { id: Example.Editor, source: winget }\n",
     diagnostic: "missing an app purpose for Example.Editor",
   },
@@ -721,7 +721,7 @@ const cases = [
   },
   {
     name: "winget source",
-    path: "start/windows.winget",
+    path: "scripts/windows.winget",
     line: "    properties: { id: Google.Chrome, source: winget }",
     changed: "    properties: { id: Google.Chrome, source: msstore }",
     unreadable: "    properties: { id: Google.Chrome, source: { name: winget } }",
@@ -729,7 +729,7 @@ const cases = [
   },
   {
     name: "Windows firewall",
-    path: "start/windows.winget",
+    path: "scripts/windows.winget",
     line: "        Set-NetFirewallProfile -All -Enabled True",
     changed: "        Set-NetFirewallProfile -All -Enabled False",
     unreadable: "        Set-NetFirewallProfile -All -Enabled $Enabled",
@@ -754,7 +754,7 @@ const cases = [
   },
   {
     name: "Windows Caps Lock mapping",
-    path: "start/windows.winget",
+    path: "scripts/windows.winget",
     line: "/d 0000000000000000020000001D003A0000000000 /f",
     changed: "/d 0000000000000000020000001DE03A0000000000 /f",
     unreadable: "/d $CapsLockMapping /f",
@@ -763,7 +763,7 @@ const cases = [
   },
   {
     name: "Windows taskbar auto-hide",
-    path: "start/windows.winget",
+    path: "scripts/windows.winget",
     line: "        $data.param = [IntPtr]1",
     changed: "        $data.param = [IntPtr]0",
     unreadable: "        $data.param = [IntPtr]$AutoHide",
@@ -772,7 +772,7 @@ const cases = [
   },
   {
     name: "Windows display timeout",
-    path: "start/windows.winget",
+    path: "scripts/windows.winget",
     line: "        if ($values[0] -eq 0 -or $values[0] -gt 1800) { powercfg /change monitor-timeout-ac 30 }",
     changed: "        if ($values[0] -eq 0 -or $values[0] -gt 2400) { powercfg /change monitor-timeout-ac 40 }",
     unreadable: "        if ($values[0] -eq 0 -or $values[0] -gt 1800) { powercfg /change monitor-timeout-ac $Minutes }",
@@ -781,7 +781,7 @@ const cases = [
   },
   {
     name: "Windows lock timeout",
-    path: "start/windows.winget",
+    path: "scripts/windows.winget",
     line: "        if ($seconds -le 0 -or $seconds -gt 1200) { Set-ItemProperty $key ScreenSaveTimeOut '1200' }",
     changed: "        if ($seconds -le 0 -or $seconds -gt 900) { Set-ItemProperty $key ScreenSaveTimeOut '900' }",
     unreadable: "        if ($seconds -le 0 -or $seconds -gt 1200) { Set-ItemProperty $key ScreenSaveTimeOut $Seconds }",
@@ -790,7 +790,7 @@ const cases = [
   },
   {
     name: "Windows dark mode",
-    path: "start/windows.winget",
+    path: "scripts/windows.winget",
     line: "'AppsUseLightTheme' /t REG_DWORD /d 0 /f",
     changed: "'AppsUseLightTheme' /t REG_DWORD /d 1 /f",
     unreadable: "'AppsUseLightTheme' /t REG_DWORD /d $LightTheme /f",
@@ -799,7 +799,7 @@ const cases = [
   },
   {
     name: "Windows keyboard repeat",
-    path: "start/windows.winget",
+    path: "scripts/windows.winget",
     line: "'KeyboardDelay' /t REG_SZ /d 0 /f",
     changed: "'KeyboardDelay' /t REG_SZ /d 1 /f",
     unreadable: "'KeyboardDelay' /t REG_SZ /d $Delay /f",
