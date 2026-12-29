@@ -72,16 +72,23 @@ jobs:
           done
 
       - name: Run the README command
+        id: setup
         run: |
+          cd "$HOME"
           PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \
             SETUP_FIXTURE_REVISION="$GITHUB_SHA" DOTFILES_REPOSITORY="file://$RUNNER_TEMP/dotfiles.git" \
             sh "$RUNNER_TEMP/setup-command" < /dev/null
 
       - name: Make HTTPS requests from every shell
-        run: PATH="/run/current-system/sw/bin:$PATH" sh ~/ghq/github.com/posaune0423/dotfiles/scripts/verify_https.sh
+        run: |
+          cd "$HOME"
+          PATH="/run/current-system/sw/bin:$PATH" sh ~/ghq/github.com/posaune0423/dotfiles/scripts/verify_https.sh
 
       - name: Run it again
+        id: repeat
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
+          cd "$HOME"
           readlink /run/current-system > "$RUNNER_TEMP/before"
           PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \
             SETUP_FIXTURE_REVISION="$GITHUB_SHA" DOTFILES_REPOSITORY="file://$RUNNER_TEMP/dotfiles.git" \
@@ -89,6 +96,7 @@ jobs:
           readlink /run/current-system | diff "$RUNNER_TEMP/before" -
 
       - name: Compare the settings with what the repository declares
+        if: ${{ !cancelled() && steps.repeat.outcome == 'success' }}
         run: |
           cd ~/ghq/github.com/posaune0423/dotfiles
           export PATH="/run/current-system/sw/bin:$PATH"
