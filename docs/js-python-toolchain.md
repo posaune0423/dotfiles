@@ -18,24 +18,23 @@ JavaScriptのパッケージマネージャーはプロジェクトごとに1つ
 
 `~/.vite-plus/bin/vp`があればHome Managerが`vp env off`を実行します。システムのツールが見つからない場合はVite+の管理版に戻ります。あとからVite+を導入した場合も同じコマンドを実行します。
 
-### macOSでmise版PythonのHTTPS証明書を検証する
+### macOSで特定のmise版PythonにNixのCAを適用する
 
-mise版CPythonが使う既定のCAファイルに接続先のルート証明書がない場合は、dotfilesのルートで次を実行します。既存のインストールに適用でき、Nixの再ビルドやシェルの再起動は不要です。
-
-```sh
-/run/current-system/sw/bin/bun --no-env-file .config/mise/mise-python-ca.ts status
-/run/current-system/sw/bin/bun --no-env-file .config/mise/mise-python-ca.ts apply
-```
-
-パッチは各mise版CPythonの`ssl.py`に追記します。macOSで`ssl`を読み込む時点で`SSL_CERT_FILE`と`SSL_CERT_DIR`がどちらも未設定か空の場合、実在する`NIX_SSL_CERT_FILE`、次いで`/etc/ssl/certs/ca-certificates.crt`を候補にします。証明書とホスト名の検証は通常どおりです。`sitecustomize`や`usercustomize`は通常どおり読み込まれ、pipやRequestsなどのCA設定も保持されます。変更された`SSL_CERT_FILE`は、そのPythonプロセスと環境を引き継ぐ子プロセスに届きます。
-
-`mise install`や`mise exec`が新しいPythonを導入すると、グローバルの`postinstall`フックが適用します。フックを無効化した場合や再インストール後に`status`が`unpatched`なら、`apply`を実行します。
-
-元に戻すには、変更を取り消す前に次を実行し、起動済みのPythonプロセスを終了します。以後の自動適用も止める場合は、グローバルのmise設定からこの`postinstall`を削除するか、この変更を取り消します。
+mise版CPythonの既定CAでHTTPSの証明書を検証できない場合は、検証済みのdotfilesチェックアウトのルートで、対象の実バージョンを指定します。たとえば3.15.2では次のとおりです。別worktreeでもその場で実行できます。
 
 ```sh
-/run/current-system/sw/bin/bun --no-env-file .config/mise/mise-python-ca.ts remove
+/run/current-system/sw/bin/bun --no-env-file scripts/mise-python-ca.ts status 3.15.2
+/run/current-system/sw/bin/bun --no-env-file scripts/mise-python-ca.ts apply 3.15.2
+/run/current-system/sw/bin/bun --no-env-file scripts/mise-python-ca.ts remove 3.15.2
 ```
+
+対象はmiseデータディレクトリの`installs/python/<X.Y.Z>`にある、実体が確認できるmacOS版CPythonです。`MISE_DATA_DIR`で分離したインストールも指定できます。版のエイリアス、別の場所を指すリンク、通常のディレクトリ構成と異なるインストールはエラーになります。
+
+`apply`は対象の標準ライブラリに`sitecustomize.py`を追加します。CAの既定値を使うPythonのSSLコンテキストだけが`/etc/ssl/certs/ca-certificates.crt`を読み込みます。ファイルはroot所有で書き込み不可のNixストア内のCAバンドルに解決でき、証明書を読み込める必要があります。実行中に利用できなくなった場合はPythonの既定の検証に戻ります。`SSL_CERT_FILE`や`SSL_CERT_DIR`は空文字でも明示指定として優先します。pip、Requests、curlやコード側で個別に指定したCAもそのまま使えます。CAの選択に`NIX_SSL_CERT_FILE`は使いません。環境変数の書き換えがないため、別のツールを子プロセスで起動しても、そのツールが使うCAは従来どおりです。
+
+Pythonの実行ファイルや既存の`ssl.py`はそのままです。既存または編集済みの`sitecustomize.py`やリンクがあれば停止します。`apply`は見つけられるベース・ユーザーのsite-packagesの同名フックも確認します。プロジェクトや個別のvenv内の同名フックは事前確認の対象外です。先にある`PYTHONPATH`上のフックが選ばれるとこの機能は読み込まれず、逆にベースstdlib側が先ならvenvやユーザーの同名フックは読み込まれません。`-S`で起動する場合も対象外です。
+
+ベースを参照する既存のvenvはそのまま使えます。Pythonの再導入や版の更新後は、対象の版を指定して改めて`status`と`apply`を実行します。戻す場合は同じチェックアウトで`remove`を実行し、Pythonを起動し直してください。`remove`は元の生成内容と完全に一致するファイルだけを削除し、削除済みの場合は成功します。Nixの再適用は不要です。
 
 ## pnpmの保存先と自動切り替え
 

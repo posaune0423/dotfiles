@@ -1,98 +1,218 @@
 import { expect, test } from "bun:test";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { manage } from "./mise-python-ca";
 
-test("the mise Python CA fallback is scoped, reversible and respects explicit settings", () => {
+const version = "3.15.2";
+const template = join(import.meta.dir, "mise-python-sitecustomize.py");
+
+function withInstall(run: (install: ReturnType<typeof fixture>) => void) {
   const root = mkdtempSync(join(tmpdir(), "mise-python-ca-"));
   try {
-    const data = join(root, "data");
-    const stdlib = join(data, "installs/python/3.14.0/lib/python3.14");
-    const outside = join(root, "other-python");
-    const outsideStdlib = join(outside, "lib/python3.14");
-    mkdirSync(stdlib, { recursive: true });
-    mkdirSync(outsideStdlib, { recursive: true });
-    const source = Bun.spawnSync(["python3", "-ISB", "-c", "import ssl; print(ssl.__file__)"]);
-    expect(source.exitCode, source.stderr.toString()).toBe(0);
-    const original = readFileSync(source.stdout.toString().trim());
-    const ssl = join(stdlib, "ssl.py");
-    writeFileSync(ssl, original);
-    writeFileSync(join(outsideStdlib, "ssl.py"), original);
-    symlinkSync(outside, join(data, "installs/python/other"));
-    const caFile = join(root, "nix.pem");
-    writeFileSync(caFile, "");
-    const settings = {
-      HOME: root,
-      PATH: process.env.PATH,
-      MISE_DATA_DIR: data,
-      NIX_SSL_CERT_FILE: caFile,
-      PYTHONPATH: stdlib,
-    };
-    const installer = (command: string, env: Record<string, string> = {}) => {
-      const result = Bun.spawnSync(
-        [process.execPath, "--no-env-file", join(import.meta.dir, "../.config/mise/mise-python-ca.ts"), command],
-        { env: { ...settings, ...env } },
-      );
-      expect(result.exitCode, result.stderr.toString()).toBe(0);
-      return result.stdout.toString();
-    };
-    const check = (overrides: Record<string, string>, platform = "darwin", fallbackExists?: boolean) => {
-      const result = Bun.spawnSync(
-        [
-          "python3", "-SB", "-c",
-          [
-            "import os, sys",
-            `sys.platform = ${JSON.stringify(platform)}`,
-            ...(fallbackExists === undefined ? [] : [
-              "isfile = os.path.isfile",
-              `os.path.isfile = lambda path: ${fallbackExists ? "True" : "False"} if path == "/etc/ssl/certs/ca-certificates.crt" else isfile(path)`,
-            ]),
-            "import ssl",
-            "assert ssl.__file__ == os.path.join(os.environ['PYTHONPATH'], 'ssl.py')",
-            "print(os.environ.get('SSL_CERT_FILE', ''))",
-            "print(os.environ.get('SSL_CERT_DIR', ''))",
-            "print(*(os.environ.get(key, '') for key in ('PIP_CERT', 'REQUESTS_CA_BUNDLE', 'CURL_CA_BUNDLE')))",
-          ].join("\n"),
-        ],
-        { env: { ...settings, ...overrides } },
-      );
-      expect(result.exitCode, result.stderr.toString()).toBe(0);
-      return result.stdout.toString().trimEnd().split("\n");
-    };
-
-    expect(check({})[0]).toBe("");
-    expect(installer("status")).toContain("unpatched");
-    expect(installer("apply")).toContain("installed");
-    expect(installer("status")).toContain("installed");
-    expect(check({})[0]).toBe(caFile);
-    expect(check({ SSL_CERT_FILE: "", SSL_CERT_DIR: "" })[0]).toBe(caFile);
-    expect(check({ SSL_CERT_FILE: "custom.pem" })[0]).toBe("custom.pem");
-    expect(check({ SSL_CERT_DIR: "custom-dir" })).toEqual(["", "custom-dir"]);
-    expect(check({ PIP_CERT: "pip", REQUESTS_CA_BUNDLE: "requests", CURL_CA_BUNDLE: "curl" }))
-      .toEqual([caFile, "", "pip requests curl"]);
-    expect(check({}, "linux")[0]).toBe("");
-    const missing = { NIX_SSL_CERT_FILE: join(root, "missing.pem") };
-    expect(check(missing, "darwin", true)[0]).toBe("/etc/ssl/certs/ca-certificates.crt");
-    expect(check(missing, "darwin", false)[0]).toBe("");
-    expect(readFileSync(join(outsideStdlib, "ssl.py"))).toEqual(original);
-
-    const patched = readFileSync(ssl);
-    expect(installer("apply")).toContain("already installed");
-    expect(readFileSync(ssl)).toEqual(patched);
-    expect(installer("remove")).toContain("removed");
-    expect(installer("remove")).toContain("unpatched");
-    expect(readFileSync(ssl)).toEqual(original);
-    expect(check({})[0]).toBe("");
-
-    installer("postinstall", {
-      MISE_INSTALLED_TOOLS: JSON.stringify([{ backend: "core:node", version: "3.14.0" }]),
-    });
-    expect(check({})[0]).toBe("");
-    expect(installer("postinstall", {
-      MISE_INSTALLED_TOOLS: JSON.stringify([{ backend: "core:python", version: "3.14.0" }]),
-    })).toContain("installed");
-    expect(check({})[0]).toBe(caFile);
+    run(fixture(realpathSync(root)));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+}
+
+function fixture(root: string) {
+  const data = join(root, "mise");
+  const installs = join(data, "installs/python");
+  const base = join(installs, version);
+  const stdlib = join(base, "lib/python3.15");
+  const bin = join(base, "bin");
+  const ssl = join(stdlib, "ssl.py");
+  const hook = join(stdlib, "sitecustomize.py");
+  const userSite = join(root, "user-site");
+  mkdirSync(stdlib, { recursive: true });
+  mkdirSync(bin);
+  mkdirSync(userSite);
+  writeFileSync(ssl, "# original ssl\n");
+  writeFileSync(join(bin, "python3.15"), Buffer.from("cffaedfe", "hex"));
+  symlinkSync("python3.15", join(bin, "python3"));
+  const metadata = {
+    bundle: true,
+    platform: "darwin",
+    implementation: "cpython",
+    version,
+    base,
+    stdlib,
+    ssl,
+    userSite,
+    suffixes: [".so"],
+  };
+  return { root, installs, data, base, stdlib, bin, ssl, hook, userSite, metadata };
+}
+
+test("only the selected install changes and exact generated bytes can be removed", () => {
+  withInstall((f) => {
+    const other = join(f.installs, "3.15.3/lib/python3.15");
+    mkdirSync(other, { recursive: true });
+    writeFileSync(join(other, "sitecustomize.py"), "# another install\n");
+    const options = { platform: "darwin", data: f.data, probe: () => f.metadata };
+    expect(manage("status", version, options)).toContain("absent");
+    expect(manage("remove", version, options)).toContain("absent");
+    expect(manage("apply", version, options)).toContain("installed");
+    const inode = lstatSync(f.hook).ino;
+    expect(manage("apply", version, options)).toContain("already installed");
+    expect(manage("status", version, options)).toContain("installed");
+    expect(lstatSync(f.hook).ino).toBe(inode);
+    expect(readFileSync(f.hook)).toEqual(readFileSync(template));
+    expect(manage("remove", version, options)).toContain("removed");
+    expect(manage("status", version, options)).toContain("absent");
+    expect(readFileSync(f.ssl, "utf8")).toBe("# original ssl\n");
+    expect(readFileSync(join(other, "sitecustomize.py"), "utf8")).toBe("# another install\n");
+  });
+});
+
+test("untrusted targets and CA bundles stop before writes", () => {
+  withInstall((f) => {
+    const options = { platform: "darwin", data: f.data, probe: () => f.metadata };
+    for (const invalid of ["", "latest", "/tmp/3.15.2", "../3.15.2", "3.15"]) {
+      expect(() => manage("apply", invalid, options)).toThrow("Usage");
+    }
+    expect(() => manage("apply", "3.16.0", options)).toThrow("Expected a real directory");
+    expect(() => manage("apply", version, { ...options, data: f.root })).toThrow("Expected a real directory");
+    expect(() => manage("apply", version, { ...options, platform: "linux" })).toThrow("Only macOS");
+    for (const metadata of [
+      { ...f.metadata, base: f.root },
+      { ...f.metadata, ssl: join(f.root, "other.py") },
+      { ...f.metadata, platform: "linux" },
+      { ...f.metadata, version: "3.15.3" },
+      { ...f.metadata, implementation: "pypy" },
+    ]) {
+      expect(() => manage("apply", version, { ...options, probe: () => metadata })).toThrow("Interpreter does not match");
+    }
+    expect(() => manage("apply", version, {
+      ...options, probe: () => ({ ...f.metadata, bundle: false }),
+    })).toThrow("fixed Nix CA bundle");
+    symlinkSync(f.base, join(f.installs, "3.15.4"));
+    expect(() => manage("apply", "3.15.4", options)).toThrow("Expected a real directory");
+    const outside = join(f.root, "foreign-python");
+    writeFileSync(outside, "do not run", { mode: 0o755 });
+    rmSync(join(f.bin, "python3"));
+    symlinkSync(outside, join(f.bin, "python3"));
+    expect(() => manage("apply", version, options)).toThrow("Mach-O CPython");
+    rmSync(join(f.bin, "python3"));
+    symlinkSync("python3.15", join(f.bin, "python3"));
+    rmSync(f.ssl);
+    expect(() => manage("apply", version, options)).toThrow("regular stdlib ssl.py");
+    symlinkSync(outside, f.ssl);
+    expect(() => manage("apply", version, options)).toThrow("regular stdlib ssl.py");
+    expect(readFileSync(outside, "utf8")).toBe("do not run");
+    expect(lstatSync(f.hook, { throwIfNoEntry: false })).toBeUndefined();
+  });
+});
+
+test("foreign, modified and symlink hooks are preserved", () => {
+  withInstall((f) => {
+    const options = { platform: "darwin", data: f.data, probe: () => f.metadata };
+    for (const content of [Buffer.from("# foreign\n"), Buffer.concat([readFileSync(template), Buffer.from("# edited\n")])]) {
+      writeFileSync(f.hook, content);
+      for (const command of ["apply", "status", "remove"]) {
+        expect(() => manage(command, version, options)).toThrow("Foreign or modified");
+        expect(readFileSync(f.hook)).toEqual(content);
+      }
+    }
+    rmSync(f.hook);
+    const outside = join(f.root, "foreign.py");
+    writeFileSync(outside, readFileSync(template));
+    symlinkSync(outside, f.hook);
+    for (const command of ["apply", "status", "remove"]) {
+      expect(() => manage(command, version, options)).toThrow("Not a regular startup hook");
+      expect(lstatSync(f.hook).isSymbolicLink()).toBe(true);
+      expect(readFileSync(outside)).toEqual(readFileSync(template));
+    }
+    rmSync(f.hook);
+    const userHook = join(f.userSite, "sitecustomize.py");
+    writeFileSync(userHook, "# user hook\n");
+    expect(() => manage("apply", version, options)).toThrow("Conflicting startup hook");
+    expect(lstatSync(f.hook, { throwIfNoEntry: false })).toBeUndefined();
+    expect(readFileSync(userHook, "utf8")).toBe("# user hook\n");
+    rmSync(userHook);
+    mkdirSync(join(f.stdlib, "site-packages/sitecustomize"), { recursive: true });
+    expect(() => manage("apply", version, options)).toThrow("Conflicting startup hook");
+    writeFileSync(f.ssl, "_dotfiles_mise_ca()\n");
+    expect(() => manage("apply", version, options)).toThrow("previous draft");
+  });
+});
+
+test("the runtime uses only the prescribed trust, without exporting CA variables", () => {
+  const testProgram = `
+import os
+import runpy
+import ssl
+import sys
+import re
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+m = runpy.run_path(sys.argv[1])
+bundle = m["_nix_bundle"]
+valid = "/nix/store/" + "a" * 32 + "-ca-certificates.crt"
+with patch("os.path.realpath", return_value=valid) as resolve, patch("os.path.isfile", return_value=True):
+    with patch("os.stat", return_value=SimpleNamespace(st_uid=0, st_mode=0o444)):
+        assert bundle() == valid
+        resolve.assert_called_once_with("/etc/ssl/certs/ca-certificates.crt", strict=True)
+        for outside in ("/tmp/ca-certificates.crt", valid + ".bak", "/nix/store/unknown"):
+            resolve.return_value = outside
+            assert bundle() is None
+    resolve.return_value = valid
+    for entry in (SimpleNamespace(st_uid=1000, st_mode=0o444), SimpleNamespace(st_uid=0, st_mode=0o644)):
+        with patch("os.stat", return_value=entry):
+            assert bundle() is None
+with patch("os.path.realpath", side_effect=FileNotFoundError):
+    assert bundle() is None
+
+for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+    os.environ.pop(key, None)
+os.environ["NIX_SSL_CERT_FILE"] = "/tmp/arbitrary.pem"
+os.environ["PIP_CERT"] = "/tmp/pip.pem"
+os.environ["REQUESTS_CA_BUNDLE"] = "/tmp/requests.pem"
+os.environ["CURL_CA_BUNDLE"] = "/tmp/curl.pem"
+default_path = ssl.get_default_verify_paths().cafile
+assert default_path
+certificate = re.search(rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", Path(default_path).read_bytes(), re.S)
+assert certificate
+before = dict(os.environ)
+
+def roots():
+    return set(ssl.create_default_context().get_ca_certs(binary_form=True))
+
+stock = roots()
+stock_file = set(ssl.create_default_context(cafile=default_path).get_ca_certs(binary_form=True))
+explicit = {}
+for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+    os.environ[key] = ""
+    explicit[key] = roots()
+    del os.environ[key]
+
+with tempfile.TemporaryDirectory() as tmp:
+    fixed = Path(tmp) / "bundle.pem"
+    fixed.write_bytes(certificate.group() + bytes([10]))
+    expected = {ssl.PEM_cert_to_DER_cert(certificate.group().decode("ascii"))}
+    assert stock != expected
+    runtime = m["_patch_ssl"].__globals__
+    runtime["_nix_bundle"] = lambda: str(fixed)
+    m["_patch_ssl"](ssl)
+    assert roots() == expected
+    assert dict(os.environ) == before
+    assert set(ssl.create_default_context(cafile=default_path).get_ca_certs(binary_form=True)) == stock_file
+    for key in explicit:
+        os.environ[key] = ""
+        assert roots() == explicit[key]
+        assert os.environ[key] == ""
+        del os.environ[key]
+    runtime["_nix_bundle"] = lambda: None
+    assert roots() == stock
+    invalid = Path(tmp) / "invalid.pem"
+    invalid.write_bytes(b"not a PEM bundle")
+    runtime["_nix_bundle"] = lambda: str(invalid)
+    assert roots() == stock
+`;
+  const result = Bun.spawnSync(["python3", "-ISB", "-c", testProgram, template]);
+  expect(result.exitCode, result.stderr.toString()).toBe(0);
 });

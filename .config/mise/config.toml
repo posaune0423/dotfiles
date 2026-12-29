@@ -15,10 +15,3 @@ idiomatic_version_file_enable_tools = [
   "bun",
   "yarn",
 ]
-
-[hooks]
-postinstall = '''
-if [ "$(uname -s)" = Darwin ] && [ -x /run/current-system/sw/bin/bun ]; then
-  /run/current-system/sw/bin/bun --no-env-file "${MISE_CONFIG_DIR:-${XDG_CONFIG_HOME:-$HOME/.config}/mise}/mise-python-ca.ts" postinstall
-fi
-'''
