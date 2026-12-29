@@ -18,6 +18,42 @@ const template = join(import.meta.dir, "mise-python-ca-hook.py");
 const moduleFilename = "_dotfiles_mise_python_ca.py";
 const pthFilename = "dotfiles-mise-python-ca.pth";
 
+// Self-signed CA fixtures used only in the Python test subprocesses.
+const fixedCertificate = `-----BEGIN CERTIFICATE-----
+MIIBrDCCAVOgAwIBAgIUN8hsEWHHwH7gEPZwceDHoLaWPaMwCgYIKoZIzj0EAwIw
+JDEiMCAGA1UEAwwZRG90ZmlsZXMgZml4dHVyZSBmaXhlZCBDQTAeFw0yNjEyMjkx
+NjA1MDNaFw0zNjEyMjYxNjA1MDNaMCQxIjAgBgNVBAMMGURvdGZpbGVzIGZpeHR1
+cmUgZml4ZWQgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAASVLxY3+f1DNJHm
+YriLiuVECWtxuv+TGPWQq9ol+OgPTEMTMMxl+8rKUkZJqePVGyIajj1116KEMwjB
+p5Algd4po2MwYTAdBgNVHQ4EFgQUxe+YwBwhOTLHxsh8+nlYoHkdXNwwHwYDVR0j
+BBgwFoAUxe+YwBwhOTLHxsh8+nlYoHkdXNwwDwYDVR0TAQH/BAUwAwEB/zAOBgNV
+HQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwIDRwAwRAIgNonZzZzdd1BNRXJSLlFZoe+M
+g9U4PB+LLucg367N5ZoCIHi9GzqJz6w5PLmxTGfMsxDcN4T+RxfDAbTldN86xk1a
+-----END CERTIFICATE-----
+`;
+const explicitCertificate = `-----BEGIN CERTIFICATE-----
+MIIBtDCCAVmgAwIBAgIUYLvbnmRowLfPuNy9bxn390tGzLYwCgYIKoZIzj0EAwIw
+JzElMCMGA1UEAwwcRG90ZmlsZXMgZml4dHVyZSBleHBsaWNpdCBDQTAeFw0yNjEy
+MjkxNjA1MDNaFw0zNjEyMjYxNjA1MDNaMCcxJTAjBgNVBAMMHERvdGZpbGVzIGZp
+eHR1cmUgZXhwbGljaXQgQ0EwWTATBgcqhkjOPQIBBggqhkjOPQMBBwNCAATAD4S0
+G9bkSQn93LfdTx4hFTw/pIpdQEXjdGP8rhGyzz7FsDCmmzUnNYm70k2ZxngaDb4d
+dyfwiIQrlndRd1zpo2MwYTAdBgNVHQ4EFgQUgm6nnbyyr7V7jcwrohmKPiljragw
+HwYDVR0jBBgwFoAUgm6nnbyyr7V7jcwrohmKPiljragwDwYDVR0TAQH/BAUwAwEB
+/zAOBgNVHQ8BAf8EBAMCAQYwCgYIKoZIzj0EAwIDSQAwRgIhAI5URaeeejfT8yYn
+ylANIe8OcUl/WvAs7wS+WEjBtxPoAiEA12nh+bT0GeBlui4DHF7m+mQlCxkXHoS+
+KZKqrMB4RQE=
+-----END CERTIFICATE-----
+`;
+
+// Keep fallback roots controlled even on Python builds with platform-specific CA discovery.
+const fixturePaths = `
+def fixture_paths(context):
+    cafile = os.environ.get("SSL_CERT_FILE", str(default_path)) or None
+    capath = os.environ.get("SSL_CERT_DIR") or None
+    if cafile or capath:
+        context.load_verify_locations(cafile=cafile, capath=capath)
+`;
+
 function withInstall(run: (install: ReturnType<typeof fixture>) => void) {
   const root = mkdtempSync(join(tmpdir(), "mise-python-ca-"));
   try {
@@ -253,12 +289,11 @@ test("the .pth activates the absolute module path without hiding existing startu
     const script = `
 import builtins
 import os
-import re
 import site
 import sys
 from importlib.machinery import PathFinder
 from pathlib import Path
-
+${fixturePaths}
 project, base, prefix, packages, module_path, matching = sys.argv[1:]
 ssl_path = os.path.realpath(PathFinder.find_spec("ssl").origin)
 # Keep project decoys first and the fixture startup hooks ahead of system ones.
@@ -288,25 +323,37 @@ if matching == "yes":
     sys.path.remove(project)
     hook = sys.modules[name]
     hook._STDLIB = os.path.dirname(ssl_path)
+    fixed_pem = ${JSON.stringify(fixedCertificate)}
+    fixed = Path(prefix, "fixture-ca.pem")
+    fixed.write_text(fixed_pem, encoding="ascii")
+    hook._nix_bundle = lambda: str(fixed)
+    explicit_pem = ${JSON.stringify(explicitCertificate)}
+    explicit_path = Path(prefix, "explicit-ca.pem")
+    explicit_path.write_text(explicit_pem, encoding="ascii")
+    default_path = explicit_path
+
+    patch_ssl = hook._patch_ssl
+    def patch_with_fixture(module):
+        module.SSLContext.set_default_verify_paths = fixture_paths
+        patch_ssl(module)
+
+    hook._patch_ssl = patch_with_fixture
     import ssl
     assert os.path.realpath(ssl.__file__) == ssl_path
-    default_path = ssl.get_default_verify_paths().openssl_cafile
-    pem = re.search(rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", Path(default_path).read_bytes(), re.S).group()
-    fixed = Path(prefix, "fixture-ca.pem")
-    fixed.write_bytes(pem + bytes([10]))
-    hook._nix_bundle = lambda: str(fixed)
-    expected = {ssl.PEM_cert_to_DER_cert(pem.decode("ascii"))}
+    expected = {ssl.PEM_cert_to_DER_cert(fixed_pem)}
     for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
         os.environ.pop(key, None)
     clean = dict(os.environ)
     assert set(ssl.create_default_context().get_ca_certs(binary_form=True)) == expected
     assert dict(os.environ) == clean
 
-    os.environ["SSL_CERT_FILE"] = default_path
-    explicit = set(ssl.create_default_context(cafile=default_path).get_ca_certs(binary_form=True))
+    os.environ["SSL_CERT_FILE"] = str(explicit_path)
+    os.environ["SSL_CERT_DIR"] = ""
+    explicit = {ssl.PEM_cert_to_DER_cert(explicit_pem)}
     assert explicit != expected
     assert set(ssl.create_default_context().get_ca_certs(binary_form=True)) == explicit
-    assert os.environ["SSL_CERT_FILE"] == default_path
+    assert os.environ["SSL_CERT_FILE"] == str(explicit_path)
+    assert os.environ["SSL_CERT_DIR"] == ""
 `;
     for (const matching of ["yes", "no"]) {
       const result = Bun.spawnSync([
@@ -325,12 +372,11 @@ import os
 import runpy
 import ssl
 import sys
-import re
 import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
-
+${fixturePaths}
 m = runpy.run_path(sys.argv[1])
 bundle = m["_nix_bundle"]
 valid = "/nix/store/" + "a" * 32 + "-ca-certificates.crt"
@@ -354,28 +400,30 @@ os.environ["NIX_SSL_CERT_FILE"] = "/tmp/arbitrary.pem"
 os.environ["PIP_CERT"] = "/tmp/pip.pem"
 os.environ["REQUESTS_CA_BUNDLE"] = "/tmp/requests.pem"
 os.environ["CURL_CA_BUNDLE"] = "/tmp/curl.pem"
-default_path = ssl.get_default_verify_paths().cafile
-assert default_path
-certificate = re.search(rb"-----BEGIN CERTIFICATE-----.*?-----END CERTIFICATE-----", Path(default_path).read_bytes(), re.S)
-assert certificate
-before = dict(os.environ)
-
 def roots():
     return set(ssl.create_default_context().get_ca_certs(binary_form=True))
 
-stock = roots()
-stock_file = set(ssl.create_default_context(cafile=default_path).get_ca_certs(binary_form=True))
-explicit = {}
-for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
-    os.environ[key] = ""
-    explicit[key] = roots()
-    del os.environ[key]
-
 with tempfile.TemporaryDirectory() as tmp:
+    fixed_pem = ${JSON.stringify(fixedCertificate)}
+    default_pem = ${JSON.stringify(explicitCertificate)}
     fixed = Path(tmp) / "bundle.pem"
-    fixed.write_bytes(certificate.group() + bytes([10]))
-    expected = {ssl.PEM_cert_to_DER_cert(certificate.group().decode("ascii"))}
+    fixed.write_text(fixed_pem, encoding="ascii")
+    default_path = Path(tmp) / "default.pem"
+    default_path.write_text(default_pem, encoding="ascii")
+    expected = {ssl.PEM_cert_to_DER_cert(fixed_pem)}
+
+    ssl.SSLContext.set_default_verify_paths = fixture_paths
+    before = dict(os.environ)
+    stock = roots()
+    stock_file = set(ssl.create_default_context(cafile=default_path).get_ca_certs(binary_form=True))
+    assert stock == stock_file == {ssl.PEM_cert_to_DER_cert(default_pem)}
     assert stock != expected
+    explicit = {}
+    for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
+        os.environ[key] = ""
+        explicit[key] = roots()
+        del os.environ[key]
+
     runtime = m["_patch_ssl"].__globals__
     runtime["_nix_bundle"] = lambda: str(fixed)
     m["_patch_ssl"](ssl)
