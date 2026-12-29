@@ -11,6 +11,24 @@ in
     { config, pkgs, ... }:
     {
       checks = {
+        ffmpeg-backports =
+          let
+            verifiedRevision = "verified-fixture";
+            ffmpeg = {
+              version = "9.1";
+              drvPath = "fixture";
+            };
+            evaluate =
+              nixpkgsRev:
+              (import ./ffmpeg-backports.nix {
+                inherit nixpkgsRev;
+                verifiedNixpkgsRevisions = [ verifiedRevision ];
+              } { } { inherit ffmpeg; }).ffmpeg.drvPath;
+          in
+          assert !(builtins.tryEval (evaluate "unverified-fixture")).success;
+          assert evaluate verifiedRevision == ffmpeg.drvPath;
+          builtins.seq pkgs.ffmpeg.drvPath pkgs.emptyFile;
+
         # The shared home modules must also evaluate for Linux, without a macOS path.
         # A Mac only evaluates this; CI builds it on Linux.
         shared-home =
