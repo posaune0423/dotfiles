@@ -134,8 +134,9 @@ install_claude_binary() {
   ensure_link "$release" "$bin/claude"
 }
 
-check_tool() {
+check_tool() (
   tool="$1"
+  shift
   case "$tool" in
     claude) expected="$home/.local/share/claude/versions" ;;
     codex) expected="$home/.codex/packages/standalone/releases" ;;
@@ -144,11 +145,18 @@ check_tool() {
   target="$(readlink -f "$bin/$tool" 2> /dev/null)" || return 1
   case "$target" in
     "$expected"/*)
-      [ -x "$target" ] && env -i HOME="$home" PATH="$bin:/usr/bin:/bin:/usr/sbin:/sbin" "$bin/$tool" --version < /dev/null
+      [ -x "$target" ] || return 1
+      if [ "$tool" = codex ]; then
+        # Even --version creates process-specific links under CODEX_HOME.
+        check_home="$(mktemp -d "${TMPDIR:-/tmp}/dotfiles-codex-check.XXXXXX")" || return 1
+        trap 'rm -rf "$check_home"' EXIT
+        set -- "CODEX_HOME=$check_home"
+      fi
+      env -i HOME="$home" PATH="$bin:/usr/bin:/bin:/usr/sbin:/sbin" "$@" "$bin/$tool" --version < /dev/null
       ;;
     *) return 1 ;;
   esac
-}
+)
 
 install_tool() {
   case "$1" in

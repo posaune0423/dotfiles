@@ -11,7 +11,7 @@ Windows 11で使えます。NixはWindowsでは直接動かないので、2つ�
 
 1. 空き容量を35GB以上にします。WSLの中だけで約28GB使います。
 2. Windows Updateを済ませ、Microsoft Storeを一度開きます。
-3. [README](../README.md#quick-start)のWindows用のコマンドを、管理者ではないPowerShellで実行します。
+3. [README](../README.md#setup)のWindows用のコマンドを、管理者ではないPowerShellで実行します。
 4. [手で行うこと](manual-steps.md#windows)を済ませます。
 
 コマンドは作業を始める前に変更予定を表示します。管理者の権限は、WSLと、全員向けに入るアプリと、PC全体の設定にだけ使います。WSLのために再起動が要るときは、作業を保存してWindowsを再起動します。サインイン後、同じコミットで自動的に再開します。

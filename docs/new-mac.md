@@ -9,7 +9,7 @@
 
 1. Appleのアカウントでサインインし、App Storeを一度開きます。App Storeのアプリを入れるのに必要です。
 2. システム設定でソフトウェアアップデートを済ませます。
-3. [README](../README.md#quick-start)のMac用のコマンドを実行します。
+3. [README](../README.md#setup)のMac用のコマンドを実行します。
 4. [手で行うこと](manual-steps.md#mac)を済ませます。
 
 コマンドは、次の順に入れて有効にします。もう入っているものは飛ばします。

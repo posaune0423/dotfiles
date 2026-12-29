@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { sha256, unixCommand, verifiedRevision, windowsCommand } from "./setup-release";
@@ -415,11 +415,18 @@ describe("the new README command", () => {
   });
 });
 
-test("verified CLI setup refuses a wrong digest and retains the Codex helper", () => {
+test("verified CLI setup preserves the Codex helper and user runtime state and refuses a wrong digest", () => {
   const fixture = setupFixture();
   const files = mkdtempSync(join(work, "vendor."));
   write(files, "claude", "#!/bin/sh\necho 'Claude fixture'\n", 0o755);
-  write(files, "package/bin/codex", "#!/bin/sh\necho 'Codex fixture'\n", 0o755);
+  write(files, "package/bin/codex", `#!/bin/sh
+set -eu
+runtime="\${CODEX_HOME:-$HOME/.codex}/tmp/arg0-linux"
+mkdir -p "$runtime"
+slot="$(mktemp -d "$runtime/codex-arg0.XXXXXX")"
+ln -s "$0" "$slot/apply_patch"
+echo 'Codex fixture'
+`, 0o755);
   write(files, "package/bin/codex-code-mode-host", "#!/bin/sh\nexit 0\n", 0o755);
   run(["tar", "-czf", join(files, "codex.tar.gz"), "bin"], join(files, "package"));
   const script = readFileSync(join(root, "scripts/agent-clis.sh"), "utf8").replace(
@@ -440,19 +447,28 @@ case "$url" in
     if [ "\${CORRUPT:-}" = 1 ]; then echo tampered >> "$target"; fi ;;
   *) exit 99 ;;
 esac\n`, 0o755);
-  const install = (extra: Record<string, string> = {}) => Bun.spawnSync(["/bin/sh", join(files, "agent-clis.sh"), "--install-verified"], {
-    env: { ...fixture.env, FIXTURE: files, ...extra }, stdin: "ignore",
-  });
-  const bad = install({ CORRUPT: "1" });
+  const agentClis = (mode: string, extra: Record<string, string> = {}) =>
+    Bun.spawnSync(["/bin/sh", join(files, "agent-clis.sh"), mode], {
+      env: { ...fixture.env, FIXTURE: files, ...extra }, stdin: "ignore",
+    });
+  const bad = agentClis("--install-verified", { CORRUPT: "1" });
   const bin = join(fixture.home, ".local/bin");
   expect(bad.exitCode).toBe(1);
   expect(bad.stderr.toString()).toContain("SHA-256 mismatch");
   expect(existsSync(join(bin, "codex"))).toBe(false);
-  for (const result of [install(), install()]) {
+  const marker = join(fixture.home, ".codex/tmp/arg0-linux/existing");
+  writeFileSync(join(fixture.home, "target"), "");
+  mkdirSync(dirname(marker), { recursive: true });
+  symlinkSync(join(fixture.home, "target"), marker);
+  for (const mode of ["--install-verified", "--install-verified", "--check"]) {
+    const result = agentClis(mode);
     expect({ code: result.exitCode, error: result.stderr.toString() }).toEqual({ code: 0, error: "" });
     expect(result.stdout.toString()).toContain("Codex fixture");
   }
   expect(existsSync(join(fixture.home, ".codex/packages/standalone/current/bin/codex-code-mode-host"))).toBe(true);
+  expect(readlinkSync(marker)).toBe(join(fixture.home, "target"));
+  expect(readdirSync(dirname(marker))).toEqual(["existing"]);
+  expect(readdirSync(fixture.env.TMPDIR)).toEqual([]);
 });
 
 for (const shell of ["/bin/sh", "/bin/dash"]) {

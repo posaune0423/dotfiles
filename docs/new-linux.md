@@ -19,7 +19,7 @@ x86_64とaarch64で使えます。NixOSではシステム全体を、それ以�
 
 curlを備えない最小Linuxイメージは対象外です。
 
-[README](../README.md#quick-start)のLinux用のコマンドを実行し、[手で行うこと](manual-steps.md#linux)を済ませます。
+[README](../README.md#setup)のLinux用のコマンドを実行し、[手で行うこと](manual-steps.md#linux)を済ませます。
 
 コマンドは、`curl`、`git`、`xz`のうち足りないものをディストリビューションの方法で入れ、版とハッシュを固定したNixを入れ、コミットを固定してcloneし、ビルドして有効にします。もう入っているものは飛ばします。sudoを使うのは、パッケージとNixを入れるときだけです。systemdがないコンテナでは、Nixをデーモンなしで入れます。
 
