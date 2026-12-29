@@ -10,7 +10,7 @@ _STDLIB = os.path.dirname(os.path.realpath(__file__)) if __name__ == "sitecustom
 
 def _nix_bundle():
     try:
-        path = os.path.realpath(_CA_FILE, strict=True)
+        path = os.path.realpath(_CA_FILE)
         name = os.path.basename(path)
         prefix, _, suffix = name.partition("-")
         if (os.path.dirname(path) != "/nix/store" or suffix != "ca-certificates.crt"

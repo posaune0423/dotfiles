@@ -71,6 +71,7 @@ function hookState(path: string): "absent" | "installed" {
   }
 }
 
+// Tests import this entry point with disposable layout metadata. The CLI always uses the host platform and probe.
 export function manage(command: string, version: string, options: Options): string {
   if (!["apply", "status", "remove"].includes(command) || !/^\d+\.\d+\.\d+$/.test(version)) {
     throw new Error(usage);

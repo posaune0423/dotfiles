@@ -156,7 +156,7 @@ valid = "/nix/store/" + "a" * 32 + "-ca-certificates.crt"
 with patch("os.path.realpath", return_value=valid) as resolve, patch("os.path.isfile", return_value=True):
     with patch("os.stat", return_value=SimpleNamespace(st_uid=0, st_mode=0o444)):
         assert bundle() == valid
-        resolve.assert_called_once_with("/etc/ssl/certs/ca-certificates.crt", strict=True)
+        resolve.assert_called_once_with("/etc/ssl/certs/ca-certificates.crt")
         for outside in ("/tmp/ca-certificates.crt", valid + ".bak", "/nix/store/unknown"):
             resolve.return_value = outside
             assert bundle() is None
@@ -164,7 +164,7 @@ with patch("os.path.realpath", return_value=valid) as resolve, patch("os.path.is
     for entry in (SimpleNamespace(st_uid=1000, st_mode=0o444), SimpleNamespace(st_uid=0, st_mode=0o644)):
         with patch("os.stat", return_value=entry):
             assert bundle() is None
-with patch("os.path.realpath", side_effect=FileNotFoundError):
+with patch("os.path.realpath", return_value=valid), patch("os.stat", side_effect=FileNotFoundError):
     assert bundle() is None
 
 for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"):
