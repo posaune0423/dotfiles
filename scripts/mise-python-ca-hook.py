@@ -5,7 +5,7 @@ import sys
 
 _CA_FILE = "/etc/ssl/certs/ca-certificates.crt"
 _NIX_HASH_CHARS = frozenset("0123456789abcdfghijklmnpqrsvwxyz")
-_STDLIB = os.path.dirname(os.path.realpath(__file__)) if __name__ == "sitecustomize" else None
+_STDLIB = None
 
 
 def _nix_bundle():
@@ -86,7 +86,3 @@ def _configure():
     # Do not import ssl eagerly: PYTHONPATH can name a project's ssl.py.
     if PathFinder in sys.meta_path:
         sys.meta_path.insert(sys.meta_path.index(PathFinder), Finder())
-
-
-if __name__ == "sitecustomize" and sys.platform == "darwin":
-    _configure()
