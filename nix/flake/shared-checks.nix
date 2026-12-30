@@ -1,5 +1,10 @@
 # Checks that every system can run.
-{ lib, self, ... }:
+{
+  inputs,
+  lib,
+  self,
+  ...
+}:
 let
   linux = [
     "x86_64-linux"
@@ -13,21 +18,59 @@ in
       checks = {
         ffmpeg-backports =
           let
+            backports = import ./ffmpeg-backports.nix;
             verifiedRevision = "verified-fixture";
-            ffmpeg = {
-              version = "9.1";
+            unverifiedRevision = "unverified-fixture";
+            existing = [ "existing.patch" ];
+            addedPatchNames = [
+              "CVE-2026-161862.patch"
+              "CVE-2026-161863.patch"
+              "CVE-2026-161864.patch"
+              "CVE-2026-161865.patch"
+              "CVE-2026-161866.patch"
+              "ffmpeg-fate-seek-hls.patch"
+            ];
+            patchNames = map (patch: patch.name or (builtins.baseNameOf patch));
+            fixture = version: {
+              inherit version;
               drvPath = "fixture";
+              patches = existing;
+              overrideAttrs = update: update { patches = existing; };
             };
             evaluate =
-              nixpkgsRev:
-              (import ./ffmpeg-backports.nix {
+              version: nixpkgsRev:
+              backports.package {
                 inherit nixpkgsRev;
                 verifiedNixpkgsRevisions = [ verifiedRevision ];
-              } { } { inherit ffmpeg; }).ffmpeg.drvPath;
+                pkgs = {
+                  ffmpeg = fixture version;
+                  fetchurl = args: { inherit (args) name; };
+                };
+              };
+            selected = pkgs.ffmpeg-patched;
+            upstream = pkgs.ffmpeg;
+            upstreamPatches = upstream.patches or [ ];
+            selectedPatches = selected.patches or [ ];
+            verified = builtins.elem (inputs.nixpkgs.rev or null) backports.verifiedNixpkgsRevisions;
+            tools =
+              if pkgs.stdenv.hostPlatform.isLinux then
+                (import ../linux-tools.nix pkgs).available
+              else
+                import ../tools.nix pkgs;
           in
-          assert !(builtins.tryEval (evaluate "unverified-fixture")).success;
-          assert evaluate verifiedRevision == ffmpeg.drvPath;
-          builtins.seq pkgs.ffmpeg.drvPath pkgs.emptyFile;
+          assert patchNames (evaluate "9.0.2" unverifiedRevision).patches == existing ++ addedPatchNames;
+          assert (evaluate "9.0.2" verifiedRevision).patches == existing;
+          assert !(builtins.tryEval (evaluate "9.1" unverifiedRevision).drvPath).success;
+          assert (evaluate "9.1" verifiedRevision).drvPath == (fixture "9.1").drvPath;
+          assert lib.any (package: package.drvPath == selected.drvPath) tools;
+          assert
+            if verified then
+              selected.drvPath == upstream.drvPath
+            else
+              selected.drvPath != upstream.drvPath
+              && lib.take (builtins.length upstreamPatches) selectedPatches == upstreamPatches
+              && patchNames (lib.drop (builtins.length upstreamPatches) selectedPatches) == addedPatchNames;
+          pkgs.emptyFile;
 
         # The shared home modules must also evaluate for Linux, without a macOS path.
         # A Mac only evaluates this; CI builds it on Linux.

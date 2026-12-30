@@ -1,5 +1,8 @@
 # The one nixpkgs instance that packages, checks, and hosts share.
 { inputs, ... }:
+let
+  ffmpegBackports = import ./ffmpeg-backports.nix;
+in
 {
   perSystem =
     { pkgs, system, ... }:
@@ -11,12 +14,6 @@
         inherit system;
         config = import ./unfree.nix inputs.nixpkgs.lib;
         overlays = [
-          (import ./ffmpeg-backports.nix {
-            nixpkgsRev = inputs.nixpkgs.rev or null;
-            # Add an exact revision only after verifying all five fixes in its FFmpeg source or patches.
-            # If an update is blocked, keep the last verified pin and its backports.
-            verifiedNixpkgsRevisions = [ ];
-          })
           (final: prev: {
             # GHSA-88q7-hhwg-wjmg is fixed upstream in Neovim 0.13.1.
             neovim-unwrapped =
@@ -32,6 +29,10 @@
               else
                 prev.neovim-unwrapped;
             dotfiles = import ../packages final;
+            ffmpeg-patched = ffmpegBackports.package {
+              pkgs = prev;
+              nixpkgsRev = inputs.nixpkgs.rev or null;
+            };
             dotfilesApps = import ../packages/apps.nix final (final.lib.importJSON ../packages/apps.json);
             dotfiles-apps = final.callPackage ../packages/dotfiles-apps.nix {
               nixpkgs = inputs.nixpkgs.outPath;

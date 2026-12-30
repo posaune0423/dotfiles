@@ -125,7 +125,8 @@ function toolNames(entries: string): string[] {
     if (!match?.groups) throw new Error(`README inventory has an unsupported tool declaration in nix/tools.nix: ${remaining.split("\n", 1)[0]}`);
     const { mise, python, lowPriority, application, package: pkg } = match.groups;
     const name = application ?? lowPriority ?? pkg ?? mise;
-    names.push(python ? "python3 + pip" : name.replace(/^(?:dotfiles\.|_)/, ""));
+    const command = name === "ffmpeg-patched" ? "ffmpeg" : name;
+    names.push(python ? "python3 + pip" : command.replace(/^(?:dotfiles\.|_)/, ""));
     remaining = remaining.slice(match[0].length).trimStart();
   }
   return names;
