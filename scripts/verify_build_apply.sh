@@ -24,7 +24,13 @@ set -eu
 [ "${ACTIVATE_STATUS:-0}" -eq 0 ] || exit "$ACTIVATE_STATUS"
 ln -sfn "$(dirname "$0")" "$TEST_ROOT/run/current-system"
 STUB
-  chmod +x "$TEST_ROOT/$build/activate"
+  cat > "$TEST_ROOT/$build/activation-coordinator" << 'STUB'
+#!/bin/sh
+set -eu
+[ "$#" -eq 2 ] && [ "$1" = apply ] && [ "$2" = "$(dirname "$0")" ] || exit 97
+exec "$2/activate"
+STUB
+  chmod +x "$TEST_ROOT/$build/activate" "$TEST_ROOT/$build/activation-coordinator"
 done
 cp "$REPO_ROOT/scripts/build.sh" "$REPO_ROOT/scripts/apply.sh" "$REPO_ROOT/scripts/run-checks.sh" \
   "$REPO_ROOT/scripts/agent-clis.sh" "$TEST_ROOT/repo/scripts/"
@@ -43,7 +49,7 @@ cat > "$TEST_ROOT/bin/sudo" << 'STUB'
 set -eu
 echo "$*" >> "$TEST_ROOT/sudo"
 case "$1" in
-  "$TEST_ROOT"/*/activate) exec "$@" ;;
+  "$TEST_ROOT"/*/activation-coordinator) exec "$@" ;;
   "$TEST_ROOT"/one/bin/switch-to-configuration) ;;
   nix-env)
     [ "$#" -eq 5 ] && [ "$2 $3 $4" = '-p /nix/var/nix/profiles/system --set' ] || exit 97
@@ -96,37 +102,15 @@ mv "$HOME/.local/share/mise/shims/codex" "$TEST_ROOT/saved-shim"
 : > "$TEST_ROOT/sudo"
 sh scripts/apply.sh > /dev/null || fail "a tested build was refused"
 one="$(readlink -f "$TEST_ROOT/one")"
-[ "$(head -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "the tested build was not activated first"
-[ "$(tail -n 1 "$TEST_ROOT/sudo")" = "nix-env -p /nix/var/nix/profiles/system --set $one" ] || fail "the activated build was not recorded"
+[ "$(cat "$TEST_ROOT/sudo")" = "$one/activation-coordinator apply $one" ] || fail "the tested build did not reach the coordinator"
 
 : > "$TEST_ROOT/sudo"
-if ACTIVATE_STATUS=9 sh scripts/apply.sh > /dev/null 2> "$TEST_ROOT/error"; then fail "a failed activation succeeded"; fi
-[ "$(cat "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "a failed activation changed the system profile"
-if grep -q 'only recording the system profile failed' "$TEST_ROOT/error"; then fail "activation failure was reported as a recording failure"; fi
+if ACTIVATE_STATUS=9 sh scripts/apply.sh > /dev/null 2>&1; then fail "a failed activation succeeded"; fi
+[ "$(cat "$TEST_ROOT/sudo")" = "$one/activation-coordinator apply $one" ] || fail "apply retried or bypassed the coordinator"
 
-two="$(readlink -f "$TEST_ROOT/two")"
-ln -sfn "$two" "$TEST_ROOT/run/current-system"
-ln -sfn "$two" "$TEST_ROOT/system"
-: > "$TEST_ROOT/sudo"
-status=0
-PROFILE_STATUS=73 sh scripts/apply.sh > /dev/null 2> "$TEST_ROOT/error" || status=$?
-[ "$status" -eq 1 ] || fail "a failed profile record did not stop apply with exit 1"
-[ "$(readlink "$TEST_ROOT/run/current-system")" = "$one" ] || fail "the build did not become current before the record failed"
-[ "$(readlink "$TEST_ROOT/system")" = "$two" ] || fail "the failed record changed the profile"
-expected="$(printf '%s/activate\nnix-env -p /nix/var/nix/profiles/system --set %s\n' "$one" "$one")"
-[ "$(cat "$TEST_ROOT/sudo")" = "$expected" ] || fail "apply retried activation or recording after the failed record"
-for detail in \
-  'activate exited 0 and updated /run/current-system; only recording the system profile failed' \
-  "Activated build (passed checks): $one" \
-  '/nix/var/nix/profiles/system-*-link' \
-  'nix-env -p /nix/var/nix/profiles/system --list-generations' \
-  '/run/current-system still resolves to that build' \
-  'the expected settings and services are active' \
-  'Resolve the recording error' \
-  'concurrent apply, rollback, or newer generation' \
-  'Rerunning just apply runs activation steps again'; do
-  grep -qF "$detail" "$TEST_ROOT/error" || fail "recording failure guidance omitted: $detail"
-done
+mv "$one/activation-coordinator" "$TEST_ROOT/saved-coordinator"
+refused "a Darwin build without a coordinator"
+mv "$TEST_ROOT/saved-coordinator" "$one/activation-coordinator"
 
 mv "$HOME/.local/bin/codex" "$TEST_ROOT/saved-codex"
 mkdir "$TEST_ROOT/one/bin"
@@ -156,7 +140,7 @@ STUB
 chmod +x "$TEST_ROOT/bin/moves-result"
 sh scripts/apply.sh moves-result --host x > /dev/null || fail "refused although the drift check passed"
 [ "$(cat "$TEST_ROOT/checked")" = "--host x --before-apply $one" ] || fail "the drift check read another build"
-[ "$(head -n 1 "$TEST_ROOT/sudo")" = "$one/activate" ] || fail "activated another build than the checked one"
+[ "$(cat "$TEST_ROOT/sudo")" = "$one/activation-coordinator apply $one" ] || fail "activated another build than the checked one"
 
 for check in build shell_env links apps; do
   echo "$check" > "$TEST_ROOT/broken"

@@ -126,6 +126,7 @@ jobs:
         run: |
           sh scripts/verify_run_checks.sh
           sh scripts/verify_build_apply.sh
+          python3 -B scripts/verify_darwin_activation.py
 
   windows-readme:
     name: Windows README command

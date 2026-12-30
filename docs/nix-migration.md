@@ -61,6 +61,8 @@ shimが後ろのツールを見つけるには、PATHに`/run/current-system/sw/
 | 有効にする(`just build`の確認に通っていないと止まる) | `just apply` |
 | 1つ前に戻す | `just rollback` |
 
+既存のmacOS世代から切り替える前に、[起動ジョブの移行と復旧](nix-activation-recovery.md)を確認してください。
+
 `nix/packages`のものは、ツールも11個のアプリも(うち6個は定義だけで、入れるのはまだHomebrew)すべて`just update`で上がり、nixpkgsの更新を待ちません。自動では上がらないので、`just update outdated`を定期的に見てください。今より低い版は、`--version`で指定したときだけ選びます。`--version`でも、依存パッケージには公開から3日のルールが効きます。npmのツールは、依存パッケージを1回でまとめて取得します。1つずつ`package-lock.json`のハッシュで確かめ、まとまり全体のハッシュ(`tarballs.json`、システムごと)も固定します。インストールスクリプトは実行しません。
 
 Claude CodeとCodexの更新は[各社の仕組み](#4-claude-codeとcodexを公式インストールに切り替える)を使います。
@@ -128,11 +130,11 @@ sudo mv /etc/pam.d/sudo_local /etc/pam.d/sudo_local.before-nix-darwin
 just apply
 ```
 
-- 2つのファイルはこのMacで変更されていて、nix-darwinが中身を知りません。退避しないと、有効化は`/etc`とリンクに触らずに止まります(システムのプロファイルだけは新しい構成を指します)。中身(fishとsudoのTouch ID)は新しい設定に引き継いであります。
-- `just apply`が途中で止まってやり直すときに、`sudo mv`が`No such file or directory`で失敗したら、ファイルはもう退避してあります。`just apply`だけを実行します。
+- 2つのファイルはこのMacで変更されていて、nix-darwinが中身を知りません。退避しないと有効化は事前検査で停止し、システムprofileは旧世代のままです。中身(fishとsudoのTouch ID)は新しい設定に引き継いであります。
+- `just apply`が途中で停止した場合は、退避済みファイルを確認し、[段階別の復旧手順](nix-activation-recovery.md#適用が停止したとき)で次に実行できる処理を判断します。
 - このブランチのworktreeで実行します。リンクはこれまでと同じcloneを指します。
 - 新しく開いたzsh、bash、fishは、受け継いだPATH、`rm`の保護、`EDITOR`をそのまま使います。`just build`が、有効化せずに前後を比べます。
-- リンクは1つずつ置き換えるので、無くなる時間はありません。cloneへの直接リンクと既存のHome Managerリンク以外のファイルがあれば、リンクは1つも変えずに止まります。このときほかの部分(`/etc`、nix-daemon、システム設定、Homebrew、アプリ)は適用済みです。表示されたファイルを直して、`just apply`をもう一度実行します。
+- リンクは1つずつ置き換えるので、無くなる時間はありません。cloneへの直接リンクと既存のHome Managerリンク以外のファイルがあれば、リンクは1つも変えずに止まります。このときほかの部分(`/etc`、nix-daemon、システム設定、Homebrew、アプリ)は適用済みです。表示されたファイルを確認し、[段階別の復旧手順](nix-activation-recovery.md#適用が停止したとき)で残った変更を照合します。
 - Homebrewは宣言済みで足りないものだけを入れます。更新と削除はしません。今のMacで足りないのは`granola`だけで、手で入れた今のアプリがHomebrewの管理に入ります。
 - システム設定は、今の値と同じものを書きます(2026-12-25に36項目すべてが一致)。
 - アプリは`/Applications/Nix Apps`に入り、`/Applications`の今のアプリもそのまま残ります。
