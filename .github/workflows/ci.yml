@@ -85,6 +85,9 @@ jobs:
       - name: Verify opt-in and unattended Git with 1Password
         run: bun test scripts/1password.test.ts
 
+      - name: Verify the mise Python CA fallback
+        run: bun --no-env-file test scripts/mise-python-ca.test.ts
+
       - name: Verify resource controls with synthetic files
         run: |
           umask 0002
