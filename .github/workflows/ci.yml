@@ -151,10 +151,11 @@ jobs:
       linux: ${{ steps.changed.outputs.linux }}
       linux-base: ${{ steps.changed.outputs.linux-base }}
       shortcuts: ${{ steps.changed.outputs.shortcuts }}
-      resource_controls: ${{ steps.changed.outputs.resource_controls }}
+      resource_controls_suite: ${{ steps.changed.outputs.resource_controls_suite }}
       app_updates: ${{ steps.changed.outputs.app_updates }}
       seeds: ${{ steps.changed.outputs.seeds }}
       colima: ${{ steps.changed.outputs.colima }}
+      resource_controls: ${{ steps.changed.outputs.resource_controls }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -276,24 +277,6 @@ jobs:
       - name: Run the tools and check the app signatures
         run: sh scripts/verify_nix_build.sh --changed ./result
 
-  colima:
-    name: Colima CLI and Docker plugins
-    needs: nix
-    if: needs.nix.outputs.colima == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Install Nix
-        uses: ./.github/actions/install-nix
-
-      - name: Verify the Colima CLI and Docker plugins
-        run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.colima'
-
   # Also free for a public repository. The caches are apart from those of the Mac.
   linux:
     name: Changed packages (${{ matrix.system }})
@@ -412,35 +395,14 @@ jobs:
           done
           [ -z "$failed" ] || { echo "failed:$failed" >&2; exit 1; }
 
-  shortcuts:
-    name: macOS app shortcuts
-    needs: nix
-    if: needs.nix.outputs.shortcuts == 'true'
-    runs-on: macos-latest
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Set up Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Validate the shortcuts profile
-        run: bun --no-env-file --no-install scripts/macos-app-shortcuts.ts validate
-
-      - name: Verify apps that open at login
-        run: sh scripts/verify_login_apps.sh
-
-      - name: Verify workflows and shortcut settings
-        run: bun --no-env-file --no-install test scripts/macos-app-shortcuts.test.ts
-
+  # These checks share one hosted ARM64 allocation. Keep the job identity for
+  # the default branch's runner-shortage classifier.
   resource_controls:
     name: macOS resource controls
     needs: nix
     if: needs.nix.outputs.resource_controls == 'true'
     runs-on: macos-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -448,23 +410,43 @@ jobs:
           persist-credentials: false
 
       - name: Set up Bun
+        if: needs.nix.outputs.shortcuts == 'true' || needs.nix.outputs.resource_controls_suite == 'true'
         uses: oven-sh/setup-bun@v2
 
+      - name: Validate the shortcuts profile
+        if: needs.nix.outputs.shortcuts == 'true'
+        run: bun --no-env-file --no-install scripts/macos-app-shortcuts.ts validate
+
+      - name: Verify apps that open at login
+        if: needs.nix.outputs.shortcuts == 'true'
+        run: sh scripts/verify_login_apps.sh
+
+      - name: Verify workflows and shortcut settings
+        if: needs.nix.outputs.shortcuts == 'true'
+        run: bun --no-env-file --no-install test scripts/macos-app-shortcuts.test.ts
+
       - name: Exercise macOS resource controls with synthetic files
+        if: needs.nix.outputs.resource_controls_suite == 'true'
         run: bun --no-env-file --no-install test scripts/mac-resource-controls.test.ts
 
       - name: Install Nix
+        if: needs.nix.outputs.resource_controls_suite == 'true' || needs.nix.outputs.colima == 'true'
         uses: ./.github/actions/install-nix
 
       - name: Build the generated resource-control commands
+        if: needs.nix.outputs.resource_controls_suite == 'true'
         run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.resource-controls'
+
+      - name: Verify the Colima CLI and Docker plugins
+        if: needs.nix.outputs.colima == 'true'
+        run: nix build --no-link --print-build-logs '.#checks.aarch64-darwin.colima'
 
   # The one to require for all jobs that depend on the change, also the Linux
   # ones; the name stays, because branch rules use it. GitHub counts a skipped job as passed, also
   # when it was skipped because `nix` failed.
   mac:
     name: Mac checks
-    needs: [nix, packages, linux, shortcuts, resource_controls, app_updates, seeds, colima]
+    needs: [nix, packages, linux, resource_controls, app_updates, seeds]
     if: always()
     runs-on: ubuntu-latest
     steps:
