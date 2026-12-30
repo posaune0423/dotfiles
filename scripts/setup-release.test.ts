@@ -273,6 +273,17 @@ test("the setup terminal keeps stdin at EOF and answers a split prompt through /
   expect(result.stderr.toString()).toBe("");
 });
 
+test("the setup terminal preserves named and numeric signal exit statuses", () => {
+  // SIGEMT on macOS and a real-time signal on Linux appear as numbers in Bun.
+  const numericSignal = process.platform === "darwin" ? 7 : 40;
+  for (const [signal, exitCode] of [["TERM", 241], [String(numericSignal), 256 - numericSignal]] as const) {
+    const result = Bun.spawnSync([process.execPath, "--config=/dev/null", "--no-env-file", "--no-install",
+      join(root, "scripts/setup-test-terminal.ts"), "yes", "/bin/sh", "-c", 'kill -"$1" "$$"', "probe", signal],
+    { env: setupEnv, stdin: "ignore", timeout: 5000 });
+    expect({ code: result.exitCode, error: result.stderr.toString() }).toEqual({ code: exitCode, error: "" });
+  }
+});
+
 describe("the new README command", () => {
   for (const system of ["Darwin", "Linux"] as const) {
     test(`${system} times a fresh setup and a repeat`, () => {

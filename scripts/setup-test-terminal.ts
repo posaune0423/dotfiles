@@ -29,5 +29,6 @@ const child = Bun.spawn(["/bin/sh", "-c", 'exec "$@" </dev/null', "setup-test-te
 });
 
 const code = await child.exited;
+const signal = child.signalCode;
 // Preserve the old wrapper's wait status when the child exits from a signal.
-process.exitCode = child.signalCode ? -constants.signals[child.signalCode] : code;
+process.exitCode = signal === null ? code : -(typeof signal === "number" ? signal : constants.signals[signal]);

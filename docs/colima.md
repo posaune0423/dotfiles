@@ -32,7 +32,8 @@ bun --config=/dev/null --no-env-file --no-install -e '
     detached: true, stdin: "inherit", stdout: "inherit", stderr: "inherit",
   });
   const code = await child.exited;
-  process.exitCode = child.signalCode ? -constants.signals[child.signalCode] : code;
+  const signal = child.signalCode;
+  process.exitCode = signal === null ? code : -(typeof signal === "number" ? signal : constants.signals[signal]);
 ' -- start
 ```
 

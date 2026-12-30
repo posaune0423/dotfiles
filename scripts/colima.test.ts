@@ -145,6 +145,21 @@ printf '%s\\n' "$COLIMA_HOME" "$@" > "$HOME/colima-invocation"
 `, 0o700);
 }
 
+test("the documented Colima launcher preserves exit and signal statuses", () => {
+  const docs = readFileSync(join(import.meta.dir, "../docs/colima.md"), "utf8");
+  const command = docs.match(/^bun .* -e '[\s\S]*?^' -- start$/m)?.[0];
+  if (!command) throw new Error("Missing documented Colima launcher.");
+  link("bin/bun", process.execPath);
+  const numericSignal = process.platform === "darwin" ? 7 : 40;
+  const cases = [["exit 0", 0], ["exit 42", 42], ["kill -TERM $$", 241],
+    [`kill -${numericSignal} $$`, 256 - numericSignal]] as const;
+  for (const [operation, exitCode] of cases) {
+    write("bin/colima-local", `#!/bin/sh\n${operation}\n`, 0o700);
+    const result = Bun.spawnSync(["/bin/sh", "-c", command], { env, stdin: "ignore", timeout: 5000 });
+    expect({ code: result.exitCode, error: result.stderr.toString() }).toEqual({ code: exitCode, error: "" });
+  }
+});
+
 test("initializes a new XDG profile with sshfs and leaves context changes in a temporary directory", () => {
   stubColima();
   env.HOME = join(home, "new-home");
