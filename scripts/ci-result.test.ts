@@ -72,9 +72,11 @@ test("Colima-only changes need the Colima check even when no package changed", (
     mkdirSync(bin);
     writeFileSync(join(bin, "nix"), "#!/bin/sh\necho '[]'\n", { mode: 0o700 });
     mkdirSync(join(cwd, "scripts"));
-    copyFileSync(join(import.meta.dir, "ci-changed.sh"), join(cwd, "scripts/ci-changed.sh"));
+    for (const name of ["ci-changed.sh", "ci-changed.ts"]) {
+      copyFileSync(join(import.meta.dir, name), join(cwd, "scripts", name));
+    }
     const env = {
-      PATH: `${bin}:${process.env.PATH}`,
+      PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`,
       HOME: cwd,
       XDG_CONFIG_HOME: cwd,
       GIT_CONFIG_NOSYSTEM: "1",
