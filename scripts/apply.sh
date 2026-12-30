@@ -7,12 +7,15 @@
 set -eu
 
 cd "$(dirname -- "$0")/.."
-if [ ! -x ./result/activate ]; then
+build_dir="${DOTFILES_BUILD_DIR:-.}"
+result="$build_dir/result"
+checked="$build_dir/result-checked"
+if [ ! -x "$result/activate" ]; then
   echo "[fail] there is no build; run the build command first" >&2
   exit 1
 fi
-build="$(readlink -f ./result)"
-if [ ! -e ./result-checked ] || [ "$(readlink -f ./result-checked)" != "$build" ]; then
+build="$(readlink -f "$result")"
+if [ ! -e "$checked" ] || [ "$(readlink -f "$checked")" != "$build" ]; then
   echo "[fail] the last build did not pass its checks; run the build command again" >&2
   exit 1
 fi

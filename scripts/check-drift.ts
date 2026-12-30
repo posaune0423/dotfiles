@@ -9,7 +9,7 @@
 // Not covered: login items added in System Settings (reading them needs root).
 // Linux has no settings, Homebrew, or apps to compare: the active generation, the
 // clone, the machine name, and the tools of npm, mise, cargo, and uv are checked.
-import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync } from "node:fs";
+import { closeSync, existsSync, lstatSync, openSync, readdirSync, readFileSync, readSync, writeSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { cloneState } from "./check-drift/clone";
@@ -196,16 +196,44 @@ export function render(report: Report): string {
 export type Decision = { go: boolean; text: string };
 
 /** Whether a switch may start. Without a terminal, `ask` is undefined. */
-export function decide(report: Report, overwrite: boolean, ask: ((question: string) => boolean) | undefined): Decision {
+export function decide(
+  report: Report,
+  overwrite: boolean,
+  ask: ((question: string) => boolean) | undefined,
+  prompt = "Overwrite them?",
+): Decision {
   const values = report.findings.filter(({ overwritten }) => overwritten);
   if (values.length === 0) return { go: true, text: "" };
   const list = values.map(({ text }) => `  ${text}`).join("\n");
   const text = `apply would overwrite ${values.length} settings changed outside Nix, or that could not be checked:\n${list}`;
   if (overwrite) return { go: true, text: `${text}\ncontinuing because of --overwrite` };
   if (ask === undefined) return { go: false, text: `${text}\nstopped: no terminal to ask. Pass --overwrite to go on.` };
-  return ask(`${text}\nOverwrite them?`)
+  return ask(`${text}\n${prompt}`)
     ? { go: true, text: "" }
     : { go: false, text: "stopped. To keep a value, write it in nix/modules/darwin/defaults.nix." };
+}
+
+export function confirmSetupOverwrite(report: Report): Decision {
+  const values = report.findings.filter(({ overwritten }) => overwritten);
+  if (values.length === 0) return { go: true, text: "" };
+  if (values.every(({ state }) => state === "unknown")) {
+    return { go: false, text: "[fail] could not check existing macOS settings; resolve the reported errors and retry" };
+  }
+  let tty: number;
+  try {
+    tty = openSync("/dev/tty", "r+");
+  } catch {
+    return { go: false, text: "[fail] existing macOS settings need approval before overwrite; run setup from a terminal" };
+  }
+  try {
+    return decide(report, false, (question) => {
+      writeSync(tty, question);
+      const reply = Buffer.alloc(256);
+      return /^(y|yes)\r?\n$/i.test(reply.subarray(0, readSync(tty, reply)).toString());
+    }, "Go on? [y/N] ");
+  } finally {
+    closeSync(tty);
+  }
 }
 
 function realHost(): Host {
@@ -323,8 +351,12 @@ async function main(args: string[]): Promise<number> {
   const built = option(args, "--before-apply");
   const runnerInventory = option(args, "--expected-runner-inventory");
   const overwrite = args.includes("--overwrite");
-  const unknown = args.filter((arg) => arg !== "--overwrite");
+  const confirmOverwrite = args.includes("--confirm-overwrite");
+  const unknown = args.filter((arg) => !["--overwrite", "--confirm-overwrite"].includes(arg));
   if (unknown.length > 0) throw new Error(`unknown argument: ${unknown.join(" ")}`);
+  if (confirmOverwrite && (overwrite || built === undefined)) {
+    throw new Error("--confirm-overwrite requires --before-apply and cannot be combined with --overwrite");
+  }
 
   const repo = process.cwd();
   const read = (path: string) => {
@@ -354,7 +386,9 @@ async function main(args: string[]): Promise<number> {
   }
   console.log(render(report));
   if (built === undefined) return exitCode(report);
-  const decision = decide(report, overwrite, hasTerminal() ? (question) => confirm(question) : undefined);
+  const decision = confirmOverwrite
+    ? confirmSetupOverwrite(report)
+    : decide(report, overwrite, hasTerminal() ? (question) => confirm(question) : undefined);
   if (decision.text) console.log(decision.text);
   return decision.go ? 0 : 1;
 }

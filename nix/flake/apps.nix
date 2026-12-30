@@ -24,7 +24,8 @@
         ];
       };
       coordinator = import ../modules/darwin/activation-coordinator-package.nix { inherit pkgs; };
-      checkDrift = "${lib.getExe pkgs.bun} --no-env-file --no-install ${driftScripts}/check-drift.ts";
+      checkDrift = "${lib.getExe pkgs.bun} --config=/dev/null --no-env-file --no-install ${driftScripts}/check-drift.ts";
+      prepareCursorLinks = "${lib.getExe pkgs.bun} --no-env-file --no-install ${../../scripts/prepare-cursor-links.ts}";
       app = description: text: {
         type = "app";
         program = lib.getExe (
@@ -73,7 +74,7 @@
         '';
       }
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
-        import ./linux-apps.nix { inherit app checkDrift; }
+        import ./linux-apps.nix { inherit app checkDrift prepareCursorLinks; }
       );
     };
 }

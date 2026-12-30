@@ -1,5 +1,5 @@
 # Links from $HOME into the dotfiles clone. They point at the clone, not at a
-# copy in the Nix store, because Neovim, Karabiner, VS Code, and fish write to
+# copy in the Nix store, because Neovim, Karabiner, Cursor, and fish write to
 # their own config files.
 {
   config,
@@ -9,18 +9,26 @@
   ...
 }:
 let
-  inherit (config.dotfiles) links;
+  inherit (config.dotfiles) links previousLinkSources;
 
-  linkTable = builtins.toFile "dotfiles-links.tsv" (
-    lib.concatStrings (lib.mapAttrsToList (target: source: "${target}\t${source}\n") links)
-  );
+  tableText =
+    entries: lib.concatStrings (lib.mapAttrsToList (target: source: "${target}\t${source}\n") entries);
+  linkTable = builtins.toFile "dotfiles-links.tsv" (tableText links);
+  previousTable = builtins.toFile "previous-link-sources.tsv" (tableText previousLinkSources);
 in
 {
   # Each file in programs/ adds its own entries.
-  options.dotfiles.links = lib.mkOption {
-    type = lib.types.attrsOf lib.types.str;
-    default = { };
-    description = "Path below $HOME -> path below the dotfiles clone.";
+  options.dotfiles = {
+    links = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      description = "Path below $HOME -> path below the dotfiles clone.";
+    };
+    previousLinkSources = lib.mkOption {
+      type = lib.types.attrsOf lib.types.str;
+      default = { };
+      description = "Previous checkout source for a managed link whose source moved.";
+    };
   };
 
   # `force` lets Home Manager replace direct links into the checkout, each in one
@@ -33,6 +41,6 @@ in
   }) links;
 
   config.home.activation.checkInstallerLinks = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
-    ${pkgs.runtimeShell} ${./check-links.sh} ${lib.escapeShellArg host.checkout} ${linkTable} || exit 1
+    ${pkgs.runtimeShell} ${./check-links.sh} ${lib.escapeShellArg host.checkout} ${linkTable} ${previousTable} || exit 1
   '';
 }

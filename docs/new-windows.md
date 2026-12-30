@@ -4,21 +4,19 @@ Windows 11で使えます。NixはWindowsでは直接動かないので、2つ�
 
 | | 使うもの | 設定の場所 |
 |---|---|---|
-| アプリとWindowsの設定 | winget | `start/windows.winget` |
+| アプリとWindowsの設定 | winget | `scripts/windows.winget` |
 | CLIツール、fishとzsh、dotfileのリンク | WSLの中のUbuntu 24.04とHome Manager | ほかのLinuxと同じ`nix/` |
 
 ## 手順
 
 1. 空き容量を35GB以上にします。WSLの中だけで約28GB使います。
 2. Windows Updateを済ませ、Microsoft Storeを一度開きます。
-3. [README](../README.md#quick-start)のWindows用のコマンドを、管理者ではないPowerShellで実行します。
+3. [README](../README.md#setup)のWindows用のコマンドを、管理者ではないPowerShellで実行します。
 4. [手で行うこと](manual-steps.md#windows)を済ませます。
 
-コマンドは最初に変えるものを一覧で出し、確認してから始めます。もう済んだ部分は飛ばすので、途中で止まったら、同じコミットとオプションで実行し直します。管理者の権限は、WSLと、全員向けに入るアプリと、PC全体の設定にだけ使います。WSLのために再起動が要るときは、聞いてから再起動し、サインインのあとに続きが自動で始まります。
+コマンドは作業を始める前に変更予定を表示します。管理者の権限は、WSLと、全員向けに入るアプリと、PC全体の設定にだけ使います。WSLのために再起動が要るときは、作業を保存してWindowsを再起動します。サインイン後、同じコミットで自動的に再開します。
 
-`-Part windows`か`-Part linux`を付けると、アプリと設定だけ、WSLの中だけを行います。Cドライブが小さいPCでは、`-LinuxFolder D:\wsl`のように、Linuxを置くフォルダーを変えられます。
-
-READMEのコマンドにはWindowsとWSLのSystem検査に通ったコミットが入っています。再起動後も同じコミットで再開します。clone内のスクリプトを直接使う場合、既存のWSL cloneをそのまま使うときと`-Part windows`だけを実行するときは`-Revision`を省略できます。指定したコミットと既存cloneのHEADが一致するときだけ、WSLのビルドへ進みます。
+取得・検証したリリースの`install.ps1`をファイルとして実行する場合は、`-Part windows`か`-Part linux`を指定できます。Cドライブが小さいPCでは、`-LinuxFolder D:\wsl`のようにLinuxの設置先を変えられます。WSLに古いcheckoutや編集したファイルがある場合は、パスと理由を表示して停止します。
 
 ## Windowsの設定
 
@@ -37,9 +35,9 @@ Windowsのキーリピートは、Macの設定ほど速くできません。
 
 ## 版の固定
 
-winget、WSL、Ubuntu、Nixは、版とハッシュを`start/`のファイルに固定しています。DSCはwingetで版を指定して入れます。アプリは自分で更新するものが多いので、版を固定していません。wingetが、公開されている索引のハッシュとインストーラーを比べます。索引に最初に登録された中身が正しいことまでは保証しません。
+winget、WSL、Ubuntu、Nixの版とハッシュは`scripts/`のインストーラーに固定しています。DSCはwingetで版を指定して入れます。アプリは自分で更新するものが多いので、版を固定していません。wingetが公開されている索引のハッシュとインストーラーを比べます。
 
-READMEが配布する3ファイルは同じコミットに固定し、すべて検証してから実行します。[固定コミットとハッシュの更新](setup-pins.md)を参照してください。
+リリースの入口は同じコミットの3ファイルを検証してから起動し、WSLにはdotfilesとdotagentsの固定コミットを渡します。[セットアップのリリース](setup-release.md)を参照してください。
 
 ## WSL
 
@@ -51,9 +49,9 @@ READMEが配布する3ファイルは同じコミットに固定し、すべて�
 
 ## この構成に含まないもの
 
-- `just check-drift`にあたる、Windowsの設定との差の一覧。初回セットアップ後、Windows側のPowerShellで `winget configure test --file "$env:LOCALAPPDATA\dotfiles-start\windows.winget"` を実行すると差分を確認できます。
+- `just check-drift`にあたる、Windowsの設定との差の一覧。適用したリリースと同じコミットの検証済み`scripts/windows.winget`をWindowsに保存し、`winget configure test --file <保存したファイルのパス>`を実行すると差分を確認できます。
 - `just rollback`にあたる、Windowsのアプリと設定を戻す機能。戻せるのはWSLの中だけです。
-- `start/windows.winget`から消したアプリや設定の後始末。消しても、PCには残ります。
+- `scripts/windows.winget`から消したアプリや設定の後始末。消しても、PCには残ります。
 - Mac専用のアプリと、wingetにないアプリ、発行元を確かめられなかったアプリ。
 - フォント、壁紙、スタートメニューの並び、Windows Terminalの設定。
 - WSLの外のPowerShellやGitの設定。

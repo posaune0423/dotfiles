@@ -1,5 +1,5 @@
 #!/bin/bash
-# Set up a new Linux machine from the last commit with start/unix.sh, in a clean
+# Set up a new Linux machine from the README release command, in a clean
 # Ubuntu container and as a user without root. Then open login shells, run the
 # start command again, and roll back.
 #   bash scripts/verify_linux_home.sh
@@ -23,20 +23,26 @@ outside() {
   git -C "$work/repo.git" update-ref refs/heads/main "$(git -C "$repo" rev-parse HEAD)"
   git -C "$work/repo.git" symbolic-ref HEAD refs/heads/main
   git -C "$work/repo.git" rev-parse refs/heads/main > "$work/commit"
+  bun --no-env-file --no-install "$repo/scripts/setup-release.ts" --candidate "$(cat "$work/commit")" "$work/assets"
+  git -C "$repo" show "$(cat "$work/commit"):scripts/install-unix.sh" > "$work/assets/install-unix.sh"
+  bun --no-env-file --no-install "$repo/scripts/setup-release.ts" --command sh > "$work/command"
   cp "$0" "$work/verify.sh"
-  cp "$repo/start/unix.sh" "$work/start.sh"
+  mkdir "$work/bin"
+  cp "$repo/scripts/setup-fixture-curl.sh" "$work/bin/curl"
+  chmod +x "$work/bin/curl"
   docker run --rm --label dotfiles-linux-test --volume "$work:/setup:ro" "$IMAGE" bash /setup/verify.sh --as-root
 }
 
 as_root() {
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -qq
-  # A fresh Ubuntu has sudo; the container image does not. The rest is up to start.sh.
-  apt-get install -y -qq --no-install-recommends sudo > /dev/null
+  # The README needs curl. The rest of the tooling is up to the installer.
+  apt-get install -y -qq --no-install-recommends sudo curl ca-certificates > /dev/null
   # Another name than anyone uses, so nothing can depend on one.
   useradd --create-home --shell /bin/bash someone
   echo "someone ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/someone
-  printf '[safe]\n\tdirectory = /setup/repo.git\n' > /etc/gitconfig
+  cp -R /setup/repo.git /tmp/dotfiles.git
+  chown -R someone:someone /tmp/dotfiles.git
   su - someone -c 'bash /setup/verify.sh --as-user'
 }
 
@@ -54,7 +60,7 @@ login() {
 
 check_shells() {
   local tool shell found
-  for tool in git nvim rg claude node mise zsh fish nix; do
+  for tool in git nvim rg claude codex node mise zsh fish nix; do
     for shell in fish zsh bash; do
       found="$(login "$shell" -c "command -v $tool")" || fail "$shell: no $tool"
       case "$found" in
@@ -113,8 +119,9 @@ EOF
 }
 
 check_links() {
-  local table target source count=0
-  table="$(nix-store --query --requisites ./result | grep -e '-dotfiles-links\.tsv$')"
+  local generation table target source count=0
+  generation="$(nix eval --impure --raw '.#homeConfigurations.default.activationPackage')"
+  table="$(nix-store --query --requisites "$generation" | grep -e '-dotfiles-links\.tsv$')"
   while IFS=$'\t' read -r target source; do
     [ "$(readlink -e "$HOME/$target")" = "$(readlink -e "$HOME/$CHECKOUT_BELOW_HOME/$source")" ] ||
       fail "$target does not lead to $source in the clone"
@@ -130,7 +137,12 @@ snapshot() {
 }
 
 start() {
-  DOTFILES_REPOSITORY=file:///setup/repo.git sh /setup/start.sh --yes --revision "$(cat /setup/commit)" < /dev/null
+  local begin
+  begin="$(date +%s)"
+  PATH="/setup/bin:$PATH" SETUP_FIXTURE_ASSETS=/setup/assets \
+    SETUP_FIXTURE_REVISION="$(cat /setup/commit)" DOTFILES_REPOSITORY=file:///tmp/dotfiles.git \
+    sh /setup/command < /dev/null || return $?
+  printf '[time] whole setup: %s seconds\n' "$(($(date +%s) - begin))"
 }
 
 same_again() {
@@ -158,7 +170,7 @@ expect_drift() {
 
 roll_back() {
   local first
-  first="$(readlink -f result)"
+  first="$(nix eval --impure --raw '.#homeConfigurations.default.activationPackage')"
   mkdir -p ~/.config/dotfiles-private
   echo '{ home.file.marker.text = "from the private module"; }' > ~/.config/dotfiles-private/home.nix
   nix run '.#build' 2> /tmp/err || {
@@ -176,14 +188,7 @@ roll_back() {
 }
 
 as_user() {
-  local rejection
   export USER=someone
-  if rejection="$(sh /setup/start.sh --revision main < /dev/null 2>&1)" ||
-    [ "$rejection" != "[fail] no commit to install; name one with --revision <40 digits>" ]; then
-    echo "$rejection" >&2
-    fail "the revision name was not rejected by the commit check"
-    return 1
-  fi
   start
   cd "$HOME/$CHECKOUT_BELOW_HOME"
   # shellcheck source=/dev/null
@@ -193,6 +198,8 @@ as_user() {
   check_shells
   check_pins
   check_links
+  login bash -c 'claude --version && codex --version' || fail "agent CLIs did not start from a fresh shell"
+  test -L "$HOME/.codex/hooks.json" && test -L "$HOME/.claude/hooks" || fail "agent hook registration is missing"
   sh scripts/verify_https.sh || fail "a tool cannot make an HTTPS request"
   same_again
   expect_drift 0

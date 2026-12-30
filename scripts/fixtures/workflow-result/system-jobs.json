@@ -1,0 +1,128 @@
+{
+  "total_count": 8,
+  "jobs": [
+    {
+      "id": 161560402258,
+      "name": "Nix system build",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "labels": [
+        "macos-latest"
+      ],
+      "runner_name": "",
+      "steps": []
+    },
+    {
+      "id": 161560404147,
+      "name": "Set up a clean Ubuntu (x86_64-linux)",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161560404707,
+      "name": "Set up a clean Windows (windows)",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "windows-2025"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161560404786,
+      "name": "Set up a clean Windows (linux)",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "windows-2025"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161560405405,
+      "name": "NixOS (x86_64-linux)",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-24.04"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161560453842,
+      "name": "NixOS (aarch64-linux)",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161560483521,
+      "name": "Set up a clean Ubuntu (aarch64-linux)",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-24.04-arm"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161567588833,
+      "name": "Report the result",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    }
+  ]
+}

@@ -9,7 +9,7 @@
 
 1. Appleのアカウントでサインインし、App Storeを一度開きます。App Storeのアプリを入れるのに必要です。
 2. システム設定でソフトウェアアップデートを済ませます。
-3. [README](../README.md#quick-start)のMac用のコマンドを実行します。
+3. [README](../README.md#setup)のMac用のコマンドを実行します。
 4. [手で行うこと](manual-steps.md#mac)を済ませます。
 
 コマンドは、次の順に入れて有効にします。もう入っているものは飛ばします。
@@ -23,6 +23,9 @@
 | Claude CodeとCodex | 未導入の場合は、版を固定したClaude Codeの公式バイナリと、コミットを固定したCodexの公式インストーラーを使う。固定のSHA-256が一致したものだけを実行する。導入済みのCLIはそのまま使い、ビルド前に起動を確認する。[公式版への移行と更新](nix-migration.md#4-claude-codeとcodexを公式インストールに切り替える) |
 
 - `Unexpected files in /etc`で止まったら、表示されたファイルを`sudo mv <ファイル> <ファイル>.before-nix-darwin`で退避し、同じコマンドをもう一度実行します。
+- 既存ファイルとの競合で止まったら、表示されたファイルを別の場所に退避し、同じ版のセットアップを再実行します。必要な設定はセットアップ後に取り込みます。
+- 初回の有効化で上書きする設定が見つかったら、表示された値を確認し、上書きしてよければターミナルで`y`を入力します。
+- Homebrewのアプリ取得が404で止まったら、`/opt/homebrew/bin/brew update`で配布先の情報を更新し、同じ版のセットアップを再実行します。
 - アプリの管理を許可するか聞かれたら、ターミナルに許可します。
 - `stages.seedApps`を有効にする場合は、clone先で `nix shell --inputs-from . nixpkgs#bun -c bun scripts/nix-bump.ts seeds` を実行してからビルドして切り替えます。`[fail] ... was not placed`と出たアプリは、`just update seed/<名前>`で版を上げてからやり直します([詳しく](seed-apps.md))。
 - 次からは`just build`と`just apply`が使えます。

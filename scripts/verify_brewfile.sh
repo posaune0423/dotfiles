@@ -41,6 +41,7 @@ cat > "$WORK_DIR/aliases" << 'EOF'
 1password-cli _1password-cli
 awscli awscli2
 docker docker-client
+ffmpeg ffmpeg-patched
 git-delta delta
 libpq postgresql-client
 node nodejs_26
