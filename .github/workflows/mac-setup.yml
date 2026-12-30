@@ -76,7 +76,8 @@ jobs:
           cd "$HOME"
           PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \
             SETUP_FIXTURE_REVISION="$GITHUB_SHA" DOTFILES_REPOSITORY="file://$RUNNER_TEMP/dotfiles.git" \
-            /usr/bin/python3 "$GITHUB_WORKSPACE/scripts/setup-test-terminal.py" yes sh "$RUNNER_TEMP/setup-command"
+            bun --config=/dev/null --no-env-file --no-install \
+              "$GITHUB_WORKSPACE/scripts/setup-test-terminal.ts" yes sh "$RUNNER_TEMP/setup-command"
 
       - name: Make HTTPS requests from every shell
         run: |

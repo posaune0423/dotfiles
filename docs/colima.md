@@ -23,7 +23,20 @@ Home Managerは`$HOME/.docker/cli-plugins/docker-compose`と`docker-buildx`を�
 
 通常の端末では、既存プロファイルを`colima-local start`で起動し、`colima-local stop`で停止します。起動では`--ssh-config=false`と`--ssh-agent=false`を指定し、既存の`colima.yaml`を保存し直しません。Colimaが作成・削除するDockerコンテキストはコマンドごとの一時ディレクトリに隔離します。`--activate=false`により、Docker接続先の既定は変わりません。
 
-自動実行の終了時に同じセッションの子プロセスを終了する環境では、Limaの外部ドライバが終了し、後の停止が滞ることがあります。ドライバを実行元のセッションから分けるには、`setsid`が利用できる環境で`setsid colima-local start`を使います。macOS標準には`setsid`コマンドがないため、Python 3が利用できる場合は`python3 -c 'import subprocess; raise SystemExit(subprocess.call(["colima-local", "start"], start_new_session=True))'`でも別セッションにできます。初回は上記の`start`を`init`に置き換えます。
+自動実行の終了時に同じセッションの子プロセスを終了する環境では、Limaの外部ドライバが終了し、後の停止が滞ることがあります。ドライバを実行元のセッションから分けるには、`setsid`が利用できる環境で`setsid colima-local start`を使います。macOSでは、Nixで導入したBunを使って別セッションで起動できます。
+
+```sh
+bun --config=/dev/null --no-env-file --no-install -e '
+  import { constants } from "node:os";
+  const child = Bun.spawn(["colima-local", process.argv[1]], {
+    detached: true, stdin: "inherit", stdout: "inherit", stderr: "inherit",
+  });
+  const code = await child.exited;
+  process.exitCode = child.signalCode ? -constants.signals[child.signalCode] : code;
+' -- start
+```
+
+初回は上記の`start`を`init`に置き換えます。
 
 実行元が別セッションのプロセスも終了する環境では、処理終了後も動く通常端末か常駐ジョブから起動します。自動実行元が終了してから、別の端末で`colima --profile default status`とColimaソケット宛ての`docker version`で動作を確認します。続けて通常の`colima-local stop`、再起動、ソケット宛ての`docker version`が通ることを確認します。
 

@@ -110,7 +110,10 @@ testers.runNixOSTest {
 
     with subtest("the firewall drops what no service opened"):
         machine.wait_for_unit("firewall.service")
-        machine.succeed("systemd-run --unit=probe /run/current-system/sw/bin/python3 -m http.server 8080")
+        machine.succeed(
+            "systemd-run --unit=probe /run/current-system/sw/bin/bun --config=/dev/null --no-env-file --no-install "
+            "--eval 'Bun.serve({ hostname: \"0.0.0.0\", port: 8080, fetch: () => new Response(\"ok\") })'"
+        )
         machine.wait_for_open_port(8080, timeout=300)
         withssh.wait_until_succeeds("ping -c 1 from-the-file", timeout=120)
         # 28 is a timeout: the name was found, and the packets were dropped.

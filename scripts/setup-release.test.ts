@@ -192,7 +192,8 @@ esac`);
   const start = (extra: Record<string, string> = {}, entry = shellLaunch, answer?: string) => {
     const command = ["/bin/sh", "-c", entry];
     return Bun.spawnSync(answer === undefined ? command :
-      ["/usr/bin/python3", join(root, "scripts/setup-test-terminal.py"), answer, ...command], {
+      [process.execPath, "--config=/dev/null", "--no-env-file", "--no-install",
+        join(root, "scripts/setup-test-terminal.ts"), answer, ...command], {
       cwd: testRoot, env: { ...env, ...extra }, stdin: "ignore", timeout: 15_000,
     });
   };
@@ -252,6 +253,24 @@ test("release generation refuses a failed or incomplete System run", () => {
   expect(() => verifiedRevision(run)).toThrow("Nix system build");
   expect(() => verifiedRevision({ ...run, headBranch: "topic" })).toThrow("System run on main");
   expect(() => verifiedRevision({ ...run, conclusion: "cancelled" })).toThrow("System run on main");
+});
+
+test("the setup terminal keeps stdin at EOF and answers a split prompt through /dev/tty", () => {
+  const result = Bun.spawnSync([process.execPath, "--config=/dev/null", "--no-env-file", "--no-install",
+    join(root, "scripts/setup-test-terminal.ts"), "yes", "/bin/sh", "-eu", "-c", `
+      if read original; then exit 90; fi
+      test -t 1 && test -t 2 || exit 91
+      awk 'BEGIN { for (i = 0; i < 13000; i++) printf "padding" }'
+      printf 'Go on? ' >/dev/tty
+      sleep 0.05
+      printf '[y/N] ' >/dev/tty
+      read answer </dev/tty
+      printf 'answer=%s\n' "$answer" >&2
+      exit 42
+    `], { env: setupEnv, stdin: "ignore", timeout: 5000 });
+  expect(result.exitCode).toBe(42);
+  expect(result.stdout.toString()).toBe("padding".repeat(13000) + "Go on? [y/N] yes\r\nanswer=yes\r\n");
+  expect(result.stderr.toString()).toBe("");
 });
 
 describe("the new README command", () => {
