@@ -103,7 +103,9 @@ jobs:
         run: sh scripts/verify_agent_shell_aliases.sh
 
       - name: Verify Brewfile ownership
-        run: sh scripts/verify_brewfile.sh
+        run: |
+          sh scripts/verify_brewfile.sh
+          sh scripts/verify_brewfile_ownership.sh
 
       - name: Verify recovery of declared Home Manager links
         run: sh scripts/verify_link_recovery.sh

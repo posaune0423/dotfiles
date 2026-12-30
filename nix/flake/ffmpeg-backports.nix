@@ -1,6 +1,7 @@
 let
-  # Record an exact revision only after verifying all five fixes in its FFmpeg source or patches.
-  # To recover from an unverified update, restore the previous pin and its backports together.
+  # Record an exact revision only after verifying all six backports in its FFmpeg source or patches:
+  # CVE-2026-161862 through CVE-2026-161866 and the HLS test fix (FFmpeg #24579, commit 9a9b70bb).
+  # If an update is unverified, keep or restore the last working pin and its backports together.
   verifiedRevisions = [ ];
 in
 {
@@ -54,7 +55,9 @@ in
       })
     else
       throw ''
-        FFmpeg ${pkgs.ffmpeg.version} has not been verified for CVE-2026-161862 through CVE-2026-161866.
-        Verify all five fixes in the source or patches before recording this nixpkgs revision in nix/flake/ffmpeg-backports.nix.
+        FFmpeg ${pkgs.ffmpeg.version} is from an unverified nixpkgs revision.
+        Verify all six backports in the source or patches before recording this revision in nix/flake/ffmpeg-backports.nix:
+        CVE-2026-161862 through CVE-2026-161866 and the HLS test fix (FFmpeg #24579, commit 9a9b70bb).
+        Until then, keep or restore the last working pin and its backports together.
       '';
 }
