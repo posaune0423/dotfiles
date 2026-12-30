@@ -127,7 +127,7 @@ pkgs: with pkgs; [
   dotfiles.quicknode-cli
 
   # Media and documents
-  ffmpeg
+  ffmpeg-patched
   imagemagick
   resvg
   poppler-utils

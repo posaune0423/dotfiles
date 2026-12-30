@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { check, type Config, decide, exitCode, type Inputs, parseIgnored, render, runnerDrift } from "./check-drift";
+import { check, type Config, confirmSetupOverwrite, decide, exitCode, type Inputs, parseIgnored, render, runnerDrift } from "./check-drift";
 import type { Host } from "./check-drift/host";
 import { type Packages, parseBrewfile, unmanagedItems } from "./check-drift/inventory";
 import { type Plist, parsePlist, sameSetting } from "./check-drift/plist";
@@ -407,6 +407,7 @@ describe("before apply", () => {
       "NSGlobalDomain KeyRepeat: config 3, this Mac 1 (the config changed since the last apply)",
     ]);
     expect(decide(report, false, undefined).go).toBe(true);
+    expect(confirmSetupOverwrite(report)).toEqual({ go: true, text: "" });
   });
 
   test("a value changed by hand stops without a terminal, asks with one, and goes on with the flag", async () => {
@@ -440,6 +441,8 @@ describe("before apply", () => {
       { built },
     );
     expect(decide(report, false, undefined).go).toBe(false);
+    expect(confirmSetupOverwrite(report)).toMatchObject({ go: false });
+    expect(confirmSetupOverwrite(report).text).toContain("could not check existing macOS settings");
   });
 });
 

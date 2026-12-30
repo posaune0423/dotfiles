@@ -2,7 +2,7 @@
 
 NixでColima、Docker CLI、Compose、Buildxを管理します。固定版のColimaはkrunkitをラッパーのPATHに含みます。Docker Desktopは新規セットアップで配布しません。すでにある`Docker.app`、コンテキスト、認証設定、VMとデータは保持します。
 
-READMEのセットアップコマンドは検証済みの固定コミットを使います。新規セットアップにこの構成が反映されるのは、Colimaを含むコミットへ[配布先の固定を更新](setup-pins.md)した時点です。
+新規セットアップにこの構成を反映するには、Colimaを含むコミットで[セットアップリリース](setup-release.md)を公開します。
 
 ## Dockerプラグインを移行する
 

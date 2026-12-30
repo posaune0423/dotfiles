@@ -1,0 +1,38 @@
+[
+  {
+    "number": 95,
+    "title": "mainのシステム全体のビルドが失敗しています",
+    "state": "open",
+    "user": {
+      "type": "Bot",
+      "login": "github-actions[bot]"
+    }
+  },
+  {
+    "number": 94,
+    "title": "mainのシステム全体のビルドが失敗しています",
+    "state": "open",
+    "user": {
+      "type": "Bot",
+      "login": "github-actions[bot]"
+    }
+  },
+  {
+    "number": 93,
+    "title": "mainのシステム全体のビルドが失敗しています",
+    "state": "open",
+    "user": {
+      "type": "Bot",
+      "login": "github-actions[bot]"
+    }
+  },
+  {
+    "number": 1,
+    "title": "mainのシステム全体のビルドが失敗しています",
+    "state": "open",
+    "user": {
+      "type": "User",
+      "login": "example-user"
+    }
+  }
+]

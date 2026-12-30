@@ -15,7 +15,7 @@ permissions:
 
 # One run at a time. A newer one takes the place of the one that waits.
 concurrency:
-  group: system
+  group: ${{ github.ref == 'refs/heads/main' && 'system' || format('system-{0}', github.ref) }}
   cancel-in-progress: false
 
 jobs:
@@ -180,10 +180,12 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: oven-sh/setup-bun@v2
+
       - name: Install, activate, activate again, and roll back in a container
         run: bash scripts/verify_linux_home.sh
 
-  # start/windows.ps1 on a machine that has nothing. WSL 2 needs a virtual machine
+  # Release setup on a machine that has nothing. WSL 2 needs a virtual machine
   # inside the runner, which now and then freezes; the time limit ends that.
   windows-setup:
     name: Set up a clean Windows (${{ matrix.part }})
@@ -199,6 +201,8 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: oven-sh/setup-bun@v2
+
       - name: Set up, check, and set up again
         shell: powershell
         run: scripts\verify_windows.ps1 -Part ${{ matrix.part }} -Revision $env:GITHUB_SHA
@@ -207,27 +211,24 @@ jobs:
   report:
     name: Report the result
     needs: [build, nixos, linux-setup, windows-setup]
-    if: "!cancelled() && github.ref_name == github.event.repository.default_branch"
+    if: "!cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
     runs-on: ubuntu-latest
     permissions:
+      contents: read
+      actions: read
+      checks: read
       issues: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
-      TITLE: mainのシステム全体のビルドが失敗しています
-      NEEDS: ${{ toJSON(needs) }}
-      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@v2
+
       - name: Open, update, or close the issue
-        run: |
-          bad="$(printf '%s' "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"] | join(", ")')"
-          issue="$(gh issue list --state open --author 'app/github-actions' --limit 100 --json number,title \
-            --jq '[.[] | select(.title == env.TITLE)][0].number // empty')"
-          text="${bad:-success} $GITHUB_SHA $RUN_URL"
-          if [ -z "$bad" ]; then
-            [ -z "$issue" ] || gh issue close "$issue" --comment "直りました。$text"
-          elif [ -n "$issue" ]; then
-            gh issue comment "$issue" --body "$text"
-          else
-            gh issue create --title "$TITLE" --body "\`just apply\`の前に直してください。$text"
-          fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SYSTEM_NEEDS: ${{ toJSON(needs) }}
+        run: bun --no-env-file --no-install scripts/workflow-result.ts report

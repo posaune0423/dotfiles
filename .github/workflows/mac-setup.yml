@@ -1,4 +1,4 @@
-# What a new Mac goes through, with start/unix.sh. Only by hand, because it installs
+# What a new Mac goes through with a candidate release. Only by hand, because it installs
 # every app and takes a long time on a macOS runner.
 name: Set up a clean Mac
 
@@ -22,6 +22,9 @@ jobs:
       - name: Set up Bun
         uses: oven-sh/setup-bun@v2
 
+      - name: Refresh the hosted runner's Homebrew metadata
+        run: brew update --force
+
       - name: Record the runner image's inventory
         run: bun --no-env-file scripts/check-drift.ts --snapshot-runner-inventory > "$RUNNER_TEMP/runner-inventory.json"
 
@@ -35,19 +38,64 @@ jobs:
             echo "''; }"
           } > ~/.config/dotfiles-private/darwin.nix
 
-      - name: Run the start command
-        run: sh start/unix.sh --yes --revision "$GITHUB_SHA" < /dev/null
+      - name: Prepare unpublished setup assets
+        run: |
+          bun scripts/setup-release.ts --candidate "$GITHUB_SHA" "$RUNNER_TEMP/setup-assets"
+          git show "$GITHUB_SHA:scripts/install-unix.sh" > "$RUNNER_TEMP/setup-assets/install-unix.sh"
+          git clone --quiet --bare . "$RUNNER_TEMP/dotfiles.git"
+          git -C "$RUNNER_TEMP/dotfiles.git" update-ref refs/heads/main "$GITHUB_SHA"
+          git -C "$RUNNER_TEMP/dotfiles.git" symbolic-ref HEAD refs/heads/main
+          mkdir "$RUNNER_TEMP/setup-bin"
+          cp scripts/setup-fixture-curl.sh "$RUNNER_TEMP/setup-bin/curl"
+          chmod +x "$RUNNER_TEMP/setup-bin/curl"
+          bun --no-env-file --no-install scripts/setup-release.ts --command sh > "$RUNNER_TEMP/setup-command"
+
+      # Hosted runners ship an edited /etc/shells. Keep the original at
+      # nix-darwin's backup path so the test can exercise first activation.
+      - name: Back up the runner's custom shells list
+        run: |
+          test -f /etc/shells
+          test ! -L /etc/shells
+          test ! -e /etc/shells.before-nix-darwin
+          test ! -L /etc/shells.before-nix-darwin
+          sudo mv /etc/shells /etc/shells.before-nix-darwin
+
+      - name: Back up conflicting runner configuration
+        run: |
+          mkdir "$RUNNER_TEMP/runner-home-backup"
+          for name in .bash_profile .gitconfig .config/karabiner; do
+            if [ -e "$HOME/$name" ] || [ -L "$HOME/$name" ]; then
+              mkdir -p "$RUNNER_TEMP/runner-home-backup/$(dirname "$name")"
+              mv "$HOME/$name" "$RUNNER_TEMP/runner-home-backup/$name"
+            fi
+          done
+
+      - name: Run the README command
+        id: setup
+        run: |
+          cd "$HOME"
+          PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \
+            SETUP_FIXTURE_REVISION="$GITHUB_SHA" DOTFILES_REPOSITORY="file://$RUNNER_TEMP/dotfiles.git" \
+            /usr/bin/python3 "$GITHUB_WORKSPACE/scripts/setup-test-terminal.py" yes sh "$RUNNER_TEMP/setup-command"
 
       - name: Make HTTPS requests from every shell
-        run: PATH="/run/current-system/sw/bin:$PATH" sh ~/ghq/github.com/posaune0423/dotfiles/scripts/verify_https.sh
+        run: |
+          cd "$HOME"
+          PATH="/run/current-system/sw/bin:$PATH" sh ~/ghq/github.com/posaune0423/dotfiles/scripts/verify_https.sh
 
       - name: Run it again
+        id: repeat
+        if: ${{ !cancelled() && steps.setup.outcome == 'success' }}
         run: |
+          cd "$HOME"
           readlink /run/current-system > "$RUNNER_TEMP/before"
-          sh start/unix.sh --yes --revision "$GITHUB_SHA" < /dev/null
+          PATH="$RUNNER_TEMP/setup-bin:$PATH" SETUP_FIXTURE_ASSETS="$RUNNER_TEMP/setup-assets" \
+            SETUP_FIXTURE_REVISION="$GITHUB_SHA" DOTFILES_REPOSITORY="file://$RUNNER_TEMP/dotfiles.git" \
+            sh "$RUNNER_TEMP/setup-command" < /dev/null
           readlink /run/current-system | diff "$RUNNER_TEMP/before" -
 
       - name: Compare the settings with what the repository declares
+        if: ${{ !cancelled() && steps.repeat.outcome == 'success' }}
         run: |
           cd ~/ghq/github.com/posaune0423/dotfiles
           export PATH="/run/current-system/sw/bin:$PATH"

@@ -1,5 +1,8 @@
 # The one nixpkgs instance that packages, checks, and hosts share.
 { inputs, ... }:
+let
+  ffmpegBackports = import ./ffmpeg-backports.nix;
+in
 {
   perSystem =
     { pkgs, system, ... }:
@@ -26,6 +29,10 @@
               else
                 prev.neovim-unwrapped;
             dotfiles = import ../packages final;
+            ffmpeg-patched = ffmpegBackports.package {
+              pkgs = prev;
+              nixpkgsRev = inputs.nixpkgs.rev or null;
+            };
             dotfilesApps = import ../packages/apps.nix final (final.lib.importJSON ../packages/apps.json);
             dotfiles-apps = final.callPackage ../packages/dotfiles-apps.nix {
               nixpkgs = inputs.nixpkgs.outPath;

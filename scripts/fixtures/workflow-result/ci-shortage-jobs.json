@@ -1,0 +1,213 @@
+{
+  "total_count": 13,
+  "jobs": [
+    {
+      "id": 161638963745,
+      "name": "Nix app recipes and updates",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "labels": [
+        "macos-latest"
+      ],
+      "runner_name": "",
+      "steps": []
+    },
+    {
+      "id": 161638965103,
+      "name": "Lint Check (just lint)",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161638965830,
+      "name": "Windows README command",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "windows-2025"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161638965905,
+      "name": "Nix app seeds",
+      "status": "completed",
+      "conclusion": "skipped",
+      "labels": [
+        "macos-latest"
+      ],
+      "runner_name": null,
+      "steps": []
+    },
+    {
+      "id": 161638965970,
+      "name": "Changed packages",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "macos-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161638966275,
+      "name": "macOS resource controls",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "macos-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161638966821,
+      "name": "Format Check (just format)",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161639012553,
+      "name": "Changed packages (${{ matrix.system }})",
+      "status": "completed",
+      "conclusion": "skipped",
+      "labels": [],
+      "runner_name": null,
+      "steps": []
+    },
+    {
+      "id": 161639012823,
+      "name": "macOS app shortcuts",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "macos-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161639028905,
+      "name": "Nix configuration",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161639039558,
+      "name": "Colima CLI and Docker plugins",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "macos-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161639040859,
+      "name": "Behavior and privacy checks",
+      "status": "completed",
+      "conclusion": "success",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        }
+      ]
+    },
+    {
+      "id": 161646971843,
+      "name": "Mac checks",
+      "status": "completed",
+      "conclusion": "failure",
+      "labels": [
+        "ubuntu-latest"
+      ],
+      "runner_name": "GitHub Actions",
+      "steps": [
+        {
+          "number": 1,
+          "conclusion": "success"
+        },
+        {
+          "number": 2,
+          "conclusion": "success"
+        },
+        {
+          "number": 3,
+          "name": "Every needed job passed",
+          "conclusion": "failure"
+        },
+        {
+          "number": 6,
+          "conclusion": "success"
+        },
+        {
+          "number": 7,
+          "conclusion": "success"
+        }
+      ]
+    }
+  ]
+}

@@ -23,7 +23,8 @@
           ../../scripts/check-drift
         ];
       };
-      checkDrift = "${lib.getExe pkgs.bun} --no-env-file --no-install ${driftScripts}/check-drift.ts";
+      checkDrift = "${lib.getExe pkgs.bun} --config=/dev/null --no-env-file --no-install ${driftScripts}/check-drift.ts";
+      prepareCursorLinks = "${lib.getExe pkgs.bun} --no-env-file --no-install ${../../scripts/prepare-cursor-links.ts}";
       app = description: text: {
         type = "app";
         program = lib.getExe (
@@ -56,12 +57,11 @@
           exec /bin/sh scripts/apply.sh ${checkDrift} --config "darwinConfigurations.$host" "$@"
         '';
         rollback = app "Return to the previous generation (asks for the sudo password)" ''
-          sudo nix-env -p /nix/var/nix/profiles/system --rollback
-          sudo /nix/var/nix/profiles/system/activate
+          exec ${prepareCursorLinks} --rollback /nix/var/nix/profiles/system darwin
         '';
       }
       // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux (
-        import ./linux-apps.nix { inherit app checkDrift; }
+        import ./linux-apps.nix { inherit app checkDrift prepareCursorLinks; }
       );
     };
 }

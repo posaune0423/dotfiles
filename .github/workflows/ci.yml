@@ -85,6 +85,9 @@ jobs:
       - name: Verify opt-in and unattended Git with 1Password
         run: bun test scripts/1password.test.ts
 
+      - name: Verify the mise Python CA fallback
+        run: bun --no-env-file test scripts/mise-python-ca.test.ts
+
       - name: Verify resource controls with synthetic files
         run: |
           umask 0002
@@ -103,7 +106,9 @@ jobs:
         run: sh scripts/verify_agent_shell_aliases.sh
 
       - name: Verify Brewfile ownership
-        run: sh scripts/verify_brewfile.sh
+        run: |
+          sh scripts/verify_brewfile.sh
+          sh scripts/verify_brewfile_ownership.sh
 
       - name: Verify recovery of declared Home Manager links
         run: sh scripts/verify_link_recovery.sh
@@ -113,6 +118,9 @@ jobs:
 
       - name: Verify Colima profile and Docker plugin migration
         run: bun test scripts/colima.test.ts
+
+      - name: Verify which jobs are needed
+        run: bun --no-env-file --no-install test scripts/ci-changed.test.ts
 
       - name: Verify that a failed check stops a build
         run: |
@@ -127,6 +135,8 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+
+      - uses: oven-sh/setup-bun@v2
 
       - name: Run the README with verified and tampered downloads
         shell: powershell
@@ -156,11 +166,11 @@ jobs:
         uses: oven-sh/setup-bun@v2
 
       - name: Verify version selection, npm downloads, the drift check, and the result job
-        run: bun test scripts/nix-bump.test.ts scripts/npm-tarballs.test.ts scripts/check-drift.test.ts scripts/ci-result.test.ts scripts/start-files.test.ts
+        run: bun test scripts/nix-bump.test.ts scripts/npm-tarballs.test.ts scripts/check-drift.test.ts scripts/ci-result.test.ts scripts/setup-release.test.ts scripts/setup-legacy.test.ts
 
-      - name: Verify the README setup pins and inventory
+      - name: Verify the README setup commands and inventory
         run: |
-          bun scripts/start-files.ts
+          bun scripts/setup-release.ts
           bun scripts/readme-inventory.ts
           bun test scripts/readme-inventory.test.ts
 
@@ -169,6 +179,11 @@ jobs:
 
       - name: Install Nix
         uses: ./.github/actions/install-nix
+
+      - name: Compare the README Chrome inventory with Nix
+        run: |
+          /usr/bin/time -p bun scripts/readme-inventory.ts --verify-nix
+          bun test scripts/readme-inventory.test.ts -t "Chrome list"
 
       # The checks of the flake are assertions, so evaluating them runs them.
       - name: Evaluate every configuration and check
@@ -205,7 +220,7 @@ jobs:
           if [ "$GITHUB_REF_NAME" = "$DEFAULT_BRANCH" ]; then
             base=--main
           else
-            base="$(git merge-base HEAD "${PR_BASE:-origin/$DEFAULT_BRANCH}")"
+            base="$(git merge-base HEAD "${PR_BASE:-origin/$DEFAULT_BRANCH}")" || base=
           fi
           sh scripts/ci-changed.sh "$base" >> "$GITHUB_OUTPUT"
 
