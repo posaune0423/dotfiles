@@ -200,6 +200,64 @@ esac`);
   return { start, home, env, calls, dotfiles, agents };
 }
 
+describe("Codex hook preflight", () => {
+  const pinnedShape = {
+    PreToolUse: [
+      { ...requiredGroup, hooks: [requiredHook, requiredHook, requiredHook] },
+      { matcher: "^(apply_patch|Bash)$", hooks: [requiredHook] },
+    ],
+    UserPromptSubmit: [{ hooks: [requiredHook] }],
+  };
+
+  function check(hooks: Record<string, unknown>) {
+    const home = mkdtempSync(join(work, "hook-preflight."));
+    const source = join(home, "dotagents-source");
+    for (const name of ["skills", "commands", "rules", "claude/agents", "claude/hooks", "codex/agents", "codex/hooks"]) {
+      mkdirSync(join(source, name), { recursive: true });
+    }
+    for (const name of ["claude/CLAUDE.md", "codex/AGENTS.md"]) write(source, name, "# Fixture\n");
+    write(source, "claude/settings.template.json", JSON.stringify({ hooks: pinnedShape }));
+    write(source, "codex/hooks.json", JSON.stringify({ hooks }));
+    const result = Bun.spawnSync([process.execPath, "--config=/dev/null", "--no-env-file", "--no-install",
+      join(root, "scripts/setup-dotagents.ts"), "--check-targets", join(home, "dotagents"), source], {
+      cwd: home, env: { ...setupEnv, HOME: home },
+    });
+    return { code: result.exitCode, error: result.stderr.toString() };
+  }
+
+  test.each([
+    ["pinned shape", pinnedShape],
+    ["optional group fields and other handler types", {
+      ...pinnedShape,
+      Stop: [{}, { hooks: [] }, { hooks: [
+        { type: "mcp_tool", server: "fixture", tool: "check" },
+        { type: "future-handler" },
+      ] }],
+    }],
+  ] as const)("accepts %s", (_name, hooks) => {
+    expect(check(hooks)).toEqual({ code: 0, error: "" });
+  });
+
+  test.each([
+    ["null group", { PreToolUse: [null] }, "hooks.PreToolUse[0]"],
+    ["null handler", { PreToolUse: [{ hooks: [null] }] }, "hooks.PreToolUse[0].hooks[0]"],
+    ["numeric command", { PreToolUse: [{ hooks: [{ type: "command", command: 42 }] }] }, "hooks.PreToolUse[0].hooks[0].command"],
+    ["mixed groups and handlers in another event", {
+      ...pinnedShape,
+      UserPromptSubmit: [requiredGroup, { hooks: [requiredHook, null] }],
+    }, "hooks.UserPromptSubmit[1].hooks[1]"],
+    ["non-array event", { ...pinnedShape, Stop: null }, "hooks.Stop"],
+    ["non-array handler list", { PreToolUse: [{ hooks: null }] }, "hooks.PreToolUse[0].hooks"],
+    ["missing handler type", { PreToolUse: [{ hooks: [{}] }] }, "hooks.PreToolUse[0].hooks[0].type"],
+    ["empty PreToolUse array", { PreToolUse: [] }, "no Codex hook registration"],
+  ] as const)("rejects %s", (_name, hooks, location) => {
+    const result = check(hooks);
+    expect(result.code).toBe(1);
+    expect(result.error).toContain(location);
+    if (location.startsWith("hooks.")) expect(result.error).toContain(`codex/hooks.json: ${location} `);
+  });
+});
+
 test("README shows the release commands with no local prerequisites beyond the shell and downloader", () => {
   expect(shellLaunch).toBe("curl -fsSL https://github.com/posaune0423/dotfiles/releases/latest/download/install.sh | sh");
   expect(readSetupCommand(readme, "powershell")).toBe("irm https://github.com/posaune0423/dotfiles/releases/latest/download/install.ps1 | iex");

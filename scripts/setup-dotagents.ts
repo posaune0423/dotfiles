@@ -104,10 +104,37 @@ const settings = homePath(".claude/settings.json");
 type ClaudeHookGroup = { matcher?: string; hooks: { type: string; command?: string }[] };
 type ClaudeSettings = { hooks?: Record<string, ClaudeHookGroup[]> };
 const template: ClaudeSettings = JSON.parse(readFileSync(join(source, "claude/settings.template.json"), "utf8"));
-const codex: { hooks?: Record<string, unknown> } = JSON.parse(readFileSync(join(source, "codex/hooks.json"), "utf8"));
-for (const [tool, hooks] of [["Claude Code", template.hooks], ["Codex", codex.hooks]] as const) {
-  if (!hooks || !Array.isArray(hooks.PreToolUse) || !hooks.PreToolUse.length) {
-    throw new Error(`the pinned dotagents checkout has no ${tool} hook registration`);
+if (!Array.isArray(template.hooks?.PreToolUse) || !template.hooks.PreToolUse.length) {
+  throw new Error("the pinned dotagents checkout has no Claude Code hook registration");
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}
+
+const codexPath = join(source, "codex/hooks.json");
+const codex: unknown = JSON.parse(readFileSync(codexPath, "utf8"));
+const codexHooks = isObject(codex) && codex.hooks;
+if (!isObject(codexHooks) || !Array.isArray(codexHooks.PreToolUse) || !codexHooks.PreToolUse.length) {
+  throw new Error("the pinned dotagents checkout has no Codex hook registration");
+}
+const invalidCodexHook = (path: string, expected: string) => new Error(`${codexPath}: ${path} must be ${expected}`);
+for (const [event, groups] of Object.entries(codexHooks)) {
+  const eventPath = `hooks.${event}`;
+  if (!Array.isArray(groups)) throw invalidCodexHook(eventPath, "an array");
+  for (const [groupIndex, group] of groups.entries()) {
+    const groupPath = `${eventPath}[${groupIndex}]`;
+    if (!isObject(group)) throw invalidCodexHook(groupPath, "an object");
+    if (group.hooks === undefined) continue;
+    if (!Array.isArray(group.hooks)) throw invalidCodexHook(`${groupPath}.hooks`, "an array");
+    for (const [hookIndex, hook] of group.hooks.entries()) {
+      const hookPath = `${groupPath}.hooks[${hookIndex}]`;
+      if (!isObject(hook)) throw invalidCodexHook(hookPath, "an object");
+      if (typeof hook.type !== "string") throw invalidCodexHook(`${hookPath}.type`, "a string");
+      if (hook.type === "command" && typeof hook.command !== "string") {
+        throw invalidCodexHook(`${hookPath}.command`, "a string");
+      }
+    }
   }
 }
 // Do not import machine defaults, plugin marketplaces, or permission policy.
