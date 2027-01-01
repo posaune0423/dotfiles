@@ -15,6 +15,22 @@
 9. Dockに置くアプリを並べます。並びは設定に入れていないので、切り替えても消えません。
 10. アプリ切り替えのショートカットを使うなら、`just app-shortcuts apply`を実行します。
 11. Claude Code、Codex、HomebrewとApp Storeで入ったアプリにサインインし、必要なライセンスを有効化します。
+12. 開発用フォルダをSpotlightの検索から外すなら、[検索のプライバシーを確認](#spotlightの検索のプライバシー)します。
+
+### Spotlightの検索のプライバシー
+
+MacのHome Managerは`dotfiles-spotlight`をインストールします。Nixの適用時やログイン時に検索設定は変わりません。[対象の宣言](../nix/modules/home/darwin/spotlight.nix)は`~/orca`、`~/ghq`、`~/Library/Application Support/orca`、`~/Library/Caches/opendive-work`の4件です。除外すると、配下のファイルはSpotlightやFinderの検索、Spotlightを使う全文検索から外れます。
+
+システムを切り替えずに使う場合は、リポジトリのルートで`just build`を実行し、以下のコマンド名を`./result/etc/profiles/per-user/"$USER"/bin/dotfiles-spotlight`に置き換えます。
+
+1. `mdutil -s /System/Volumes/Data`で`Indexing enabled`を確認します。コマンドはボリュームの索引設定を変更しません。
+2. 通常ユーザーで`dotfiles-spotlight check`を実行します。`excluded`は登録済み、`missing`は一覧に同じパスがないことを示します。全件登録済みなら作業は完了です。
+3. 不足分を追加する場合だけ`dotfiles-spotlight apply`を実行します。存在するフォルダを1件ずつ追加し、追加のたびに既存の除外がすべて残っていることを確認します。`~/.codex/worktrees`など宣言外の項目は削除しません。
+4. もう一度`dotfiles-spotlight check`を実行します。終了コードは全件登録済みなら0、不足があれば1、確認や追加に失敗したら2です。存在しないフォルダは作成せず、ほかの対象を処理します。必要なアプリの初回起動後に再実行してください。
+
+シンボリックリンクや既存の除外と親子関係にあるフォルダは自動で追加しません。エラーになるとそこで停止します。それまでの追加分は残ります。戻す場合は[システム設定 > Spotlight > 検索のプライバシー](https://support.apple.com/guide/mac-help/mchl1bb43b84/mac)で、今回`added`と表示された項目だけを取り除きます。Nixのロールバックでは除外は戻りません。
+
+macOS 27.4では管理者権限でも設定用plistに直接アクセスできず、フォルダ内のマーカーも索引処理を止めませんでした。[mdexclude](https://github.com/mattt/mdexclude)と同じCoreServicesの非公開APIを使います。OSの更新などで利用できない場合は、上の設定画面で不足分だけを追加してください。`check`が確認するのは除外一覧への登録です。[実際の検索結果の確認方法](mac-resource-controls.md#生成物の出力先とspotlight)も参照してください。
 
 ### システム設定の画面で行うこと
 
