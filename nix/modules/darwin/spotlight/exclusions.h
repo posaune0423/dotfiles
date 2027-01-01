@@ -4,17 +4,23 @@
 typedef CFTypeRef (*CopyList)(void);
 typedef int32_t (*SetExclusion)(CFStringRef, uint8_t);
 
-static NSSet<NSString *> *readList(CopyList copyList) {
-    id list = CFBridgingRelease(copyList());
-    if (![list isKindOfClass:[NSArray class]]) return nil;
-    for (id path in list) {
-        if (![path isKindOfClass:[NSString class]] || ![path isAbsolutePath]) return nil;
+static NSSet<NSString *> *readList(CopyList copyList, NSSet<NSString *> *expected) {
+    for (int attempt = 0; attempt < 3; attempt++) {
+        if (attempt) [NSThread sleepForTimeInterval:0.1 * attempt];
+        id list = CFBridgingRelease(copyList());
+        if (!list) continue;
+        if (![list isKindOfClass:[NSArray class]]) return nil;
+        for (id path in list) {
+            if (![path isKindOfClass:[NSString class]] || ![path isAbsolutePath]) return nil;
+        }
+        NSSet *snapshot = [NSSet setWithArray:list];
+        if (!expected || [expected isSubsetOfSet:snapshot]) return snapshot;
     }
-    return [NSSet setWithArray:list];
+    return nil;
 }
 
 static int reconcile(NSArray<NSString *> *paths, CopyList copyList, SetExclusion add) {
-    NSSet<NSString *> *current = readList(copyList);
+    NSSet<NSString *> *current = readList(copyList, nil);
     if (!current) {
         fputs("Cannot read Spotlight Search Privacy. Check System Settings.\n", stderr);
         return 2;
@@ -55,8 +61,8 @@ static int reconcile(NSArray<NSString *> *paths, CopyList copyList, SetExclusion
             }
         }
         int32_t result = add((__bridge CFStringRef)path, 1);
-        NSSet<NSString *> *after = readList(copyList);
-        if (result || ![after containsObject:path] || ![current isSubsetOfSet:after]) {
+        NSSet<NSString *> *after = result ? nil : readList(copyList, [current setByAddingObject:path]);
+        if (!after) {
             fprintf(stderr, "Cannot verify addition and existing exclusions (status %d): %s\n", result, name);
             return 2;
         }

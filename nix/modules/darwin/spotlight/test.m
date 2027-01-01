@@ -10,6 +10,16 @@ static CFTypeRef snapshot(void) {
     return CFBridgingRetain(entries);
 }
 
+static CFTypeRef delayedSnapshot(void) {
+    static int reads;
+    switch (++reads) {
+        case 1: return NULL; // Initial read.
+        case 3: return NULL; // First read after the addition.
+        case 4: return CFBridgingRetain(@[ @"/prior" ]); // Still stale.
+        default: return snapshot();
+    }
+}
+
 static int32_t append(CFStringRef path, uint8_t exclude) {
     assert(exclude == 1);
     writes++;
@@ -46,5 +56,10 @@ int main(void) {
         assert(writes == 2);
         entries = @[ @"/prior" ];
         assert(reconcile(@[path], snapshot, replace) == 2);
+
+        entries = @[ @"/prior" ];
+        writes = 0;
+        assert(reconcile(@[path], delayedSnapshot, append) == 0);
+        assert(writes == 1 && [entries containsObject:path]);
     }
 }
