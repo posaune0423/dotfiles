@@ -29,6 +29,14 @@ fi
 if grep -q 'rsyncFlags' "$SYSTEM/activate"; then
   fail "nix-darwin's own copy step still runs"
 fi
+if grep -Eq 'SystemPolicyAppBundles|SystemPolicySysAdminFiles|\.DS_Store' "$SYSTEM/activate"; then
+  fail "activate still contains an old TCC reset or an app metadata write"
+fi
+APP_CHECK="$(sed -n "s|^\(/nix/store/[^ ]*-check-app-management\) '/Applications/Nix Apps'\$|\1|p" "$SYSTEM/activate")"
+if [ ! -x "$APP_CHECK" ]; then
+  fail "cannot find the generated app permission check"
+  exit 1
+fi
 STEP_PATH="$(echo "$STEP" | cut -d ' ' -f 1 | cut -d = -f 2)"
 STEP_SHELL="$(echo "$STEP" | cut -d ' ' -f 2)"
 STEP_SCRIPT="$(echo "$STEP" | cut -d ' ' -f 3)"
@@ -81,6 +89,71 @@ signed() {
   done
 }
 
+# Run the permission check referenced by the generated activate, against a
+# disposable pair of app bundles. The first is always writable.
+PROBE="$TEST_ROOT/probe"
+CHECK_APPS="$PROBE/Applications"
+mkdir -p "$CHECK_APPS/A.app/Contents" "$CHECK_APPS/B.app/Contents"
+printf 'existing Finder metadata\n' > "$CHECK_APPS/A.app/.DS_Store"
+printf 'dummy bundle metadata\n' > "$CHECK_APPS/A.app/Contents/Info.plist"
+cp "$CHECK_APPS/A.app/Contents/Info.plist" "$CHECK_APPS/B.app/Contents/Info.plist"
+/usr/bin/xattr -w local.dotfiles.test retained "$CHECK_APPS/A.app/Contents/Info.plist"
+set_old "$CHECK_APPS"
+
+probe_snapshot() {
+  (
+    cd "$CHECK_APPS"
+    /usr/bin/find . -exec /usr/bin/stat -f '%i %Sp %z %a %m %c %N' {} + | sort
+    /usr/bin/find . -type f -exec /usr/bin/cksum {} + | sort
+    /usr/bin/xattr -p local.dotfiles.test A.app/Contents/Info.plist
+  )
+}
+check_probe() {
+  probe_snapshot > "$PROBE/after"
+  diff "$PROBE/before" "$PROBE/after" || fail "the permission check changed the apps"
+}
+
+probe_snapshot > "$PROBE/before"
+"$APP_CHECK" "$CHECK_APPS"
+"$APP_CHECK" "$CHECK_APPS"
+check_probe
+
+BLOCKED="$CHECK_APPS/B.app/Contents/Info.plist"
+if [ "$(id -u)" -eq 0 ]; then
+  # Root can bypass a Unix mode restriction, so try a dangling symlink.
+  mv "$BLOCKED" "$PROBE/blocked"
+  ln -s missing.plist "$BLOCKED"
+else
+  chmod a-w "$BLOCKED"
+fi
+probe_snapshot > "$PROBE/before"
+if "$APP_CHECK" "$CHECK_APPS" > "$PROBE/error" 2>&1; then
+  fail "the permission check continued after the second app was refused"
+fi
+grep -q 'B.app, aborting activation' "$PROBE/error" || fail "no actionable app permission error"
+if grep -qF "$CHECK_APPS" "$PROBE/error"; then
+  fail "the permission error exposed the full app path"
+fi
+check_probe
+if [ "$(id -u)" -eq 0 ]; then
+  unlink "$BLOCKED"
+  mv "$PROBE/blocked" "$BLOCKED"
+else
+  chmod u+w "$BLOCKED"
+fi
+probe_snapshot > "$PROBE/before"
+"$APP_CHECK" "$CHECK_APPS"
+check_probe
+
+mkdir "$CHECK_APPS/C.app"
+ln -s missing-directory "$CHECK_APPS/C.app/Contents"
+probe_snapshot > "$PROBE/before"
+if "$APP_CHECK" "$CHECK_APPS" > "$PROBE/error" 2>&1; then
+  fail "the permission check treated a dangling Contents symlink as missing"
+fi
+grep -q 'C.app, aborting activation' "$PROBE/error" || fail "no diagnostic for malformed Contents"
+check_probe
+
 # Three small signed apps of the system. Each has nested bundles.
 mkdir "$SOURCE"
 for app in AppCleaner Ghostty MonitorControl; do
@@ -91,7 +164,13 @@ copy --dry-run "$SOURCE" "$TARGET" > "$TEST_ROOT/out"
 [ ! -e "$TARGET" ] || fail "a dry run created the folder"
 grep -q 'Ghostty.app/Contents/MacOS/ghostty' "$TEST_ROOT/out" || fail "a dry run does not list new files"
 
+# A failed sync may leave either part missing, or a bundle no longer in the source.
+mkdir -p "$TARGET/AppCleaner.app" "$TARGET/Ghostty.app/Contents" "$TARGET/Obsolete.app"
+snapshot > "$TEST_ROOT/before"
+"$APP_CHECK" "$TARGET"
+unchanged "checking incomplete apps changed the target before synchronization"
 copy "$SOURCE" "$TARGET"
+[ ! -e "$TARGET/Obsolete.app" ] || fail "synchronization left an obsolete incomplete app"
 [ -z "$(old_files "$TARGET")" ] || fail "a new copy has old timestamps"
 for app in AppCleaner Ghostty MonitorControl; do
   content "$SOURCE/$app.app" > "$TEST_ROOT/before"
@@ -149,5 +228,5 @@ for file in "$APP/MacOS/example" "$HELPER/MacOS/helper"; do
   [ "$(mtime "$file")" -gt "$before" ] || fail "an upgraded executable kept its time: $file"
 done
 
-[ "$FAIL" -ne 0 ] || echo "[ok] copied apps get current timestamps, keep their signatures, and are not copied twice"
+[ "$FAIL" -ne 0 ] || echo "[ok] app checks leave no writes on success, refusal or retry; copies keep their signatures and update idempotently"
 exit "$FAIL"

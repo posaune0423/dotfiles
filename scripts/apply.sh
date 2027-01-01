@@ -24,10 +24,24 @@ if [ -e "$build/home-path" ]; then
   exec "$build/activate"
 fi
 if [ -x "$build/bin/switch-to-configuration" ]; then
-  set -- "$build/bin/switch-to-configuration" switch # NixOS
-else
-  sh scripts/agent-clis.sh --check
-  set -- "$build/activate"
+  sudo nix-env -p /nix/var/nix/profiles/system --set "$build"
+  exec sudo "$build/bin/switch-to-configuration" switch
 fi
-sudo nix-env -p /nix/var/nix/profiles/system --set "$build"
-sudo "$@"
+
+sh scripts/agent-clis.sh --check
+sudo "$build/activate"
+if ! sudo nix-env -p /nix/var/nix/profiles/system --set "$build"; then
+  printf >&2 '[fail] activate exited 0 and updated /run/current-system; only recording the system profile failed.\n'
+  printf >&2 'Activated build (passed checks): %s\n' "$build"
+  cat >&2 << 'EOF'
+Use readlink -f to check /run/current-system, /nix/var/nix/profiles/system,
+and each /nix/var/nix/profiles/system-*-link. List generations with:
+  nix-env -p /nix/var/nix/profiles/system --list-generations
+Before retrying only the profile record, confirm activate exited 0 for the build above,
+/run/current-system still resolves to that build, and the expected settings and services are active.
+Resolve the recording error and check for any concurrent apply, rollback, or newer generation first.
+If the profile already points to that build, verify its generation before recording again.
+Rerunning just apply runs activation steps again and may repeat their effects.
+EOF
+  exit 1
+fi

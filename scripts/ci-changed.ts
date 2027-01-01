@@ -3,12 +3,12 @@ import { isDeepStrictEqual } from "node:util";
 const workflow = ".github/workflows/ci.yml";
 const macPaths = {
   shortcuts: /^(scripts\/(macos-app-shortcuts|open-login-app\.sh|verify_login_apps\.sh)|nix\/(login-apps\.nix|modules\/home\/darwin\/login-apps\.nix)|\.config\/macos\/app-shortcuts\.toml)/,
-  resource_controls: /^(scripts\/(mac-resource-controls\.test\.ts|chrome-memory-saver\.ts|macos-generated\.ts|macos-private-access\.ts|ci-changed\.(sh|ts))|nix\/(modules\/darwin\/|flake\/(checks|hosts)\.nix)|flake\.lock|\.github\/actions\/install-nix\/)/,
+  resource_controls_suite: /^(scripts\/(mac-resource-controls\.test\.ts|chrome-memory-saver\.ts|macos-generated\.ts|macos-private-access\.ts|ci-changed\.(sh|ts))|nix\/(modules\/darwin\/|flake\/(checks|hosts)\.nix)|flake\.lock|\.github\/actions\/install-nix\/)/,
   app_updates: /^(scripts\/(app-|verify_app_apply|nix-bump)|nix\/(apps\.nix|packages\/(apps|signed-by|default)|modules\/.*app-updates)|flake\.lock|\.github\/workflows\/app-updates\.yml)/,
   colima: /^(flake\.(nix|lock)|nix\/(tools\.nix|flake\/(checks|pkgs)\.nix|modules\/home\/darwin\/colima\.nix)|scripts\/(ci-changed\.(sh|ts)|colima-(local|plugin-links)\.sh))$/,
   seeds: /^(flake\.lock|scripts\/((verify_)?seed[-_]apps\.sh|seed-rename\.c)|nix\/packages\/(seeds\.json|(seeds|seed|dotfiles-seed|apps|signed-by)\.nix))/,
 };
-const workflowJobs = ["shortcuts", "resource_controls", "colima"];
+const smokeSuites = ["shortcuts", "resource_controls_suite", "colima"];
 
 function read(program: string, ...args: string[]): string {
   const result = Bun.spawnSync([program, ...args], { stderr: "inherit" });
@@ -28,7 +28,7 @@ function mapping(value: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function workflowChanges(base: string, head: string): Set<string> {
+function macWorkflowChanged(base: string, head: string): boolean {
   const before = mapping(Bun.YAML.parse(read("git", "show", `${base}:${workflow}`)));
   const after = mapping(Bun.YAML.parse(read("git", "show", `${head}:${workflow}`)));
   const { jobs: beforeJobs, ...beforeShared } = before;
@@ -37,14 +37,16 @@ function workflowChanges(base: string, head: string): Set<string> {
   const newJobs = mapping(afterJobs);
   const oldOutputs = mapping(mapping(oldJobs.nix).outputs);
   const newOutputs = mapping(mapping(newJobs.nix).outputs);
-  const sharedChanged = !isDeepStrictEqual(beforeShared, afterShared);
-  return new Set(workflowJobs.filter((id) => {
-    if (mapping(oldJobs[id]).needs !== "nix" || mapping(newJobs[id]).needs !== "nix" ||
-        typeof oldOutputs[id] !== "string" || typeof newOutputs[id] !== "string") {
-      throw new Error("unknown Mac job dependency");
-    }
-    return sharedChanged || !isDeepStrictEqual(oldJobs[id], newJobs[id]) || oldOutputs[id] !== newOutputs[id];
-  }));
+  if (mapping(newJobs.resource_controls).needs !== "nix" ||
+      typeof newOutputs.resource_controls !== "string" ||
+      smokeSuites.some((id) => typeof newOutputs[id] !== "string")) {
+    throw new Error("unknown Mac job dependency");
+  }
+  // A shared job change (including adoption from the three standalone jobs)
+  // exercises all three suites in the same allocation.
+  return !isDeepStrictEqual(beforeShared, afterShared) ||
+    !isDeepStrictEqual(oldJobs.resource_controls, newJobs.resource_controls) ||
+    ["resource_controls", ...smokeSuites].some((id) => oldOutputs[id] !== newOutputs[id]);
 }
 
 function packagesChanged(base: string, head: string, system: string): boolean {
@@ -61,6 +63,7 @@ function packagesChanged(base: string, head: string, system: string): boolean {
 function emit(macJobs: Record<string, boolean>, packages: boolean, linux: boolean, base = "") {
   const outputs = {
     ...macJobs,
+    resource_controls: smokeSuites.some((id) => macJobs[id]),
     packages,
     linux,
     "packages-base": packages ? base : "",
@@ -75,7 +78,7 @@ try {
     // system.yml builds all packages after the merge.
     emit({
       shortcuts: true,
-      resource_controls: true,
+      resource_controls_suite: true,
       app_updates: false,
       colima: false,
       seeds: process.env.GITHUB_EVENT_NAME === "workflow_dispatch",
@@ -87,9 +90,9 @@ try {
     const diff = read("git", "diff", "--no-ext-diff", "--no-renames", "--name-only", "-z", base, head, "--");
     if (!diff.endsWith("\0") || diff === "\0" || diff.includes("\0\0")) throw new Error("empty or invalid file list");
     const paths = diff.slice(0, -1).split("\0");
-    const changedJobs = paths.includes(workflow) ? workflowChanges(base, head) : new Set<string>();
+    const smokeChanged = paths.includes(workflow) && macWorkflowChanged(base, head);
     const macJobs = Object.fromEntries(Object.entries(macPaths).map(([id, pattern]) => [
-      id, changedJobs.has(id) || paths.some((path) => pattern.test(path)),
+      id, (smokeChanged && smokeSuites.includes(id)) || paths.some((path) => pattern.test(path)),
     ]));
     const packages = packagesChanged(base, head, "aarch64-darwin");
     const linuxX86 = packagesChanged(base, head, "x86_64-linux");

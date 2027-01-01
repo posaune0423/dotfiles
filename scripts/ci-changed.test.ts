@@ -8,7 +8,7 @@ const workflow = readFileSync(join(import.meta.dir, "..", workflowPath), "utf8")
 const { jobs } = Bun.YAML.parse(workflow) as {
   jobs: { nix: { steps: { id?: string; run?: string }[] } };
 };
-const jobIds = ["shortcuts", "resource_controls", "app_updates", "colima", "seeds", "packages", "linux"];
+const jobIds = ["shortcuts", "resource_controls_suite", "app_updates", "colima", "seeds", "packages", "linux"];
 
 type Scenario = {
   files?: Record<string, string>;
@@ -94,17 +94,22 @@ esac
 
 function selected(outputs: Record<string, string>) {
   for (const id of jobIds) expect(outputs[id]).toMatch(/^(true|false)$/);
-  return jobIds.filter((id) => outputs[id] === "true");
+  const needed = jobIds.filter((id) => outputs[id] === "true");
+  expect(outputs.resource_controls).toBe(String(needed.some((id) =>
+    ["shortcuts", "resource_controls_suite", "colima"].includes(id),
+  )));
+  return needed;
 }
 
 test.each([
   ["documentation", { "docs/example.md": "# Example\n" }, []],
   ["workflow comments", { [workflowPath]: `${workflow}\n# Comment\n` }, []],
   ["a Linux-only step", { [workflowPath]: workflow.replace("run: just lint", "run: just lint && true") }, []],
-  ["a Mac step", { [workflowPath]: workflow.replace("run: sh scripts/verify_login_apps.sh", "run: sh scripts/verify_login_apps.sh && true") }, ["shortcuts"]],
+  ["a Mac step", { [workflowPath]: workflow.replace("run: sh scripts/verify_login_apps.sh", "run: sh scripts/verify_login_apps.sh && true") }, ["shortcuts", "resource_controls_suite", "colima"]],
+  ["a Darwin module", { "nix/modules/darwin/example.nix": "changed\n" }, ["resource_controls_suite"]],
   ["a shortcut profile", { ".config/macos/app-shortcuts.toml": "changed\n" }, ["shortcuts"]],
-  ["shared Nix input", { "flake.lock": "changed\n" }, ["resource_controls", "app_updates", "colima", "seeds"]],
-  ["workflow permissions", { [workflowPath]: workflow.replace("contents: read", "contents: read\n  checks: read") }, ["shortcuts", "resource_controls", "colima"]],
+  ["shared Nix input", { "flake.lock": "changed\n" }, ["resource_controls_suite", "app_updates", "colima", "seeds"]],
+  ["workflow permissions", { [workflowPath]: workflow.replace("contents: read", "contents: read\n  checks: read") }, ["shortcuts", "resource_controls_suite", "colima"]],
 ] as const)("selects only the affected jobs for %s", (_name, files, jobs) => {
   expect(selected(select({ files }))).toEqual([...jobs]);
 });
@@ -124,6 +129,12 @@ test.each([
   expect(selected(outputs)).toEqual(jobIds);
   expect(outputs["packages-base"]).toBe("");
   expect(outputs["linux-base"]).toBe("");
+});
+
+test("adopting the shared job selects all three suites without selecting package jobs", () => {
+  const baseWorkflow = workflow.replace(/^  resource_controls:$/m, "  legacy_mac:").replace(/^      resource_controls:.*$/m, "");
+  const outputs = select({ files: { [workflowPath]: workflow }, baseWorkflow, viaWorkflow: true });
+  expect(selected(outputs)).toEqual(["shortcuts", "resource_controls_suite", "colima"]);
 });
 
 test("keeps the changed package builds for both platforms", () => {

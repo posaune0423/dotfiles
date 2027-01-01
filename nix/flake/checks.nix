@@ -64,6 +64,11 @@
               grep -qF -- "--set LocalHostName $hostName" "$darwin/activate"
               grep -qF -- "--user=$username" "$darwin/activate"
               grep -qF "$homeDirectory" "$generation/activate"
+              if ! grep -qF 'check-app-management' "$generation/activate" ||
+                grep -nE 'tccutil|SystemPolicyAppBundles|\.DS_Store' "$generation/activate"; then
+                echo "Home Manager activation is missing the safe App Management check" >&2
+                exit 1
+              fi
               # dscl paths name records of the user database, not folders.
               if grep -nE '/Users/|runner' "$darwin/activate" "$generation/activate" "$darwin"/Library/Launch*/* |
                 grep -v 'dscl \. '; then

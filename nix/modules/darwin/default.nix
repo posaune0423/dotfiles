@@ -21,6 +21,7 @@ in
     ./resource-controls.nix
     ./system.nix
     ./tailscale.nix
+    ./users.nix
   ];
 
   options.dotfiles = {
