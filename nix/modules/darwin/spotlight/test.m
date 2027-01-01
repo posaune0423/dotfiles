@@ -32,6 +32,12 @@ static int32_t replace(CFStringRef path, uint8_t exclude) {
     return append(path, exclude);
 }
 
+static int32_t acceptWithoutAdding(CFStringRef path, uint8_t exclude) {
+    assert(path && exclude == 1);
+    writes++;
+    return 0;
+}
+
 int main(void) {
     @autoreleasepool {
         NSString *root = NSFileManager.defaultManager.currentDirectoryPath;
@@ -58,6 +64,10 @@ int main(void) {
         assert(reconcile(@[path], snapshot, replace) == 2);
 
         entries = @[ @"/prior" ];
+        writes = 0;
+        assert(reconcile(@[path], snapshot, acceptWithoutAdding) == 2);
+        assert(writes == 1);
+
         writes = 0;
         assert(reconcile(@[path], delayedSnapshot, append) == 0);
         assert(writes == 1 && [entries containsObject:path]);
