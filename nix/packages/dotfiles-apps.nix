@@ -27,6 +27,7 @@ let
   recipes = lib.fileset.toSource {
     root = ./.;
     fileset = lib.fileset.unions [
+      ./7zz-overlay.nix
       ./app-updates.nix
       ./apps.nix
       ./signed-by.nix
