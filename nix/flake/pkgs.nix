@@ -14,6 +14,7 @@ in
         inherit system;
         config = import ./unfree.nix inputs.nixpkgs.lib;
         overlays = [
+          (import ../packages/7zz-overlay.nix)
           (final: prev: {
             # GHSA-88q7-hhwg-wjmg is fixed upstream in Neovim 0.13.1.
             neovim-unwrapped =

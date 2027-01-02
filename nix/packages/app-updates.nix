@@ -9,7 +9,7 @@ let
   pkgs = import nixpkgs {
     system = "aarch64-darwin";
     config = { };
-    overlays = [ ];
+    overlays = [ (import ./7zz-overlay.nix) ];
   };
 in
 (import ./apps.nix pkgs (pkgs.lib.importJSON lock)).${name}
